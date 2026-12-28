@@ -533,6 +533,31 @@ unsafe fn automap_shows_the_level() {
     assert_eq!(am_map::automapactive, 0);
 }
 
+/// The next/previous weapon keys go through all owned weapons in order.
+unsafe fn weapon_keys_cycle_through_all_weapons() {
+    load(1);
+    let (next, prev) = (b'n'.into(), b'p'.into());
+    m_controls::key_nextweapon = next;
+    m_controls::key_prevweapon = prev;
+    let player = &mut *(&raw mut g_game::players[0]);
+    player.weaponowned = [1, 1, 1, 1, 1, 0, 0, 0, 0];
+    let mut press = |code: c_int| {
+        key(code, true);
+        let mut cmd: TiccmdT = std::mem::zeroed();
+        g_game::G_BuildTiccmd(&mut cmd, 0);
+        player.readyweapon = c_int::from((cmd.buttons & 0b11_1000) >> 3);
+        player.pendingweapon = 9; // no change
+        player.readyweapon
+    };
+    // From the pistol: shotgun, chaingun, rocket launcher, fist, pistol.
+    press(prev);
+    assert_eq!([next; 6].map(&mut press), [1, 2, 3, 4, 0, 1]);
+    assert_eq!([prev; 5].map(&mut press), [0, 4, 3, 2, 1]);
+    m_controls::key_nextweapon = 0;
+    m_controls::key_prevweapon = 0;
+    load(1);
+}
+
 unsafe fn turning_starts_slowly() {
     load(1);
     key(m_controls::key_left, true);
@@ -632,6 +657,7 @@ fn map_specials() {
         sector_sounds_come_from_the_middle();
         players_respawn_facing_any_direction();
         automap_shows_the_level();
+        weapon_keys_cycle_through_all_weapons();
         turning_starts_slowly();
         turbo_is_reported();
         old_bodies_disappear();

@@ -38,8 +38,8 @@
 
 use crate::doom::d_event::{BT_ATTACK, BT_CHANGE, BT_SPECIAL, BT_USE, BT_WEAPONSHIFT};
 use crate::doom::d_player::{
-    am_clip, pw_strength, wp_bfg, wp_chainsaw, wp_fist, wp_nochange, wp_pistol, wp_plasma,
-    wp_supershotgun, PST_DEAD, PST_LIVE, PST_REBORN,
+    am_clip, pw_strength, wp_bfg, wp_chaingun, wp_chainsaw, wp_fist, wp_missile, wp_nochange,
+    wp_pistol, wp_plasma, wp_shotgun, wp_supershotgun, PST_DEAD, PST_LIVE, PST_REBORN,
 };
 use crate::doom::info::MT_TFOG;
 use crate::doom::sounds::Sfx;
@@ -190,20 +190,20 @@ static WEAPON_ORDER_TABLE: [WeaponOrder; 9] = [
         weapon_num: wp_pistol,
     },
     WeaponOrder {
-        weapon: 3,
-        /* shotgun */ weapon_num: 3,
+        weapon: wp_shotgun,
+        weapon_num: wp_shotgun,
     },
     WeaponOrder {
-        weapon: 8,
-        /* supershotgun */ weapon_num: 3,
+        weapon: wp_supershotgun,
+        weapon_num: wp_shotgun,
     },
     WeaponOrder {
-        weapon: 4,
-        /* chaingun */ weapon_num: 4,
+        weapon: wp_chaingun,
+        weapon_num: wp_chaingun,
     },
     WeaponOrder {
-        weapon: wp_plasma - 1,
-        /* missile */ weapon_num: wp_plasma - 1,
+        weapon: wp_missile,
+        weapon_num: wp_missile,
     },
     WeaponOrder {
         weapon: wp_plasma,
