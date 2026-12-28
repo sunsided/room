@@ -23,11 +23,11 @@
 use std::ffi::{c_int, c_short, c_uchar};
 use std::ptr;
 
-use crate::i_error;
 use super::m_fixed::{fixed_t, FixedDiv, FixedMul};
 use super::r_sky;
 use super::tables;
 use super::tables::{ANG90, ANGLETOFINESHIFT, FINEMASK};
+use crate::i_error;
 
 // ---------------------------------------------------------------------------
 // Constants
