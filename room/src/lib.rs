@@ -6,8 +6,6 @@
 //! - `audio` (crate-private) - rodio-based sound and music backend that
 //!   replaces the SDL2 audio plumbing in `i_sound.c` / `i_oplmusic.c`.
 //! - [`doom`] - per-`.c`-file Rust ports living under `vendor/doomgeneric/`.
-//! - [`headless`] - thread-local frame/tick counters used by the testing and
-//!   benchmarking harnesses to run the engine without a window or audio device.
 //! - [`types`] - cross-cutting FFI-safe type aliases (currently just the
 //!   tri-state [`types::Boolean`] mirroring Doom's `unsigned int boolean`).
 //!
@@ -52,7 +50,6 @@
 
 pub(crate) mod audio;
 pub mod doom;
-pub mod headless;
 pub mod types;
 
 // Re-export `dhat` when the `dhat-heap` Cargo feature is enabled so binaries

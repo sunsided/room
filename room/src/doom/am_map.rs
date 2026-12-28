@@ -1351,7 +1351,7 @@ pub unsafe extern "C" fn AM_Responder(ev: *mut event_t) -> c_int {
                 AM_restoreScaleAndLoc();
             }
         } else if key == key_map_follow {
-            followplayer = !followplayer;
+            followplayer = (followplayer == 0) as c_int;
             f_oldloc.x = c_int::MAX;
             if followplayer != 0 {
                 (*plr).message = DEH_String(c"Follow Mode ON".as_ptr().cast_mut());

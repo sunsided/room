@@ -841,7 +841,10 @@ pub unsafe extern "C" fn A_Light2(player: *mut PlayerT, _psp: *mut PspdefT) {
 #[no_mangle]
 pub unsafe extern "C" fn A_BFGSpray(mo: *mut mobj_t) {
     for i in 0..40 {
-        let an = (*mo).angle - ANG90 / 2 + (ANG90 / 40) * i as u32;
+        let an = (*mo)
+            .angle
+            .wrapping_sub(ANG90 / 2)
+            .wrapping_add((ANG90 / 40) * i as u32);
 
         P_AimLineAttack(
             (*mo).target as *mut _ as *mut CffiMobj,

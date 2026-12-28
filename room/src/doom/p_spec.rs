@@ -197,28 +197,138 @@ mod layout_checks {
 /// C string literals and are valid for the program lifetime. Sourced from
 /// p_spec.c `animdefs[]`.
 const ANIMDEFS: &[(c_int, *mut c_char, *mut c_char, c_int)] = &[
-    (0, c"NUKAGE3".as_ptr().cast_mut(), c"NUKAGE1".as_ptr().cast_mut(), 8),
-    (0, c"FWATER4".as_ptr().cast_mut(), c"FWATER1".as_ptr().cast_mut(), 8),
-    (0, c"SWATER4".as_ptr().cast_mut(), c"SWATER1".as_ptr().cast_mut(), 8),
-    (0, c"LAVA4".as_ptr().cast_mut(), c"LAVA1".as_ptr().cast_mut(), 8),
-    (0, c"BLOOD3".as_ptr().cast_mut(), c"BLOOD1".as_ptr().cast_mut(), 8),
-    (0, c"RROCK08".as_ptr().cast_mut(), c"RROCK05".as_ptr().cast_mut(), 8),
-    (0, c"SLIME04".as_ptr().cast_mut(), c"SLIME01".as_ptr().cast_mut(), 8),
-    (0, c"SLIME08".as_ptr().cast_mut(), c"SLIME05".as_ptr().cast_mut(), 8),
-    (0, c"SLIME12".as_ptr().cast_mut(), c"SLIME09".as_ptr().cast_mut(), 8),
-    (1, c"BLODGR4".as_ptr().cast_mut(), c"BLODGR1".as_ptr().cast_mut(), 8),
-    (1, c"SLADRIP3".as_ptr().cast_mut(), c"SLADRIP1".as_ptr().cast_mut(), 8),
-    (1, c"BLODRIP4".as_ptr().cast_mut(), c"BLODRIP1".as_ptr().cast_mut(), 8),
-    (1, c"FIREWALL".as_ptr().cast_mut(), c"FIREWALA".as_ptr().cast_mut(), 8),
-    (1, c"GSTFONT3".as_ptr().cast_mut(), c"GSTFONT1".as_ptr().cast_mut(), 8),
-    (1, c"FIRELAVA".as_ptr().cast_mut(), c"FIRELAV3".as_ptr().cast_mut(), 8),
-    (1, c"FIREMAG3".as_ptr().cast_mut(), c"FIREMAG1".as_ptr().cast_mut(), 8),
-    (1, c"FIREBLU2".as_ptr().cast_mut(), c"FIREBLU1".as_ptr().cast_mut(), 8),
-    (1, c"ROCKRED3".as_ptr().cast_mut(), c"ROCKRED1".as_ptr().cast_mut(), 8),
-    (1, c"BFALL4".as_ptr().cast_mut(), c"BFALL1".as_ptr().cast_mut(), 8),
-    (1, c"SFALL4".as_ptr().cast_mut(), c"SFALL1".as_ptr().cast_mut(), 8),
-    (1, c"WFALL4".as_ptr().cast_mut(), c"WFALL1".as_ptr().cast_mut(), 8),
-    (1, c"DBRAIN4".as_ptr().cast_mut(), c"DBRAIN1".as_ptr().cast_mut(), 8),
+    (
+        0,
+        c"NUKAGE3".as_ptr().cast_mut(),
+        c"NUKAGE1".as_ptr().cast_mut(),
+        8,
+    ),
+    (
+        0,
+        c"FWATER4".as_ptr().cast_mut(),
+        c"FWATER1".as_ptr().cast_mut(),
+        8,
+    ),
+    (
+        0,
+        c"SWATER4".as_ptr().cast_mut(),
+        c"SWATER1".as_ptr().cast_mut(),
+        8,
+    ),
+    (
+        0,
+        c"LAVA4".as_ptr().cast_mut(),
+        c"LAVA1".as_ptr().cast_mut(),
+        8,
+    ),
+    (
+        0,
+        c"BLOOD3".as_ptr().cast_mut(),
+        c"BLOOD1".as_ptr().cast_mut(),
+        8,
+    ),
+    (
+        0,
+        c"RROCK08".as_ptr().cast_mut(),
+        c"RROCK05".as_ptr().cast_mut(),
+        8,
+    ),
+    (
+        0,
+        c"SLIME04".as_ptr().cast_mut(),
+        c"SLIME01".as_ptr().cast_mut(),
+        8,
+    ),
+    (
+        0,
+        c"SLIME08".as_ptr().cast_mut(),
+        c"SLIME05".as_ptr().cast_mut(),
+        8,
+    ),
+    (
+        0,
+        c"SLIME12".as_ptr().cast_mut(),
+        c"SLIME09".as_ptr().cast_mut(),
+        8,
+    ),
+    (
+        1,
+        c"BLODGR4".as_ptr().cast_mut(),
+        c"BLODGR1".as_ptr().cast_mut(),
+        8,
+    ),
+    (
+        1,
+        c"SLADRIP3".as_ptr().cast_mut(),
+        c"SLADRIP1".as_ptr().cast_mut(),
+        8,
+    ),
+    (
+        1,
+        c"BLODRIP4".as_ptr().cast_mut(),
+        c"BLODRIP1".as_ptr().cast_mut(),
+        8,
+    ),
+    (
+        1,
+        c"FIREWALL".as_ptr().cast_mut(),
+        c"FIREWALA".as_ptr().cast_mut(),
+        8,
+    ),
+    (
+        1,
+        c"GSTFONT3".as_ptr().cast_mut(),
+        c"GSTFONT1".as_ptr().cast_mut(),
+        8,
+    ),
+    (
+        1,
+        c"FIRELAVA".as_ptr().cast_mut(),
+        c"FIRELAV3".as_ptr().cast_mut(),
+        8,
+    ),
+    (
+        1,
+        c"FIREMAG3".as_ptr().cast_mut(),
+        c"FIREMAG1".as_ptr().cast_mut(),
+        8,
+    ),
+    (
+        1,
+        c"FIREBLU2".as_ptr().cast_mut(),
+        c"FIREBLU1".as_ptr().cast_mut(),
+        8,
+    ),
+    (
+        1,
+        c"ROCKRED3".as_ptr().cast_mut(),
+        c"ROCKRED1".as_ptr().cast_mut(),
+        8,
+    ),
+    (
+        1,
+        c"BFALL4".as_ptr().cast_mut(),
+        c"BFALL1".as_ptr().cast_mut(),
+        8,
+    ),
+    (
+        1,
+        c"SFALL4".as_ptr().cast_mut(),
+        c"SFALL1".as_ptr().cast_mut(),
+        8,
+    ),
+    (
+        1,
+        c"WFALL4".as_ptr().cast_mut(),
+        c"WFALL1".as_ptr().cast_mut(),
+        8,
+    ),
+    (
+        1,
+        c"DBRAIN4".as_ptr().cast_mut(),
+        c"DBRAIN1".as_ptr().cast_mut(),
+        8,
+    ),
     (-1, c"".as_ptr().cast_mut(), c"".as_ptr().cast_mut(), 0),
 ];
 
@@ -1160,7 +1270,8 @@ pub unsafe extern "C" fn P_UpdateSpecials() {
         let line = linespeciallist[i];
         if (*line).special as c_int == 48 {
             let sidenum = (*line).sidenum[0] as isize;
-            (*sides.offset(sidenum)).textureoffset += FRACUNIT;
+            let side = sides.offset(sidenum);
+            (*side).textureoffset = (*side).textureoffset.wrapping_add(FRACUNIT);
         }
     }
 

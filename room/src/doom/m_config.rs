@@ -902,29 +902,40 @@ pub extern "C" fn M_SetConfigDir(dir: *mut c_char) {
 /// Compute and create the directory used to store save games.
 ///
 /// Returns a heap-allocated path of the form
-/// `"<configdir>/.savegame/"` on this port - the C source uses
-/// `"<configdir>/savegame/<iwadname>/"` when `ORIGCODE` is defined. The
-/// `_iwadname` parameter is therefore unused but kept for ABI
-/// compatibility. Returns an empty `strdup("")` if `configdir` is empty
-/// (Windows-style "no config dir" mode). The returned pointer is owned by
-/// the caller and must be freed.
+/// `"<configdir>/.savegame/<iwadname>/"`, so games do not share save slots.
+/// Returns an empty `strdup("")` if `configdir` is empty (Windows-style "no
+/// config dir" mode). The returned pointer is owned by the caller and must be
+/// freed.
+///
+/// Older versions kept all saves directly in `.savegame/`. Which game those
+/// belong to is unknown, so they are left alone and only reported.
 #[no_mangle]
-pub extern "C" fn M_GetSaveGameDir(_iwadname: *mut c_char) -> *mut c_char {
+pub extern "C" fn M_GetSaveGameDir(iwadname: *mut c_char) -> *mut c_char {
     unsafe {
         if strcmp(configdir, c"".as_ptr()) == 0 {
-            strdup(c"".as_ptr())
-        } else {
-            let strs: [*const c_char; 4] = [
-                configdir,
-                DIR_SEPARATOR_S.as_ptr() as *const c_char,
-                c".savegame/".as_ptr(),
-                std::ptr::null(),
-            ];
-            // SAFETY: null-terminated pointer array; ownership transferred to caller via return.
-            let savegamedir = M_StringJoinA(strs.as_ptr());
-            M_MakeDirectory(savegamedir);
-            printf(c"Using %s for savegames\n".as_ptr(), savegamedir);
-            savegamedir
+            return strdup(c"".as_ptr());
         }
+        let separator = DIR_SEPARATOR_S.as_ptr() as *const c_char;
+        let parent: [*const c_char; 4] = [
+            configdir,
+            separator,
+            c".savegame/".as_ptr(),
+            std::ptr::null(),
+        ];
+        // SAFETY: null-terminated pointer arrays; ownership transferred to caller via return.
+        let topdir = M_StringJoinA(parent.as_ptr());
+        M_MakeDirectory(topdir);
+        let path: [*const c_char; 4] = [topdir, iwadname, separator, std::ptr::null()];
+        let savegamedir = M_StringJoinA(path.as_ptr());
+        M_MakeDirectory(savegamedir);
+
+        let top = CStr::from_ptr(topdir).to_string_lossy();
+        let dir = CStr::from_ptr(savegamedir).to_string_lossy();
+        println!("Using {dir} for savegames");
+        if (0..8).any(|slot| std::path::Path::new(&format!("{top}doomsav{slot}.dsg")).exists()) {
+            println!("Saves from an older version found in {top}. Move them to {dir} to use them.");
+        }
+        libc::free(topdir as *mut c_void);
+        savegamedir
     }
 }

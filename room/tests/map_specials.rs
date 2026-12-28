@@ -1,0 +1,279 @@
+//! Runs map specials, the zone allocator and saving in the real engine, using
+//! the shareware WAD. The expected values follow the C sources in
+//! `vendor/doomgeneric`.
+
+#![allow(non_snake_case)]
+
+use std::ffi::{c_char, c_int, c_void, CStr, CString};
+use std::path::Path;
+
+use room::doom::c_ffi::{line_t, sector_t};
+use room::doom::m_fixed::FRACUNIT;
+use room::doom::p_ceilng::{activeceilings, ceiling_t, EV_DoCeiling};
+use room::doom::p_floor::{floormove_t, EV_BuildStairs, EV_DoFloor};
+use room::doom::p_setup::{lines, numlines, numsectors, sectors};
+use room::doom::p_spec::P_FindLowestCeilingSurrounding;
+use room::doom::{g_game, p_enemy, p_tick, z_zone};
+
+// Platform callbacks the engine expects from its host.
+#[no_mangle]
+pub extern "C" fn DG_Init() {}
+#[no_mangle]
+pub extern "C" fn DG_DrawFrame() {}
+#[no_mangle]
+pub extern "C" fn DG_SleepMs(_ms: u32) {}
+#[no_mangle]
+pub extern "C" fn DG_GetTicksMs() -> u32 {
+    static MS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1000);
+    MS.fetch_add(1000 / 35, std::sync::atomic::Ordering::Relaxed)
+}
+#[no_mangle]
+pub extern "C" fn DG_GetKey(_pressed: *mut i32, _doom_key: *mut u8) -> i32 {
+    0
+}
+#[no_mangle]
+pub extern "C" fn DG_SetWindowTitle(_title: *const c_char) {}
+
+/// Tag that no shareware map uses.
+const TEST_TAG: i16 = 999;
+
+unsafe fn load(map: c_int) {
+    g_game::G_InitNew(2, 1, map);
+}
+
+unsafe fn all_sectors() -> impl Iterator<Item = *mut sector_t> {
+    let (base, count) = (sectors, numsectors as usize);
+    (0..count).map(move |i| base.add(i))
+}
+
+/// A sector with some height and no special thinker, tagged [`TEST_TAG`], and
+/// a line that triggers it.
+unsafe fn tagged_sector() -> (*mut sector_t, line_t) {
+    let sector = all_sectors()
+        .find(|&s| {
+            (*s).specialdata.is_null()
+                && (*s).thinglist.is_null()
+                && (*s).ceilingheight - (*s).floorheight >= 64 * FRACUNIT
+                // No closed door next to it, which would limit a rising floor.
+                && P_FindLowestCeilingSurrounding(s) >= (*s).floorheight + 64 * FRACUNIT
+        })
+        .expect("no usable sector");
+    (*sector).tag = TEST_TAG;
+    let mut line: line_t = std::mem::zeroed();
+    line.tag = TEST_TAG;
+    (sector, line)
+}
+
+/// Run thinkers until `done`, failing after `max` tics.
+unsafe fn run_until(max: usize, what: &str, mut done: impl FnMut() -> bool) {
+    for _ in 0..max {
+        if done() {
+            return;
+        }
+        p_tick::P_Ticker();
+    }
+    panic!("{what}: not reached after {max} tics");
+}
+
+unsafe fn stairs_raise_every_step() {
+    for (map, steps) in [(3, 10), (8, 14)] {
+        load(map);
+        let line = (0..numlines as usize)
+            .map(|i| lines.add(i))
+            .find(|&l| matches!((*l).special, 7 | 8))
+            .expect("no stairs line");
+        assert_eq!(EV_BuildStairs(line.cast(), 0), 1);
+        let moving = all_sectors()
+            .filter(|&s| !(*s).specialdata.is_null())
+            .count();
+        assert_eq!(moving, steps, "steps raised on E1M{map}");
+    }
+}
+
+unsafe fn crushers_keep_moving() {
+    // crushAndRaise, fastCrushAndRaise, silentCrushAndRaise
+    for (kind, speed) in [(3, 1), (4, 2), (5, 1)] {
+        load(1);
+        let (sector, mut line) = tagged_sector();
+        let (top, bottom) = (
+            (*sector).ceilingheight,
+            (*sector).floorheight + 8 * FRACUNIT,
+        );
+        assert_eq!(EV_DoCeiling((&raw mut line).cast(), kind), 1);
+        let ceiling = (*sector).specialdata as *mut ceiling_t;
+        assert_eq!((*ceiling).speed, speed * FRACUNIT, "crusher {kind} speed");
+        for _ in 0..2 {
+            run_until(500, "crusher bottom", || {
+                (*sector).ceilingheight == bottom && (*ceiling).direction == 1
+            });
+            run_until(500, "crusher top", || {
+                (*sector).ceilingheight == top && (*ceiling).direction == -1
+            });
+        }
+    }
+}
+
+unsafe fn lowered_ceilings_finish() {
+    // lowerToFloor, lowerAndCrush
+    for (kind, gap) in [(0, 0), (2, 8)] {
+        load(1);
+        let (sector, mut line) = tagged_sector();
+        assert_eq!(EV_DoCeiling((&raw mut line).cast(), kind), 1);
+        run_until(500, "ceiling removed", || (*sector).specialdata.is_null());
+        assert_eq!(
+            (*sector).ceilingheight,
+            (*sector).floorheight + gap * FRACUNIT
+        );
+        assert!((&raw const activeceilings)
+            .read()
+            .iter()
+            .all(|c| c.is_null()));
+    }
+}
+
+unsafe fn crushing_floor_moves() {
+    load(1);
+    let (sector, mut line) = tagged_sector();
+    let start = (*sector).floorheight;
+    assert_eq!(EV_DoFloor((&raw mut line).cast(), 9), 1);
+    let floor = (*sector).specialdata as *mut floormove_t;
+    assert_eq!((*floor).crush, 1);
+    let target = (*floor).floordestheight;
+    assert!(target > start);
+    run_until(500, "crushing floor", || (*sector).specialdata.is_null());
+    assert_eq!((*sector).floorheight, target);
+}
+
+unsafe fn last_baron_lowers_the_floor() {
+    load(8);
+    const MT_BRUISER: c_int = 15;
+    let mut baron: room::doom::p_telept::mobj_t = std::mem::zeroed();
+    baron.mobjtype = MT_BRUISER;
+    let cap = &raw mut p_tick::thinkercap;
+    let mut thinker = (*cap).next;
+    while thinker != cap {
+        let mo = thinker as *mut room::doom::p_telept::mobj_t;
+        // Movers do not exist right after loading; lights are smaller than a
+        // mobj, so identify mobjs by their thinker function.
+        if (*thinker).function.acp1.map(|f| f as usize)
+            == Some(room::doom::p_mobj::P_MobjThinker as *const () as usize)
+            && (*mo).mobjtype == MT_BRUISER
+        {
+            (*mo).health = 0;
+        }
+        thinker = (*thinker).next;
+    }
+    p_enemy::A_BossDeath(&raw mut baron);
+
+    let tagged: Vec<_> = all_sectors().filter(|&s| (*s).tag == 666).collect();
+    assert!(!tagged.is_empty());
+    for sector in tagged {
+        let floor = (*sector).specialdata as *mut floormove_t;
+        assert!(!floor.is_null(), "exit floor does not move");
+        assert_eq!((*floor).direction, -1, "exit floor must go down");
+    }
+}
+
+unsafe fn zone_reuses_freed_memory() {
+    // About 0.2 MB in use at a time, 25 MB in total from the 6 MB zone.
+    let mut held = std::collections::VecDeque::new();
+    for _ in 0..500 {
+        for size in [48 * 1024, 2 * 1024] {
+            held.push_back(z_zone::Z_Malloc(
+                size,
+                z_zone::PU_STATIC,
+                std::ptr::null_mut(),
+            ));
+        }
+        while held.len() > 8 {
+            z_zone::Z_Free(held.pop_front().unwrap());
+        }
+    }
+    held.into_iter().for_each(|p| z_zone::Z_Free(p));
+}
+
+unsafe fn zone_frees_long_block_lists() {
+    // The owner field is cleared when a block is freed.
+    let mut owners = vec![std::ptr::null_mut::<c_void>(); 5000];
+    for owner in &mut owners {
+        z_zone::Z_Malloc(16, z_zone::PU_LEVEL, (owner as *mut *mut c_void).cast());
+    }
+    z_zone::Z_FreeTags(z_zone::PU_LEVEL, z_zone::PU_LEVEL);
+    assert!(owners.iter().all(|p| p.is_null()));
+    // Level data is gone now; load a map so nothing points into it.
+    load(1);
+}
+
+unsafe fn message() -> String {
+    CStr::from_ptr(g_game::players[0].message)
+        .to_string_lossy()
+        .into_owned()
+}
+
+unsafe fn failed_save_keeps_the_old_one(dir: &Path) {
+    let save = dir.join("doomsav0.dsg");
+    load(1);
+    g_game::G_SaveGame(0, c"first".as_ptr());
+    g_game::G_DoSaveGame();
+    assert_eq!(message(), "game saved.");
+    let first = std::fs::read(&save).unwrap();
+
+    // Saving again replaces the file.
+    g_game::G_SaveGame(0, c"second".as_ptr());
+    g_game::G_DoSaveGame();
+    let second = std::fs::read(&save).unwrap();
+    assert_ne!(first, second);
+
+    // A full disk must not.
+    #[cfg(target_os = "linux")]
+    {
+        std::os::unix::fs::symlink("/dev/full", dir.join("temp.dsg")).unwrap();
+        g_game::G_SaveGame(0, c"third".as_ptr());
+        g_game::G_DoSaveGame();
+        assert!(message().starts_with("saving failed!"), "{}", message());
+        assert_eq!(std::fs::read(&save).unwrap(), second);
+    }
+
+    // The kept save still loads.
+    let path = CString::new(save.to_str().unwrap()).unwrap();
+    g_game::G_LoadGame(path.as_ptr().cast_mut());
+    g_game::G_DoLoadGame();
+    assert_eq!((g_game::gameepisode, g_game::gamemap), (1, 1));
+}
+
+/// One test, because the engine state is global.
+#[test]
+fn map_specials() {
+    let wad = Path::new(env!("CARGO_MANIFEST_DIR")).join("../doom1.wad");
+    let wad = wad.canonicalize().expect("doom1.wad not found");
+
+    // Saves go below the current directory; keep them out of the repository.
+    let dir = std::env::temp_dir().join(format!("room-map-specials-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::env::set_current_dir(&dir).unwrap();
+
+    let args: Vec<CString> = ["room", "-iwad", wad.to_str().unwrap(), "-nosound", "-nogui"]
+        .map(|a| CString::new(a).unwrap())
+        .into();
+    let mut argv: Vec<*mut c_char> = args.iter().map(|a| a.as_ptr().cast_mut()).collect();
+    argv.push(std::ptr::null_mut());
+
+    unsafe {
+        room::doom::d_loop::singletics = 1;
+        room::doom::doomgeneric::doomgeneric_Create(args.len() as c_int, argv.as_mut_ptr());
+
+        // Every shareware map must pass the map checks.
+        (1..=9).for_each(|map| load(map));
+        stairs_raise_every_step();
+        crushers_keep_moving();
+        lowered_ceilings_finish();
+        crushing_floor_moves();
+        last_baron_lowers_the_floor();
+        zone_reuses_freed_memory();
+        zone_frees_long_block_lists();
+        failed_save_keeps_the_old_one(&dir.join(".savegame/doom.wad"));
+    }
+
+    std::env::set_current_dir("/").unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+}

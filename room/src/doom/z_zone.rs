@@ -231,8 +231,8 @@ pub unsafe extern "C" fn Z_Malloc(size: c_int, tag: c_int, user: *mut c_void) ->
 
         if (*rover).tag != PU_FREE {
             if (*rover).tag < PU_PURGELEVEL {
-                base = rover;
                 rover = (*rover).next;
+                base = rover;
             } else {
                 base = (*base).prev;
                 let rover_ptr = rover as *mut u8;
@@ -296,10 +296,6 @@ pub unsafe extern "C" fn Z_Malloc(size: c_int, tag: c_int, user: *mut c_void) ->
 /// whose tag falls in `[lowtag, hightag]`. Called during level shutdown
 /// to mass-release `PU_LEVEL` allocations.
 ///
-/// The Rust port adds a 2000-block walk cap and stderr trace
-/// (`[Z_FreeTags] ...`) not present in the C original; useful for
-/// catching list corruption when porting bugs creep in.
-///
 /// # Safety
 /// - `mainzone` must be initialised. All blocks in the active list must
 ///   be live `Z_Malloc` allocations (the sentinel's tag is PU_STATIC, so
@@ -309,25 +305,17 @@ pub unsafe extern "C" fn Z_FreeTags(lowtag: c_int, hightag: c_int) {
     let zone = mainzone;
     let sentinel = std::ptr::addr_of_mut!((*zone).blocklist);
     let mut block = (*zone).blocklist.next;
-    let mut freed = 0;
-    let mut walked = 0;
 
-    while block != sentinel && walked < 2000 {
-        walked += 1;
+    while block != sentinel {
         let next = (*block).next;
 
         if (*block).tag != PU_FREE && (*block).tag >= lowtag && (*block).tag <= hightag {
             let block_ptr = block as *mut u8;
             Z_Free(block_ptr.add(std::mem::size_of::<memblock_t>()) as *mut c_void);
-            freed += 1;
         }
 
         block = next;
     }
-    eprintln!(
-        "[Z_FreeTags] lowtag={} hightag={} walked={} freed={}",
-        lowtag, hightag, walked, freed
-    );
 }
 
 /// `void Z_DumpHeap(int lowtag, int hightag)` — diagnostic dump of the

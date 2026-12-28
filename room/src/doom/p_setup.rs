@@ -393,6 +393,7 @@ use crate::doom::i_system::I_GetMemoryValue;
 use crate::doom::m_argv::M_CheckParm;
 use crate::doom::m_fixed::FixedDiv;
 use crate::doom::p_mobj::{iquehead, iquetail, P_SpawnMapThing};
+use crate::doom::p_sight::NF_SUBSECTOR;
 use crate::doom::p_spec::{P_InitPicAnims, P_SpawnSpecials};
 use crate::doom::p_switch::P_InitSwitchList;
 use crate::doom::r_data::{R_FlatNumForName, R_PrecacheLevel, R_TextureNumForName};
@@ -402,6 +403,7 @@ use crate::doom::w_wad::{
     W_CacheLumpNum, W_GetNumForName, W_LumpLength, W_ReadLump, W_ReleaseLumpNum,
 };
 use crate::doom::z_zone::{Z_FreeTags, Z_Malloc};
+use crate::i_error;
 
 // ---------------------------------------------------------------------------
 // GetSectorAtNullAddress
@@ -438,6 +440,13 @@ pub extern "C" fn GetSectorAtNullAddress() -> *mut sector_t {
             NULL_SECTOR_IS_INITIALIZED = true;
         }
         &raw mut NULL_SECTOR
+    }
+}
+
+/// Abort if a map lump refers to an entry that does not exist.
+fn check_map_index(what: &str, index: c_int, count: c_int) {
+    if index < 0 || index >= count {
+        i_error!("Bad map: {} {} out of range ({})", what, index, count);
     }
 }
 
@@ -518,14 +527,23 @@ pub extern "C" fn P_LoadSegs(lump: c_int) {
         let mut li = segs;
 
         for _ in 0..numsegs {
+            check_map_index("seg vertex", SHORT((*ml).v1) as c_int, numvertexes);
+            check_map_index("seg vertex", SHORT((*ml).v2) as c_int, numvertexes);
             (*li).v1 = vertexes.offset(SHORT((*ml).v1) as isize);
             (*li).v2 = vertexes.offset(SHORT((*ml).v2) as isize);
             (*li).angle = ((SHORT((*ml).angle) as c_int) << 16) as c_uint;
             (*li).offset = (SHORT((*ml).offset) as c_int) << 16;
             let linedef = SHORT((*ml).linedef) as c_int;
+            check_map_index("seg linedef", linedef, numlines);
             let ldef = lines.offset(linedef as isize);
             (*li).linedef = ldef;
             let side = SHORT((*ml).side) as c_int;
+            check_map_index("seg side", side, 2);
+            check_map_index(
+                "seg sidedef",
+                (*ldef).sidenum[side as usize] as c_int,
+                numsides,
+            );
             (*li).sidedef = sides.offset((*ldef).sidenum[side as usize] as isize);
             (*li).frontsector = (*sides.offset((*ldef).sidenum[side as usize] as isize)).sector;
 
@@ -671,7 +689,17 @@ pub extern "C" fn P_LoadNodes(lump: c_int) {
             (*no).dx = (SHORT((*mn).dx) as c_int) << FRACBITS;
             (*no).dy = (SHORT((*mn).dy) as c_int) << FRACBITS;
             for j in 0..2usize {
-                (*no).children[j] = SHORT((*mn).children[j] as i16) as c_ushort;
+                let child = SHORT((*mn).children[j] as i16) as c_ushort;
+                if child & NF_SUBSECTOR as c_ushort != 0 {
+                    check_map_index(
+                        "node subsector",
+                        (child & !(NF_SUBSECTOR as c_ushort)) as c_int,
+                        numsubsectors,
+                    );
+                } else {
+                    check_map_index("node child", child as c_int, numnodes);
+                }
+                (*no).children[j] = child;
                 for k in 0..4usize {
                     (*no).bbox[j][k] = (SHORT((*mn).bbox[j][k]) as c_int) << FRACBITS;
                 }
@@ -785,6 +813,8 @@ pub extern "C" fn P_LoadLineDefs(lump: c_int) {
             (*ld).flags = SHORT((*mld).flags);
             (*ld).special = SHORT((*mld).special);
             (*ld).tag = SHORT((*mld).tag);
+            check_map_index("linedef vertex", SHORT((*mld).v1) as c_int, numvertexes);
+            check_map_index("linedef vertex", SHORT((*mld).v2) as c_int, numvertexes);
             let v1 = vertexes.offset(SHORT((*mld).v1) as isize);
             let v2 = vertexes.offset(SHORT((*mld).v2) as isize);
             (*ld).v1 = v1;
@@ -822,6 +852,11 @@ pub extern "C" fn P_LoadLineDefs(lump: c_int) {
 
             (*ld).sidenum[0] = SHORT((*mld).sidenum[0]);
             (*ld).sidenum[1] = SHORT((*mld).sidenum[1]);
+            for sidenum in (*ld).sidenum {
+                if sidenum != -1 {
+                    check_map_index("linedef sidedef", sidenum as c_int, numsides);
+                }
+            }
 
             if (*ld).sidenum[0] != -1 {
                 (*ld).frontsector = sides
@@ -891,7 +926,17 @@ pub extern "C" fn P_LoadSideDefs(lump: c_int) {
                 R_TextureNumForName((*msd).bottomtexture.as_ptr() as *mut c_char) as c_short;
             (*sd).midtexture =
                 R_TextureNumForName((*msd).midtexture.as_ptr() as *mut c_char) as c_short;
-            (*sd).sector = sectors.offset(SHORT((*msd).sector) as isize);
+            let mut sector = SHORT((*msd).sector) as c_int;
+            if sector < 0 || sector >= numsectors {
+                // Real maps contain unused sidedefs like this, so do not abort.
+                eprintln!(
+                    "P_LoadSideDefs: sector {} out of range ({}), using 0",
+                    sector,
+                    { numsectors }
+                );
+                sector = 0;
+            }
+            (*sd).sector = sectors.offset(sector as isize);
             sd = sd.add(1);
             msd = msd.add(1);
         }
@@ -903,6 +948,25 @@ pub extern "C" fn P_LoadSideDefs(lump: c_int) {
 // ---------------------------------------------------------------------------
 // P_LoadBlockMap
 // ---------------------------------------------------------------------------
+
+/// Abort unless every blockmap cell points to a list inside the lump that
+/// ends in -1 and only names existing linedefs.
+fn check_blockmap(lump: &[c_short], linecount: c_int) {
+    let (width, height) = (lump[2] as c_int, lump[3] as c_int);
+    if width <= 0 || height <= 0 || width * height > lump.len() as c_int - 4 {
+        i_error!("Bad map: BLOCKMAP size {}x{} is invalid", width, height);
+    }
+    for &offset in &lump[4..4 + (width * height) as usize] {
+        check_map_index("blockmap offset", offset as c_int, lump.len() as c_int);
+        let list = &lump[offset as usize..];
+        let Some(end) = list.iter().position(|&line| line == -1) else {
+            i_error!("Bad map: BLOCKMAP list at {} has no end", offset);
+        };
+        for &line in &list[..end] {
+            check_map_index("blockmap linedef", line as c_int, linecount);
+        }
+    }
+}
 
 /// Load the BLOCKMAP lump and initialize the blockmap collision grid.
 ///
@@ -931,6 +995,10 @@ pub extern "C" fn P_LoadBlockMap(lump: c_int) {
         W_ReadLump(lump as c_uint, blockmaplump as *mut c_void);
         blockmap = blockmaplump.add(4);
 
+        if count < 4 {
+            i_error!("Bad map: BLOCKMAP lump is missing or too short");
+        }
+
         // Swap all short integers to native byte ordering.
         for i in 0..count {
             *blockmaplump.add(i as usize) = SHORT(*blockmaplump.add(i as usize));
@@ -940,6 +1008,13 @@ pub extern "C" fn P_LoadBlockMap(lump: c_int) {
         bmaporgy = (*blockmaplump.add(1) as c_int) << FRACBITS;
         bmapwidth = *blockmaplump.add(2) as c_int;
         bmapheight = *blockmaplump.add(3) as c_int;
+
+        let linecount = W_LumpLength((lump - MapLump::BLOCKMAP + MapLump::LINEDEFS) as c_uint)
+            / std::mem::size_of::<maplinedef_t>() as c_int;
+        check_blockmap(
+            std::slice::from_raw_parts(blockmaplump, count as usize),
+            linecount,
+        );
 
         let bcount = std::mem::size_of::<*mut c_void>() * bmapwidth as usize * bmapheight as usize;
         blocklinks = Z_Malloc(bcount as c_int, PU_LEVEL, ptr::null_mut()) as *mut *mut c_void;
@@ -986,7 +1061,10 @@ pub extern "C" fn P_GroupLines() {
         // Look up sector number for each subsector.
         let mut ss = subsectors;
         for _ in 0..numsubsectors {
-            let seg = segs.offset((*ss).firstline as isize);
+            let (first, count) = ((*ss).firstline as c_int, (*ss).numlines as c_int);
+            check_map_index("subsector seg", first, numsegs);
+            check_map_index("subsector seg count", count, numsegs - first + 1);
+            let seg = segs.offset(first as isize);
             // Must use seg->sidedef->sector, not sidenum[0], because the seg
             // may be on side 1 (back side) of the linedef, in which case
             // sidenum[0] points to the wrong side's sector.

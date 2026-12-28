@@ -69,9 +69,9 @@ ASan reports three locations: the bad access, the free, and the allocation.
 
 ## c2rust Intermediate Reference
 
-A fully-automated `c2rust transpile` output lives in `c2rust-intermediate/`. It is **not** linked into the main binary and is excluded from the default workspace build (`default-members`). Its sole purpose is as a behavioural reference when porting or debugging C modules.
+A fully-automated `c2rust transpile` output can be generated into `c2rust-intermediate/`. It is not checked in, is **not** linked into the main binary and is not part of the workspace. Its sole purpose is as a behavioural reference when porting or debugging C modules.
 
-### Regenerating
+### Generating
 
 ```bash
 ./tools/c2rust-transpile.sh
@@ -88,7 +88,7 @@ This script:
 The transpiled code requires nightly because c2rust emits `extern type` declarations (still unstable):
 
 ```bash
-cargo +nightly check -p c2rust-intermediate
+cargo +nightly check --manifest-path c2rust-intermediate/Cargo.toml
 ```
 
 ### Excluded files

@@ -23,11 +23,11 @@
 use std::ffi::{c_int, c_short, c_uchar};
 use std::ptr;
 
-use crate::i_error;
 use super::m_fixed::{fixed_t, FixedDiv, FixedMul};
 use super::r_sky;
 use super::tables;
 use super::tables::{ANG90, ANGLETOFINESHIFT, FINEMASK};
+use crate::i_error;
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -433,17 +433,13 @@ pub extern "C" fn R_InitPlanes() {
 ///
 /// Reads and writes numerous `static mut` renderer globals.  All pointers
 /// (`planezlight`, `spanfunc`, `fixedcolormap`) must be valid when called.
-/// The range-check feature gate guards against out-of-bounds `x1`/`x2`/`y`
-/// values; without it the caller is responsible for passing valid coordinates.
+/// Spans with out-of-bounds `x1`/`x2`/`y` values are skipped.
 #[no_mangle]
 pub extern "C" fn R_MapPlane(y: c_int, x1: c_int, x2: c_int) {
     unsafe {
-        #[cfg(feature = "rangecheck")]
-        {
-            if x2 < x1 || x1 < 0 || x2 >= viewwidth || y > viewheight {
-                // Would call I_Error — skip in Rust for now
-                return;
-            }
+        if x2 < x1 || x1 < 0 || x2 >= viewwidth || y > viewheight {
+            // Would call I_Error; skipping is enough here
+            return;
         }
 
         let y_usize = y as usize;

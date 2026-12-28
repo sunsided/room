@@ -90,7 +90,10 @@ impl MusicSource {
         volume: Arc<AtomicU32>,
     ) -> Option<Self> {
         let settings = SynthesizerSettings::new(SAMPLE_RATE);
-        let synthesizer = Synthesizer::new(sound_font, &settings).ok()?;
+        let mut synthesizer = Synthesizer::new(sound_font, &settings).ok()?;
+        // The default of 0.5 is far quieter than the sound effects. At 1.0 the
+        // loudest shareware song (D_INTRO) peaks at 0.88, so nothing clips.
+        synthesizer.set_master_volume(1.0);
         let midi_file = Arc::new(MidiFile::new(&mut Cursor::new(midi_bytes)).ok()?);
         let mut sequencer = MidiFileSequencer::new(synthesizer);
         sequencer.play(&midi_file, looping);
