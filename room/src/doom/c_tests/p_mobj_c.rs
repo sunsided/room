@@ -3,11 +3,14 @@
 //! `p_mobj.rs` owns the mobj (map object) creation, movement, and lifecycle.
 //! Key constants (`STOPSPEED`, `FRICTION`) govern the sliding physics for all
 //! moving objects; they must not change between the C implementation and any
-//! Rust port.
+//! Rust port.  The item-respawn circular queue globals (`iquehead`, `iquetail`,
+//! `itemrespawntime`) are zeroed at program start.
 //!
 //! These tests verify:
 //!   * `STOPSPEED` and `FRICTION` constant values
 //!   * `ITEMQUESIZE` matches the array dimensions
+//!   * Item-queue indices start at zero
+//!   * Item-respawn timestamp array is zero before level load
 
 #![allow(non_snake_case)]
 
@@ -75,10 +78,71 @@ fn itemrespawnque_length() {
     }
 }
 
+/// `iquehead` is the write index; starts at 0 before any level is loaded.
+#[test]
+fn iquehead_default_zero() {
+    unsafe {
+        assert_eq!(
+            p_mobj::iquehead,
+            0,
+            "iquehead should be 0 before level load"
+        );
+    }
+}
+
+/// `iquetail` is the read index; starts at 0 before any level is loaded.
+#[test]
+fn iquetail_default_zero() {
+    unsafe {
+        assert_eq!(
+            p_mobj::iquetail,
+            0,
+            "iquetail should be 0 before level load"
+        );
+    }
+}
+
+/// At startup the head and tail indices are equal, meaning the queue is empty.
+#[test]
+fn itemque_starts_empty() {
+    unsafe {
+        assert_eq!(
+            p_mobj::iquehead,
+            p_mobj::iquetail,
+            "item queue must be empty (head == tail) at startup"
+        );
+    }
+}
+
+/// `itemrespawntime[ITEMQUESIZE]` is zero-initialised before any level runs.
+#[test]
+fn itemrespawntime_starts_zeroed() {
+    unsafe {
+        for (i, &t) in p_mobj::itemrespawntime.iter().enumerate() {
+            assert_eq!(t, 0, "itemrespawntime[{i}] should be 0 before level load");
+        }
+    }
+}
+
 /// `itemrespawntime` has exactly ITEMQUESIZE entries.
 #[test]
 fn itemrespawntime_length_is_itemquesize() {
     unsafe {
         assert_eq!(p_mobj::itemrespawntime.len(), c_ffi::ITEMQUESIZE);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Type-width checks
+// ---------------------------------------------------------------------------
+
+/// Queue index globals are C `int` (4 bytes).
+#[test]
+fn queue_indices_are_c_int_width() {
+    use std::ffi::c_int;
+    const _: () = assert!(std::mem::size_of::<c_int>() == 4);
+    unsafe {
+        let _: c_int = p_mobj::iquehead;
+        let _: c_int = p_mobj::iquetail;
     }
 }

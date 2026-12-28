@@ -1,8 +1,128 @@
-//! Tests for `d_main.c` — default of a startup setting.
+//! Tests for `d_main.c` — startup-flag defaults and global state.
+//!
+//! `d_main.c` is the main initialization entry point.  Many of its global
+//! boolean flags default to false (0) and are only set to true when the
+//! corresponding command-line option is present.  `show_endoom` defaults to 1,
+//! and `main_loop_started` is set true once the event loop is entered.
+//!
+//! These tests verify:
+//!   * All boolean startup flags are false (0) at program start
+//!   * `show_endoom = 1` (enabled by default)
+//!   * `main_loop_started = false` (0) before the loop begins
 
 #![allow(non_snake_case)]
 
 use crate::doom::d_main;
+
+// ---------------------------------------------------------------------------
+// Boolean startup flags — all false by default
+// ---------------------------------------------------------------------------
+
+/// `devparm` is false unless `-devparm` is passed; enables developer-mode
+/// features such as fps display and warp.
+#[test]
+fn devparm_default_false() {
+    unsafe {
+        assert_eq!(
+            d_main::devparm,
+            0,
+            "devparm should be false without -devparm"
+        );
+    }
+}
+
+/// `nomonsters` is false unless `-nomonsters` is passed.
+#[test]
+fn nomonsters_default_false() {
+    unsafe {
+        assert_eq!(
+            d_main::nomonsters,
+            0,
+            "nomonsters should be false without -nomonsters"
+        );
+    }
+}
+
+/// `respawnparm` is false unless `-respawn` is passed; normally items only
+/// respawn in Nightmare skill.
+#[test]
+fn respawnparm_default_false() {
+    unsafe {
+        assert_eq!(
+            d_main::respawnparm,
+            0,
+            "respawnparm should be false without -respawn"
+        );
+    }
+}
+
+/// `fastparm` is false unless `-fast` is passed; normally monsters only use
+/// fast attacks in Nightmare skill.
+#[test]
+fn fastparm_default_false() {
+    unsafe {
+        assert_eq!(
+            d_main::fastparm,
+            0,
+            "fastparm should be false without -fast"
+        );
+    }
+}
+
+/// `autostart` is false unless a starting episode/map was specified via
+/// `-warp` or `-episode`.
+#[test]
+fn autostart_default_false() {
+    unsafe {
+        assert_eq!(d_main::autostart, 0, "autostart should be false at startup");
+    }
+}
+
+/// `advancedemo` is false at startup; set true only when the title sequence
+/// starts cycling through demos.
+#[test]
+fn advancedemo_default_false() {
+    unsafe {
+        assert_eq!(
+            d_main::advancedemo,
+            0,
+            "advancedemo should be false at startup"
+        );
+    }
+}
+
+/// `storedemo` is false at startup.
+#[test]
+fn storedemo_default_false() {
+    unsafe {
+        assert_eq!(d_main::storedemo, 0, "storedemo should be false at startup");
+    }
+}
+
+/// `bfgedition` is false unless the BFG IWAD is loaded.
+#[test]
+fn bfgedition_default_false() {
+    unsafe {
+        assert_eq!(
+            d_main::bfgedition,
+            0,
+            "bfgedition should be false when no IWAD is loaded"
+        );
+    }
+}
+
+/// `main_loop_started` is false (0) until the event loop is entered via
+/// `D_DoomLoop`.
+#[test]
+fn main_loop_started_default_false() {
+    unsafe {
+        assert_eq!(
+            d_main::main_loop_started,
+            0,
+            "main_loop_started should be false before D_DoomLoop"
+        );
+    }
+}
 
 // ---------------------------------------------------------------------------
 // show_endoom — display ENDOOM lump on exit
@@ -18,5 +138,50 @@ fn show_endoom_default_one() {
             1,
             "show_endoom should be 1 (enabled) by default"
         );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Starting episode / map
+// ---------------------------------------------------------------------------
+
+/// `startepisode` and `startmap` are zero before any `-episode` or `-warp`
+/// argument has been processed.
+#[test]
+fn start_episode_and_map_default_zero() {
+    unsafe {
+        assert_eq!(
+            d_main::startepisode,
+            0,
+            "startepisode should be 0 before command-line parse"
+        );
+        assert_eq!(
+            d_main::startmap,
+            0,
+            "startmap should be 0 before command-line parse"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Type-width checks
+// ---------------------------------------------------------------------------
+
+/// Boolean startup flags are C `int` (4 bytes).
+#[test]
+fn startup_flags_are_c_int_width() {
+    use std::ffi::c_int;
+    const _: () = assert!(std::mem::size_of::<c_int>() == 4);
+    unsafe {
+        let _: c_int = d_main::devparm;
+        let _: c_int = d_main::nomonsters;
+        let _: c_int = d_main::respawnparm;
+        let _: c_int = d_main::fastparm;
+        let _: c_int = d_main::autostart;
+        let _: c_int = d_main::advancedemo;
+        let _: c_int = d_main::storedemo;
+        let _: c_int = d_main::bfgedition;
+        let _: c_int = d_main::main_loop_started;
+        let _: c_int = d_main::show_endoom;
     }
 }

@@ -7,6 +7,7 @@
 //! the wrong speed.
 //!
 //! These tests verify:
+//!   * `leveltime` is zero before any level has run
 //!   * Animation count limits (`MAXANIMS`, `MAXLINEANIMS`)
 //!   * Door, ceiling, platform, and floor speed/wait constants
 //!   * Light animation constants (`GLOWSPEED`, `STROBEBRIGHT`, etc.)
@@ -21,6 +22,24 @@ use crate::doom::p_floor;
 use crate::doom::p_lights;
 use crate::doom::p_plats;
 use crate::doom::p_spec;
+use crate::doom::p_tick;
+
+// ---------------------------------------------------------------------------
+// leveltime — current game tic within the level
+// ---------------------------------------------------------------------------
+
+/// `leveltime` is the tic counter for the current level; zero before any
+/// level has been loaded.
+#[test]
+fn leveltime_default_zero() {
+    unsafe {
+        assert_eq!(
+            p_tick::leveltime,
+            0,
+            "leveltime should be 0 before level load"
+        );
+    }
+}
 
 // ---------------------------------------------------------------------------
 // Animation count limits

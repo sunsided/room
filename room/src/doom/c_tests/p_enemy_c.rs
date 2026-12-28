@@ -9,7 +9,7 @@
 //! These tests verify:
 //!   * Exact values of the `xspeed` and `yspeed` direction tables
 //!   * `TRACEANGLE`, `FATSPREAD`, and `SKULLSPEED` constant values
-//!   * The number of brain targets
+//!   * Brain-target globals start at zero / NULL
 
 #![allow(non_snake_case)]
 
@@ -55,6 +55,30 @@ fn speed_tables_have_8_entries() {
     unsafe {
         assert_eq!(p_enemy::xspeed.len(), 8, "xspeed");
         assert_eq!(p_enemy::yspeed.len(), 8, "yspeed");
+    }
+}
+
+/// The cardinal-direction entries (E, N, W, S) are ±FRACUNIT or 0.
+/// The diagonal entries use 47000 (slightly less than FRACUNIT/√2 ≈ 46341)
+/// so that diagonal movement travels slightly farther than cardinal — a
+/// vanilla quirk that must be preserved.
+#[test]
+fn diagonal_speed_is_47000() {
+    unsafe {
+        // NE: xspeed[1]=47000, yspeed[1]=47000
+        assert_eq!(p_enemy::xspeed[1], 47000);
+        assert_eq!(p_enemy::yspeed[1], 47000);
+        // NW: xspeed[3]=-47000, yspeed[3]=47000
+        assert_eq!(p_enemy::xspeed[3], -47000);
+        assert_eq!(p_enemy::yspeed[3], 47000);
+    }
+}
+
+/// Cardinal-direction Y-speed at due-East (dir 0) is 0.
+#[test]
+fn east_direction_has_zero_yspeed() {
+    unsafe {
+        assert_eq!(p_enemy::yspeed[0], 0, "east yspeed should be 0");
     }
 }
 
@@ -105,10 +129,54 @@ fn skullspeed_is_20_fracunits() {
 // Brain-target globals — default zero / NULL
 // ---------------------------------------------------------------------------
 
+/// `braintargets[32]` holds pointers to Boss Brain teleport targets; all NULL
+/// before `P_SpawnBrainTargets` runs.
+#[test]
+fn braintargets_initially_null() {
+    unsafe {
+        for (i, &ptr) in p_enemy::braintargets.iter().enumerate() {
+            assert!(
+                ptr.is_null(),
+                "braintargets[{i}] should be NULL before spawn"
+            );
+        }
+    }
+}
+
 /// `braintargets` has exactly 32 slots.
 #[test]
 fn braintargets_has_32_slots() {
     unsafe {
         assert_eq!(p_enemy::braintargets.len(), 32);
+    }
+}
+
+/// `numbraintargets` is zero before `P_SpawnBrainTargets` fills the list.
+#[test]
+fn numbraintargets_default_zero() {
+    unsafe {
+        assert_eq!(p_enemy::numbraintargets, 0);
+    }
+}
+
+/// `braintargeton` is the round-robin index; starts at 0.
+#[test]
+fn braintargeton_default_zero() {
+    unsafe {
+        assert_eq!(p_enemy::braintargeton, 0);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Type-width checks
+// ---------------------------------------------------------------------------
+
+/// Both speed tables store `fixed_t` (= C `int`, 4 bytes) elements.
+#[test]
+fn speed_tables_are_c_int_width() {
+    const _: () = assert!(std::mem::size_of::<c_int>() == 4);
+    unsafe {
+        let _: c_int = p_enemy::xspeed[0];
+        let _: c_int = p_enemy::yspeed[0];
     }
 }

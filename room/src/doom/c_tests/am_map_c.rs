@@ -1,17 +1,39 @@
 //! Tests for `am_map.rs` — automap globals and constants.
 //!
 //! `am_map.rs` implements the full-screen automap: player position, line
-//! drawing, zoom/pan, and mark points.  The scale constants determine the
-//! initial zoom level and zoom rate.
+//! drawing, zoom/pan, and mark points.  Most of its state is in `static`
+//! locals, but `automapactive` is a public global that the HUD checks.
+//! The color index constants must match the vanilla palette layout or the map
+//! will render with wrong colors.  The scale constants determine the initial
+//! zoom level and zoom rate.
 //!
 //! These tests verify:
+//!   * `automapactive` starts false (0)
 //!   * `AM_NUMMARKPOINTS` constant
 //!   * Initial scale and zoom constants
+//!   * Color index constants fall within the 256-color palette
 
 #![allow(non_snake_case)]
 
 use crate::doom::am_map;
 use crate::doom::m_fixed::FRACUNIT;
+
+// ---------------------------------------------------------------------------
+// automapactive — whether the automap is currently open
+// ---------------------------------------------------------------------------
+
+/// `automapactive` is false (0) at program start; set true when the player
+/// presses the automap key.
+#[test]
+fn automapactive_default_false() {
+    unsafe {
+        assert_eq!(
+            am_map::automapactive,
+            0,
+            "automapactive should be false at startup"
+        );
+    }
+}
 
 // ---------------------------------------------------------------------------
 // AM_NUMMARKPOINTS constant

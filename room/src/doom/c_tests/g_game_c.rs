@@ -6,8 +6,9 @@
 //! at program start and must not change between runs.
 //!
 //! These tests verify:
+//!   * Exact values of the movement speed tables (regression baseline)
 //!   * Relationships between slow/fast/normal speeds
-//!   * Settings that are on by default
+//!   * Default values of game-state flags that are set at startup
 //!   * Constants (`BODYQUESIZE`, `TURBOTHRESHOLD`, `SLOWTURNTICS`) remain stable
 
 #![allow(non_snake_case)]
@@ -17,6 +18,31 @@ use crate::doom::g_game;
 // ---------------------------------------------------------------------------
 // Forward-movement speed table
 // ---------------------------------------------------------------------------
+
+/// Slow-walk forward speed must be 0x19 = 25 fixed-point units per tic.
+/// This value has been stable since the original Doom 1.9 release.
+#[test]
+fn forwardmove_slow_is_0x19() {
+    unsafe {
+        assert_eq!(
+            g_game::forwardmove[0],
+            0x19,
+            "slow forwardmove should be 0x19 (25)"
+        );
+    }
+}
+
+/// Fast-run forward speed must be 0x32 = 50 fixed-point units per tic.
+#[test]
+fn forwardmove_fast_is_0x32() {
+    unsafe {
+        assert_eq!(
+            g_game::forwardmove[1],
+            0x32,
+            "fast forwardmove should be 0x32 (50)"
+        );
+    }
+}
 
 /// The fast forward speed is exactly double the slow speed.
 /// Vanilla Doom: `{0x19, 0x32}` = `{25, 50}`.
@@ -32,8 +58,62 @@ fn forwardmove_fast_is_double_slow() {
 }
 
 // ---------------------------------------------------------------------------
+// Lateral (strafe) movement speed table
+// ---------------------------------------------------------------------------
+
+/// Slow strafe speed is 0x18 = 24 units/tic.
+#[test]
+fn sidemove_slow_is_0x18() {
+    unsafe {
+        assert_eq!(
+            g_game::sidemove[0],
+            0x18,
+            "slow sidemove should be 0x18 (24)"
+        );
+    }
+}
+
+/// Fast strafe speed is 0x28 = 40 units/tic.
+#[test]
+fn sidemove_fast_is_0x28() {
+    unsafe {
+        assert_eq!(
+            g_game::sidemove[1],
+            0x28,
+            "fast sidemove should be 0x28 (40)"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Turn-speed table
 // ---------------------------------------------------------------------------
+
+/// Normal turn speed is 640 BAM (binary-angle-measurement) units per tic.
+#[test]
+fn angleturn_normal_is_640() {
+    unsafe {
+        assert_eq!(g_game::angleturn[0], 640, "normal angleturn should be 640");
+    }
+}
+
+/// Fast turn speed (with the run key) is 1280 BAM units per tic.
+#[test]
+fn angleturn_fast_is_1280() {
+    unsafe {
+        assert_eq!(g_game::angleturn[1], 1280, "fast angleturn should be 1280");
+    }
+}
+
+/// Slow turn speed is 320 BAM units per tic.  This is used for the first
+/// `SLOWTURNTICS` (6) tics after a turn key is pressed; it prevents the
+/// player from accidentally over-rotating when they just tap the key.
+#[test]
+fn angleturn_slow_is_320() {
+    unsafe {
+        assert_eq!(g_game::angleturn[2], 320, "slow angleturn should be 320");
+    }
+}
 
 /// Fast turn speed is exactly 2× normal turn speed.
 #[test]
@@ -125,6 +205,54 @@ fn precache_is_true_by_default() {
             0,
             "precache should be true (non-zero) by default"
         );
+    }
+}
+
+/// `testcontrols` starts false; it is set true only by `-testcontrols`.
+#[test]
+fn testcontrols_is_false_by_default() {
+    unsafe {
+        assert_eq!(g_game::testcontrols, 0);
+    }
+}
+
+/// `bodyqueslot` is the write index into the ring buffer; starts at zero.
+#[test]
+fn bodyqueslot_default_zero() {
+    unsafe {
+        assert_eq!(g_game::bodyqueslot, 0);
+    }
+}
+
+/// Level-start tic and kill/item/secret totals are all zero before a level
+/// has been loaded.
+#[test]
+fn level_counters_default_zero() {
+    unsafe {
+        assert_eq!(g_game::levelstarttic, 0, "levelstarttic");
+        assert_eq!(g_game::totalkills, 0, "totalkills");
+        assert_eq!(g_game::totalitems, 0, "totalitems");
+        assert_eq!(g_game::totalsecret, 0, "totalsecret");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Type-width checks
+// ---------------------------------------------------------------------------
+
+/// All movement-table entries are `fixed_t` (= C `int` = 4 bytes).
+#[test]
+fn movement_tables_are_c_int_width() {
+    use std::ffi::c_int;
+    const _: () = assert!(std::mem::size_of::<c_int>() == 4);
+    unsafe {
+        let _: c_int = g_game::forwardmove[0];
+        let _: c_int = g_game::forwardmove[1];
+        let _: c_int = g_game::sidemove[0];
+        let _: c_int = g_game::sidemove[1];
+        let _: c_int = g_game::angleturn[0];
+        let _: c_int = g_game::angleturn[1];
+        let _: c_int = g_game::angleturn[2];
     }
 }
 

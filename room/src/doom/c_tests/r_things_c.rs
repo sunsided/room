@@ -5,11 +5,14 @@
 //! `R_InitSprites`, which requires the WAD to be loaded.
 //!
 //! These tests cover:
+//!   * Pre-init default values (zero / NULL before `R_InitSprites`)
 //!   * Struct layout of `spriteframe_t` (matches r_defs.h)
 //!   * Constants derived from the C source (`MINZ`, `BASEYCENTER`)
 //!   * Array sizes for `negonearray` and `screenheightarray` (= SCREENWIDTH)
 
 #![allow(non_snake_case)]
+
+use std::ffi::{c_int, c_short};
 
 use crate::doom::c_ffi;
 use crate::doom::i_video::SCREENWIDTH;
@@ -82,6 +85,80 @@ fn spriteframe_t_flip_offset_is_20() {
 }
 
 // ---------------------------------------------------------------------------
+// Sprite globals – default zero / NULL before R_InitSprites
+// ---------------------------------------------------------------------------
+
+/// `pspritescale` and `pspriteiscale` are computed per-frame for the player
+/// weapon sprites; they start at zero before the first rendered frame.
+#[test]
+fn pspritescale_default_zero() {
+    unsafe {
+        assert_eq!(r_things::pspritescale, 0);
+    }
+}
+
+/// `pspriteiscale` (inverse scale) starts at zero before the first rendered frame.
+#[test]
+fn pspriteiscale_default_zero() {
+    unsafe {
+        assert_eq!(r_things::pspriteiscale, 0);
+    }
+}
+
+/// `spritelights` is set each frame to point to the zone-light table for the
+/// current light level; NULL before the first `R_DrawMasked` call.
+#[test]
+fn spritelights_initially_null() {
+    unsafe {
+        assert!(
+            r_things::spritelights.is_null(),
+            "spritelights should be NULL before rendering"
+        );
+    }
+}
+
+/// `sprites` (the sprite-definition table pointer) is NULL until `R_InitSprites`
+/// allocates and fills it from the WAD.
+#[test]
+fn sprites_pointer_initially_null() {
+    unsafe {
+        assert!(
+            r_things::sprites.is_null(),
+            "sprites should be NULL before R_InitSprites"
+        );
+    }
+}
+
+/// `numsprites` is 0 until `R_InitSprites` counts the sprite lumps.
+#[test]
+fn numsprites_default_zero() {
+    unsafe {
+        assert_eq!(r_things::numsprites, 0);
+    }
+}
+
+/// `maxframe` is used as a high-water mark during sprite initialisation;
+/// starts at zero.
+#[test]
+fn maxframe_default_zero() {
+    unsafe {
+        assert_eq!(r_things::maxframe, 0);
+    }
+}
+
+/// `spritename` points to the name of the sprite being processed; NULL until
+/// `R_InitSprites` sets it for the first sprite.
+#[test]
+fn spritename_initially_null() {
+    unsafe {
+        assert!(
+            r_things::spritename.is_null(),
+            "spritename should be NULL before R_InitSprites"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Clipping arrays – length == SCREENWIDTH
 // ---------------------------------------------------------------------------
 
@@ -103,6 +180,30 @@ fn screenheightarray_length_is_screenwidth() {
     }
 }
 
+/// Both arrays store `short` (c_short) elements.
+#[test]
+fn clipping_arrays_element_type_is_c_short() {
+    const _: () = assert!(std::mem::size_of::<c_short>() == 2);
+    unsafe {
+        let _: &[c_short] = &r_things::negonearray;
+        let _: &[c_short] = &r_things::screenheightarray;
+    }
+}
+
+/// Both clipping arrays start zeroed before any rendering takes place.
+/// (They are filled by `R_DrawMasked` at the start of each frame.)
+#[test]
+fn clipping_arrays_start_zeroed() {
+    unsafe {
+        for (i, &v) in r_things::negonearray.iter().enumerate() {
+            assert_eq!(v, 0, "negonearray[{i}] should be 0 before rendering");
+        }
+        for (i, &v) in r_things::screenheightarray.iter().enumerate() {
+            assert_eq!(v, 0, "screenheightarray[{i}] should be 0 before rendering");
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // sprtemp – temporary sprite build buffer
 // ---------------------------------------------------------------------------
@@ -114,5 +215,35 @@ fn screenheightarray_length_is_screenwidth() {
 fn sprtemp_has_29_elements() {
     unsafe {
         assert_eq!(r_things::sprtemp.len(), 29);
+    }
+}
+
+/// `sprtemp` elements are zeroed before `R_InitSprites` writes to them.
+#[test]
+fn sprtemp_starts_zeroed() {
+    unsafe {
+        for (i, frame) in r_things::sprtemp.iter().enumerate() {
+            assert_eq!(frame.rotate, 0, "sprtemp[{i}].rotate");
+            for (r, &l) in frame.lump.iter().enumerate() {
+                assert_eq!(l, 0, "sprtemp[{i}].lump[{r}]");
+            }
+            for (r, &f) in frame.flip.iter().enumerate() {
+                assert_eq!(f, 0, "sprtemp[{i}].flip[{r}]");
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Type-width checks
+// ---------------------------------------------------------------------------
+
+/// r_things.c stores scales as `fixed_t` (= `int` = 4 bytes).
+#[test]
+fn psprite_scale_globals_are_c_int() {
+    const _: () = assert!(std::mem::size_of::<c_int>() == 4);
+    unsafe {
+        let _: c_int = r_things::pspritescale;
+        let _: c_int = r_things::pspriteiscale;
     }
 }

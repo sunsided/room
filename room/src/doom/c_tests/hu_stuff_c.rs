@@ -10,6 +10,7 @@
 //!   * Chat-macro default strings (verbatim from d_englsh.h)
 //!   * Player-name prefixes match the expected color labels
 //!   * Map-name pointers are non-null and spot-checked for correct content
+//!   * Toggle-flag defaults (`chat_on`, `message_dontfuckwithme`)
 
 #![allow(non_snake_case)]
 
@@ -84,6 +85,17 @@ fn hu_msgheight_is_1() {
 fn chat_macros_count_is_10() {
     unsafe {
         assert_eq!(hu_stuff::chat_macros.len(), 10);
+    }
+}
+
+/// All 10 chat-macro pointers must be non-null at program start.
+/// They point to string literals in d_englsh.h and are never deallocated.
+#[test]
+fn chat_macros_all_non_null() {
+    unsafe {
+        for (i, &ptr) in hu_stuff::chat_macros.iter().enumerate() {
+            assert!(!ptr.is_null(), "chat_macros[{i}] should be non-null");
+        }
     }
 }
 
@@ -239,5 +251,32 @@ fn mapnames_commercial_plutonia_starts_at_index_32() {
         assert!(!ptr.is_null(), "mapnames_commercial[32] should not be null");
         let name = CStr::from_ptr(ptr as *const c_char).to_str().unwrap();
         assert_eq!(name, "level 1: congo");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Toggle flags – default values
+// ---------------------------------------------------------------------------
+
+/// `chat_on` must be false (0) at program start; it is set true only when the
+/// player presses the chat key.
+#[test]
+fn chat_on_default_false() {
+    unsafe {
+        assert_eq!(hu_stuff::chat_on, 0, "chat_on should be false by default");
+    }
+}
+
+/// `message_dontfuckwithme` must be false by default; it is set true by
+/// `P_TouchSpecialThing` for certain pickups that must override the player's
+/// "no messages" preference.
+#[test]
+fn message_dontfuckwithme_default_false() {
+    unsafe {
+        assert_eq!(
+            hu_stuff::message_dontfuckwithme,
+            0,
+            "message_dontfuckwithme should be false by default"
+        );
     }
 }

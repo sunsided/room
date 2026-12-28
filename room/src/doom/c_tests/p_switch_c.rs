@@ -8,7 +8,9 @@
 //!
 //! These tests verify:
 //!   * `MAXSWITCHES`, `MAXBUTTONS`, and `BUTTONTIME` constants
-//!   * `switchlist` array size
+//!   * `switchlist` and `buttonlist` array sizes
+//!   * `numswitches` is zero before `P_InitSwitchList` is called
+//!   * The `switchlist` array is zeroed before initialization
 //!   * `BUTTONTIME` equals `TICRATE` (one second)
 
 #![allow(non_snake_case)]
@@ -55,5 +57,46 @@ fn switchlist_length_is_maxswitches_times_2() {
     unsafe {
         assert_eq!(p_switch::switchlist.len(), p_switch::MAXSWITCHES * 2);
         assert_eq!(p_switch::switchlist.len(), 100);
+    }
+}
+
+/// Before `P_InitSwitchList` runs, the entire array is zero.
+#[test]
+fn switchlist_default_zero() {
+    unsafe {
+        for (i, &v) in p_switch::switchlist.iter().enumerate() {
+            assert_eq!(v, 0, "switchlist[{i}] should be 0 before P_InitSwitchList");
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// numswitches — count of valid pairs
+// ---------------------------------------------------------------------------
+
+/// `numswitches` is zero before `P_InitSwitchList` fills the table.
+#[test]
+fn numswitches_default_zero() {
+    unsafe {
+        assert_eq!(
+            p_switch::numswitches,
+            0,
+            "numswitches should be 0 before P_InitSwitchList"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Type-width checks
+// ---------------------------------------------------------------------------
+
+/// `switchlist` and `numswitches` are C `int` arrays/values (4 bytes each).
+#[test]
+fn switch_globals_are_c_int_width() {
+    use std::ffi::c_int;
+    const _: () = assert!(std::mem::size_of::<c_int>() == 4);
+    unsafe {
+        let _: c_int = p_switch::switchlist[0];
+        let _: c_int = p_switch::numswitches;
     }
 }

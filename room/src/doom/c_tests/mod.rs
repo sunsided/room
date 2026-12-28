@@ -24,6 +24,7 @@ mod p_spec_c;
 mod p_switch_c;
 mod r_data_c;
 mod r_draw_c;
+mod r_segs_c;
 mod r_things_c;
 mod st_stuff_c;
 mod struct_layouts;

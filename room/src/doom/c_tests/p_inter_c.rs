@@ -34,6 +34,38 @@ fn bonusadd_is_6() {
 // maxammo — per-type ammo caps
 // ---------------------------------------------------------------------------
 
+/// Bullet (clip) ammo cap is 200.
+#[test]
+fn maxammo_bullets_is_200() {
+    unsafe {
+        assert_eq!(p_inter::maxammo[0], 200, "maxammo[am_clip] should be 200");
+    }
+}
+
+/// Shell ammo cap is 50.
+#[test]
+fn maxammo_shells_is_50() {
+    unsafe {
+        assert_eq!(p_inter::maxammo[1], 50, "maxammo[am_shell] should be 50");
+    }
+}
+
+/// Cell ammo cap is 300.
+#[test]
+fn maxammo_cells_is_300() {
+    unsafe {
+        assert_eq!(p_inter::maxammo[2], 300, "maxammo[am_cell] should be 300");
+    }
+}
+
+/// Missile ammo cap is 50.
+#[test]
+fn maxammo_missiles_is_50() {
+    unsafe {
+        assert_eq!(p_inter::maxammo[3], 50, "maxammo[am_misl] should be 50");
+    }
+}
+
 /// All four maxammo entries match the verbatim C initializer: {200, 50, 300, 50}.
 #[test]
 fn maxammo_exact_values() {
@@ -49,6 +81,38 @@ fn maxammo_exact_values() {
 // ---------------------------------------------------------------------------
 // clipammo — per-clip (single pick-up) amounts
 // ---------------------------------------------------------------------------
+
+/// A single bullet clip gives 10 rounds.
+#[test]
+fn clipammo_bullets_is_10() {
+    unsafe {
+        assert_eq!(p_inter::clipammo[0], 10, "clipammo[am_clip] should be 10");
+    }
+}
+
+/// A single shell box gives 4 shells.
+#[test]
+fn clipammo_shells_is_4() {
+    unsafe {
+        assert_eq!(p_inter::clipammo[1], 4, "clipammo[am_shell] should be 4");
+    }
+}
+
+/// A single energy cell gives 20 charges.
+#[test]
+fn clipammo_cells_is_20() {
+    unsafe {
+        assert_eq!(p_inter::clipammo[2], 20, "clipammo[am_cell] should be 20");
+    }
+}
+
+/// A single missile gives 1 rocket.
+#[test]
+fn clipammo_missiles_is_1() {
+    unsafe {
+        assert_eq!(p_inter::clipammo[3], 1, "clipammo[am_misl] should be 1");
+    }
+}
 
 /// All four clipammo entries match the verbatim C initializer: {10, 4, 20, 1}.
 #[test]
@@ -94,5 +158,20 @@ fn cells_max_is_15_clips() {
 fn missiles_max_is_50_clips() {
     unsafe {
         assert_eq!(p_inter::maxammo[3], 50 * p_inter::clipammo[3]);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Type-width checks
+// ---------------------------------------------------------------------------
+
+/// Both arrays store `int` (c_int, 4 bytes).
+#[test]
+fn ammo_arrays_are_c_int_width() {
+    use std::ffi::c_int;
+    const _: () = assert!(std::mem::size_of::<c_int>() == 4);
+    unsafe {
+        let _: c_int = p_inter::maxammo[0];
+        let _: c_int = p_inter::clipammo[0];
     }
 }

@@ -9,11 +9,13 @@
 //!   * `LOWERSPEED` and `RAISESPEED` constants (= FRACUNIT × 6)
 //!   * `WEAPONBOTTOM` and `WEAPONTOP` position constants
 //!   * Relationships between the position constants
+//!   * `swingx` and `swingy` default to zero before any tic runs
 
 #![allow(non_snake_case)]
 
 use crate::doom::c_ffi;
 use crate::doom::m_fixed::FRACUNIT;
+use crate::doom::p_pspr;
 
 // ---------------------------------------------------------------------------
 // Weapon speed constants
@@ -81,6 +83,39 @@ fn weaponbottom_is_4x_weapontop() {
 fn weapon_travel_range_is_96_fracunits() {
     let travel = c_ffi::WEAPONBOTTOM - c_ffi::WEAPONTOP;
     assert_eq!(travel, 96 * FRACUNIT);
+}
+
+// ---------------------------------------------------------------------------
+// Bob / swing globals – default zero before any tic
+// ---------------------------------------------------------------------------
+
+/// `swingx` is the horizontal component of the weapon-bob offset; it is zero
+/// before `P_CalcSwing` has been called (i.e. before the first game tic).
+#[test]
+fn swingx_default_zero() {
+    unsafe {
+        assert_eq!(p_pspr::swingx, 0, "swingx should be 0 before any tic");
+    }
+}
+
+/// `swingy` is the vertical component of the weapon-bob offset.  Like
+/// `swingx`, it starts at zero and is only updated by `P_CalcSwing`.
+#[test]
+fn swingy_default_zero() {
+    unsafe {
+        assert_eq!(p_pspr::swingy, 0, "swingy should be 0 before any tic");
+    }
+}
+
+/// Both bob components are `fixed_t` (C `int`, 4 bytes).
+#[test]
+fn swing_globals_are_c_int_width() {
+    use std::ffi::c_int;
+    const _: () = assert!(std::mem::size_of::<c_int>() == 4);
+    unsafe {
+        let _: c_int = p_pspr::swingx;
+        let _: c_int = p_pspr::swingy;
+    }
 }
 
 // ---------------------------------------------------------------------------

@@ -2108,8 +2108,52 @@ mod tests {
     static LOCK: Mutex<()> = Mutex::new(());
 
     #[test]
-    fn save_string_size() {
+    fn constants_match_c() {
+        assert_eq!(SAVEGAME_EOF, 0x1d);
+        assert_eq!(VERSIONSIZE, 16);
         assert_eq!(SAVESTRINGSIZE, 24);
+    }
+
+    #[test]
+    fn version_string_fits() {
+        assert!("version 110".len() < VERSIONSIZE);
+    }
+
+    /// Numbers are stored with the lowest byte first on every machine.
+    #[test]
+    fn numbers_are_little_endian() {
+        let _g = LOCK.lock().unwrap();
+        let mut data = [0xffu8; 16];
+        unsafe {
+            with_mem_stream(&mut data, || {
+                saveg_write8(0x01);
+                saveg_write16(0x1234);
+                saveg_write32(0x1234_5678);
+            });
+            assert_eq!(data[..7], [0x01, 0x34, 0x12, 0x78, 0x56, 0x34, 0x12]);
+            with_mem_stream(&mut data, || {
+                assert_eq!(saveg_read8(), 0x01);
+                assert_eq!(saveg_read16(), 0x1234);
+                assert_eq!(saveg_read32(), 0x1234_5678);
+            });
+        }
+    }
+
+    /// Padding goes up to the next multiple of 4 and writes zeros.
+    #[test]
+    fn padding_aligns_to_four_bytes() {
+        let _g = LOCK.lock().unwrap();
+        for (used, end) in [(0, 0), (1, 4), (2, 4), (3, 4), (4, 4), (5, 8)] {
+            let mut data = [0xffu8; 16];
+            unsafe {
+                with_mem_stream(&mut data, || {
+                    (0..used).for_each(|_| saveg_write8(1));
+                    saveg_write_pad();
+                    assert_eq!(libc::ftell(save_stream), end, "{used} bytes used");
+                });
+            }
+            assert!(data[used..end as usize].iter().all(|&b| b == 0));
+        }
     }
 
     /// Runs `f` with `save_stream` pointed at an in-memory buffer backed by
@@ -2121,7 +2165,7 @@ mod tests {
         save_stream = libc::fmemopen(
             data.as_mut_ptr() as *mut libc::c_void,
             data.len(),
-            c"r".as_ptr() as *const libc::c_char,
+            c"r+".as_ptr() as *const libc::c_char,
         );
         savegame_error = 0;
         savegamelength = 0;
