@@ -278,6 +278,9 @@ pub extern "C" fn I_SoundIsPlaying(channel: c_int) -> c_int {
 #[no_mangle]
 pub extern "C" fn I_PrecacheSounds(_sounds: *mut c_void, _num_sounds: c_int) {}
 
+/// The SoundFont in this repository.
+const BUNDLED_SOUNDFONT: &str = "soundfonts/SC55Soundfont-1.2b/SC-55 SoundFont v1.2b.sf2";
+
 /// Locate a `.sf2` SoundFont file for music playback.
 ///
 /// Resolution order:
@@ -304,7 +307,7 @@ fn find_soundfont_path() -> Option<std::path::PathBuf> {
         }
     }
 
-    let bundled = std::path::Path::new("soundfonts/SC55Soundfont-1.2b/SC-55 SoundFont v1.2b.sf2");
+    let bundled = std::path::Path::new(BUNDLED_SOUNDFONT);
     if bundled.exists() {
         return Some(bundled.to_path_buf());
     }
@@ -331,9 +334,16 @@ pub extern "C" fn I_InitMusic() {
         return;
     }
     if let Some(path) = find_soundfont_path() {
+        // The bundled font is quiet. Common free ones, such as GeneralUser GS and
+        // TimGM6mb, are about 3 dB louder and would clip at full volume.
+        let gain = if path.ends_with(BUNDLED_SOUNDFONT) {
+            1.0
+        } else {
+            0.7
+        };
         crate::audio::AUDIO.with_borrow_mut(|audio| {
             if let Some(a) = audio.as_mut() {
-                a.music.load_sound_font(&path);
+                a.music.load_sound_font(&path, gain);
             }
         });
     }

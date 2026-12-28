@@ -174,6 +174,9 @@ pub(crate) struct MusicState {
     player: Option<Player>,
     /// Shared volume gain (`f32` bits) read by every active [`MusicSource`].
     volume: Arc<AtomicU32>,
+    /// Evens out how loud different SoundFonts are; applied by
+    /// [`MusicState::set_volume`].
+    font_gain: f32,
 }
 
 /// Public lifecycle and control API for music playback.
@@ -185,16 +188,18 @@ impl MusicState {
             sound_font: None,
             player: None,
             volume: Arc::new(AtomicU32::new(1.0f32.to_bits())),
+            font_gain: 1.0,
         }
     }
 
-    /// Load an SF2 SoundFont from disk.
+    /// Load an SF2 SoundFont from disk, to be played at `gain`. The gain takes
+    /// effect with the next [`MusicState::set_volume`].
     ///
     /// On success the loaded font is stored in `sound_font` and used for all
     /// subsequent [`MusicState::play`] calls.  Errors (missing file, parse
     /// failure) are logged but not propagated — playback simply remains a
     /// no-op until a valid font is loaded.
-    pub(crate) fn load_sound_font(&mut self, path: &std::path::Path) {
+    pub(crate) fn load_sound_font(&mut self, path: &std::path::Path, gain: f32) {
         match std::fs::File::open(path) {
             Ok(f) => {
                 let mut reader = BufReader::new(f);
@@ -202,6 +207,7 @@ impl MusicState {
                     Ok(sf) => {
                         log::info!("Soundfont loaded: {}", path.display());
                         self.sound_font = Some(Arc::new(sf));
+                        self.font_gain = gain;
                     }
                     Err(e) => log::warn!("Soundfont parse error ({}): {e}", path.display()),
                 }
@@ -238,11 +244,11 @@ impl MusicState {
 
     /// Set the music gain from a Doom volume value (`0..=127`).
     ///
-    /// The value is clamped, normalised to `[0.0, 1.0]`, and stored as the
-    /// bit pattern of an `f32` in the shared atomic so the audio thread can
-    /// pick it up on its next sample.
+    /// The value is clamped, normalised to `[0.0, 1.0]`, scaled by the gain of
+    /// the SoundFont, and stored as the bit pattern of an `f32` in the shared
+    /// atomic so the audio thread can pick it up on its next sample.
     pub(crate) fn set_volume(&self, vol: i32) {
-        let gain = (vol.clamp(0, 127) as f32 / 127.0).to_bits();
+        let gain = (vol.clamp(0, 127) as f32 / 127.0 * self.font_gain).to_bits();
         self.volume.store(gain, Ordering::Relaxed);
     }
 
@@ -530,6 +536,20 @@ mod tests {
         d[6] = 16; // score_start
         d[16] = 0x60; // score end event: is_last=0, type=6, ch=0
         d
+    }
+
+    /// Louder SoundFonts are turned down at every volume setting.
+    #[test]
+    fn volume_includes_the_font_gain() {
+        let mut music = MusicState::new();
+        let gain = |music: &MusicState| f32::from_bits(music.volume.load(Ordering::Relaxed));
+        music.set_volume(127);
+        assert_eq!(gain(&music), 1.0);
+        music.font_gain = 0.5;
+        music.set_volume(127);
+        assert_eq!(gain(&music), 0.5);
+        music.set_volume(0);
+        assert_eq!(gain(&music), 0.0);
     }
 
     #[test]
