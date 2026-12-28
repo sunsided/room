@@ -51,16 +51,16 @@ use std::ffi::{c_char, c_int, CString};
 
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
-use winit::event::{ElementState, WindowEvent};
+use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoop};
-use winit::keyboard::PhysicalKey;
-use winit::window::{Window, WindowId};
+use winit::keyboard::{KeyCode, PhysicalKey};
+use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId};
 
 use room::doom::doomgeneric::{DOOMGENERIC_RESX, DOOMGENERIC_RESY};
 
 use gpu::GpuState;
 use platform::keys::to_doom_key;
-use platform::{GPU, KEY_QUEUE, QUIT_REQUESTED, WINDOW};
+use platform::{GPU, KEY_QUEUE, MOUSE_BUTTONS, MOUSE_DELTA, QUIT_REQUESTED, WINDOW};
 
 // ---------------------------------------------------------------------------
 // App – the winit ApplicationHandler
@@ -85,6 +85,11 @@ struct App {
     /// has been executed, so that subsequent `about_to_wait` calls use
     /// `doomgeneric_Tick` instead.
     doom_initialized: bool,
+
+    /// `true` while the OS cursor is grabbed (locked and hidden) so the
+    /// mouse controls the game.  Released with Esc or on focus loss;
+    /// re-acquired on focus gain or a click inside the window.
+    mouse_captured: bool,
 }
 
 /// Manual [`Send`] impl: the raw pointers in `argv` reference `CString` data
@@ -119,6 +124,39 @@ impl App {
             args,
             argv,
             doom_initialized: false,
+            mouse_captured: false,
+        }
+    }
+
+    /// Grab (lock and hide) or release the OS cursor.
+    ///
+    /// On release, held mouse buttons and pending motion are cleared so
+    /// the engine does not keep firing or turning from stale input.
+    fn set_mouse_capture(&mut self, capture: bool) {
+        let window = WINDOW.with_borrow(|w| w.clone());
+        let Some(window) = window else { return };
+
+        if capture {
+            // Locked keeps the cursor in place (macOS, Wayland); fall
+            // back to Confined for platforms that only support that.
+            match window
+                .set_cursor_grab(CursorGrabMode::Locked)
+                .or_else(|_| window.set_cursor_grab(CursorGrabMode::Confined))
+            {
+                Ok(()) => {
+                    window.set_cursor_visible(false);
+                    self.mouse_captured = true;
+                }
+                Err(e) => log::warn!("Failed to capture cursor: {e}"),
+            }
+        } else {
+            if let Err(e) = window.set_cursor_grab(CursorGrabMode::None) {
+                log::warn!("Failed to release cursor: {e}");
+            }
+            window.set_cursor_visible(true);
+            self.mouse_captured = false;
+            MOUSE_BUTTONS.with(|b| b.set(0));
+            MOUSE_DELTA.with(|d| d.set((0.0, 0.0)));
         }
     }
 }
@@ -137,12 +175,14 @@ impl ApplicationHandler for App {
             DOOMGENERIC_RESY
         );
 
+        let fullscreen = self.args.iter().any(|a| a.as_bytes() == b"-fullscreen");
         let window_attrs = Window::default_attributes()
             .with_title("room")
             .with_inner_size(LogicalSize::new(
                 DOOMGENERIC_RESX as u32,
                 DOOMGENERIC_RESY as u32,
             ))
+            .with_fullscreen(fullscreen.then_some(Fullscreen::Borderless(None)))
             .with_resizable(false);
 
         let window = match event_loop.create_window(window_attrs) {
@@ -161,6 +201,7 @@ impl ApplicationHandler for App {
                 WINDOW.with_borrow_mut(|w| *w = Some(window));
                 platform::init_start_time();
                 log::info!("GPU initialised");
+                self.set_mouse_capture(true);
             }
             Err(e) => {
                 log::error!("Failed to initialise GPU: {e}");
@@ -196,14 +237,67 @@ impl ApplicationHandler for App {
                         return;
                     }
 
+                    let pressed = event.state == ElementState::Pressed;
+
+                    // Esc releases the cursor (and still reaches Doom,
+                    // where it opens the menu).
+                    if code == KeyCode::Escape && pressed && self.mouse_captured {
+                        self.set_mouse_capture(false);
+                    }
+
                     if let Some(doom_key) = to_doom_key(code) {
-                        let pressed = event.state == ElementState::Pressed;
                         KEY_QUEUE.with_borrow_mut(|q| q.push_back((pressed, doom_key)));
                     }
                 }
             }
+            WindowEvent::Focused(focused) => {
+                // Recapture the cursor when the window regains focus;
+                // drop the grab (and any held input) when it loses it.
+                self.set_mouse_capture(focused);
+            }
+            WindowEvent::MouseInput { state, button, .. } => {
+                let pressed = state == ElementState::Pressed;
+
+                // A click while released (e.g. after Esc) recaptures the
+                // cursor; swallow that click so it doesn't fire in-game.
+                if !self.mouse_captured {
+                    if pressed {
+                        self.set_mouse_capture(true);
+                    }
+                    return;
+                }
+
+                let bit: u8 = match button {
+                    MouseButton::Left => 1 << 0,   // fire
+                    MouseButton::Right => 1 << 1,  // strafe
+                    MouseButton::Middle => 1 << 2, // forward
+                    _ => return,
+                };
+                MOUSE_BUTTONS.with(|b| {
+                    let mask = b.get();
+                    b.set(if pressed { mask | bit } else { mask & !bit });
+                });
+            }
 
             _ => {}
+        }
+    }
+
+    /// Called for raw device events. Used for relative mouse motion,
+    /// which keeps flowing at the screen edge (unlike `CursorMoved`).
+    fn device_event(
+        &mut self,
+        _event_loop: &ActiveEventLoop,
+        _device_id: DeviceId,
+        event: DeviceEvent,
+    ) {
+        if let DeviceEvent::MouseMotion { delta: (dx, dy) } = event {
+            if self.mouse_captured {
+                MOUSE_DELTA.with(|d| {
+                    let (ax, ay) = d.get();
+                    d.set((ax + dx, ay + dy));
+                });
+            }
         }
     }
 
