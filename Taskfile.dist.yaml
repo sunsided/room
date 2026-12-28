@@ -63,7 +63,7 @@ tasks:
       RUST_BACKTRACE: full
       RUST_LOG: info
     cmds:
-      - cargo run --bin room
+      - cargo run --bin room -- {{.CLI_ARGS}}
 
   docs:
     desc: Build rustdoc

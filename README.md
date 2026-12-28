@@ -86,7 +86,8 @@ cargo build --release
 cargo run --release -- -iwad /path/to/doom1.wad
 ```
 
-Any arguments after `--` are forwarded to the Doom engine unchanged.
+Any arguments after `--` are forwarded to the Doom engine unchanged. This
+also works with `task run -- -fullscreen`.
 
 Add `-fullscreen` to fill the screen; the picture is stretched to its shape.
 
