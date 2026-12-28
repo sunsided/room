@@ -1747,17 +1747,15 @@ pub extern "C" fn D_DoomMain() {
             autostart = 1;
         }
 
-        let mut _timelimit: c_int = 0;
-
         // -timer
         let p = M_CheckParmWithArgs(c"-timer".as_ptr().cast_mut(), 1);
         if p > 0 {
-            _timelimit = atoi(*myargv.add((p + 1) as usize));
+            timelimit = atoi(*myargv.add((p + 1) as usize));
         }
 
         // -avg
         if M_CheckParm(c"-avg".as_ptr().cast_mut()) != 0 {
-            _timelimit = 20;
+            timelimit = 20;
         }
 
         // -warp

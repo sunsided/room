@@ -332,7 +332,8 @@ pub extern "C" fn S_StopSound(origin: *mut MobjStub) {
 /// `sfxinfo` must point to a valid `SfxInfo`; `origin` may be null. `channels`
 /// must already be allocated (call `S_Init` first).
 unsafe fn S_GetChannel(origin: *mut MobjStub, sfxinfo: *mut SfxInfo) -> c_int {
-    let mut cnum: c_int = 0;
+    // `snd_channels` means "none found yet".
+    let mut cnum: c_int = snd_channels;
 
     for cnum_search in 0..snd_channels {
         let ch = *channels.offset(cnum_search as isize);

@@ -16,7 +16,7 @@
 #![allow(non_upper_case_globals, non_snake_case)]
 
 use crate::audio::music::MusicHandle;
-use crate::doom::m_argv::{myargv, M_CheckParmWithArgs};
+use crate::doom::m_argv::{myargv, M_CheckParm, M_CheckParmWithArgs};
 use crate::doom::m_config::M_BindVariable;
 use crate::doom::sounds::SfxInfo;
 use crate::doom::w_wad::{W_CacheLumpNum, W_CheckNumForName, W_LumpLength};
@@ -94,7 +94,14 @@ const fn c_bytes(s: &[u8]) -> &'static [c_char] {
     unsafe { &*(s as *const [u8] as *const [c_char]) }
 }
 
+/// Whether the command line contains `flag`.
+fn has_flag(flag: &std::ffi::CStr) -> bool {
+    M_CheckParm(flag.as_ptr().cast_mut()) > 0
+}
+
 /// Initialise the audio subsystem.
+///
+/// Does nothing with `-nosound`, or with both `-nosfx` and `-nomusic`.
 ///
 /// Allocates the global `AUDIO` state if it has not been created yet.
 /// On failure the game continues silently (with a `log::warn!`),
@@ -105,6 +112,9 @@ const fn c_bytes(s: &[u8]) -> &'static [c_char] {
 /// prefix encoded in `I_GetSfxLumpNum`.
 #[no_mangle]
 pub extern "C" fn I_InitSound(_use_sfx_prefix: Boolean) {
+    if has_flag(c"-nosound") || (has_flag(c"-nosfx") && has_flag(c"-nomusic")) {
+        return;
+    }
     crate::audio::AUDIO.with_borrow_mut(|audio| {
         if audio.is_none() {
             match crate::audio::AudioState::new() {
@@ -201,7 +211,7 @@ pub extern "C" fn I_StartSound(
     vol: c_int,
     sep: c_int,
 ) -> c_int {
-    if sfxinfo.is_null() || !(0..8).contains(&channel) {
+    if sfxinfo.is_null() || !(0..8).contains(&channel) || has_flag(c"-nosfx") {
         return -1;
     }
     unsafe {
@@ -313,9 +323,13 @@ fn find_soundfont_path() -> Option<std::path::PathBuf> {
 }
 
 /// Initialise the music backend by locating a SoundFont and loading
-/// it into the audio module. No-op if no SoundFont can be found.
+/// it into the audio module. No-op with `-nomusic` or if no SoundFont can
+/// be found; without a SoundFont no music is played.
 #[no_mangle]
 pub extern "C" fn I_InitMusic() {
+    if has_flag(c"-nomusic") {
+        return;
+    }
     if let Some(path) = find_soundfont_path() {
         crate::audio::AUDIO.with_borrow_mut(|audio| {
             if let Some(a) = audio.as_mut() {
