@@ -4,245 +4,124 @@
   <img src=".readme/room.png" alt="room screenshot" />
 </div>
 
-A complete Rust port of [doomgeneric](https://github.com/ozkl/doomgeneric) using
-[winit](https://github.com/rust-windowing/winit) and [wgpu](https://github.com/gfx-rs/wgpu)
-for the platform layer.
+The classic DOOM engine in Rust: a complete port of
+[doomgeneric](https://github.com/ozkl/doomgeneric), with
+[winit](https://github.com/rust-windowing/winit) for the window,
+[wgpu](https://github.com/gfx-rs/wgpu) for the picture and
+[rodio](https://github.com/RustAudio/rodio) for the sound.
 
-## What is this?
+No C engine code is left. The Rust code still follows the C original closely, so
+it is not idiomatic yet. Contributions are welcome.
 
-`room` is a **complete Rust port** of the classic DOOM engine based on
-[doomgeneric](https://github.com/ozkl/doomgeneric). Every engine module has
-been rewritten in native Rust; no C engine code remains linked. However, it is not
-idiomatic Rust yet, and contributions are welcome.
+## Quick start
 
-The port was done **module-by-module**:
+You need:
 
-1. Each module was rewritten in Rust inside `room/src/doom/` and exported
-   with `#[no_mangle] extern "C"` so the linker picked the Rust symbol
-   instead of the C one.
-2. Once replaced, the corresponding `.c` file was removed from
-   `doomgeneric-sys/build.rs`.
-3. The platform layer (window creation, GPU rendering, keyboard input) is
-   pure Rust, built on [winit](https://github.com/rust-windowing/winit)
-   and [wgpu](https://github.com/gfx-rs/wgpu).
-
-The `lib_sources` list in `doomgeneric-sys/build.rs` is now empty — all engine
-subsystems (`r_draw`, `p_setup`, `z_zone`, `g_game`, `d_main`, and every other
-module) are native Rust.
-
-The unit tests in `room/src/doom/c_tests/` check constants, tables and struct
-layouts against values from the C headers. The integration tests in
-`room/tests/` run the engine with the shareware WAD: one replays a demo and
-compares it with a recorded Rust baseline, the other checks stairs, ceilings,
-floors, boss deaths, the zone allocator and saving. The C engine itself is no
-longer compiled, so nothing compares the two implementations at run time.
-
-Sound effects and music are implemented via [rodio](https://github.com/RustAudio/rodio). SFX uses stereo panning; music uses the [Roland SC-55 SoundFont](https://github.com/GuihongWang/SC55Soundfont) via [rustysynth](https://github.com/sinshu/rustysynth). A custom soundfont can be specified with `-sf2 <path>`.
-
-## Project layout
-
-```
-room/
-├── Cargo.toml               Workspace manifest
-├── vendor/
-│   └── doomgeneric/         Vendored C source from ozkl/doomgeneric
-├── doomgeneric-sys/         FFI + C compilation crate
-│   ├── build.rs             Compiles remaining C modules via the `cc` crate
-│   └── src/lib.rs           Declarations for C entry points (doomgeneric_Create, etc.)
-└── room/                    Rust binary crate
-    └── src/
-        ├── main.rs          winit ApplicationHandler and entry point
-        ├── gpu.rs           wgpu renderer (texture upload + fullscreen blit)
-        ├── platform/
-        │   ├── mod.rs       DG_* C-callable platform callbacks
-        │   └── keys.rs      winit KeyCode → Doom key byte mapping
-        └── doom/
-            ├── mod.rs       Rust reimplementations of ported engine modules
-            ├── c_ffi.rs     FFI declarations for still-C modules (used by tests)
-            ├── c_tests/     Constant, table and struct layout tests
-            ├── d_main.rs    Ported main entry point and game init
-            ├── r_draw.rs    Ported renderer core
-            ├── p_setup.rs   Ported map loader
-            ├── z_zone.rs    Ported zone memory allocator
-            └── …            One `.rs` module per original `.c` file
-```
-
-## Prerequisites
-
-- A Rust toolchain (stable, ≥ 1.75).
-- A C compiler (`gcc` or `clang`).
-- A Doom WAD file (`doom1.wad`, `doom.wad`, `doom2.wad`, `freedoom1.wad`, …).
-  The shareware episode is freely available from many sources.
-
-## Building
+- [Git LFS](https://git-lfs.com/), because the game data and the soundfont are
+  stored with it. GitHub's "Download ZIP" does not contain them.
+- A recent stable Rust toolchain (at least 1.87).
+- A C compiler, which builds a small helper for the tests.
+- On Linux, the ALSA headers: `sudo apt install pkg-config libasound2-dev`.
 
 ```bash
-cargo build --release
+git lfs install
+git clone https://github.com/sunsided/room.git
+cd room
+cargo run --release
 ```
 
-## Running
+This starts the shareware episode, which is included. To play another game, pass
+its WAD file:
 
 ```bash
-cargo run --release -- -iwad /path/to/doom1.wad
+cargo run --release -- -iwad /path/to/doom.wad
 ```
 
-Any arguments after `--` are forwarded to the Doom engine unchanged. This
-also works with `task run -- -fullscreen`.
+## Options
 
-Add `-fullscreen` to play in fullscreen; the picture keeps its shape, with black
-bars where the screen is wider or taller.
+Everything after `--` goes to the game. With [Task](https://taskfile.dev), use
+`task run -- <options>`.
 
-- **Keyboard:** the arrow keys move and turn. `W` and `S` also move forward and
-  back; `A` and `D` or `,` and `.` step left and right. Holding Alt turns the
-  arrow keys into side steps as well.
-- **Mouse:** moving it turns and walks, the left button fires, the middle button
-  walks forward and the right button turns mouse motion into side steps. Esc
-  releases the mouse; a click in the window captures it again.
+| Option | Effect |
+|--------|--------|
+| `-iwad <file>` | Play this WAD file |
+| `-fullscreen` | Fill the screen; the picture keeps its shape |
+| `-warp <episode> <map>` | Start on this map |
+| `-skill <1-5>` | Set the difficulty |
+| `-sf2 <file>` | Use another soundfont for the music |
+| `-nomusic`, `-nosfx`, `-nosound` | Turn off music, effects or both |
 
-Saves are stored per game, for example in `./.savegame/doom.wad/`. Older
-versions kept them directly in `./.savegame/`; move those `doomsav*.dsg` files
-into the folder of the game they belong to.
+## Controls
 
-## How it works
+| Action | Keyboard | Mouse |
+|--------|----------|-------|
+| Move forward and back | Up and Down, or `W` and `S` | Move it, or hold the middle button |
+| Turn | Left and Right | Move it |
+| Step sideways | `A` and `D`, `,` and `.`, or Alt with Left and Right | Hold the right button and move |
+| Fire | Ctrl | Left button |
+| Open doors, press switches | Space | |
+| Run | Shift | |
+| Menu | Esc | |
 
-The engine runs inside the winit event loop:
+Esc also releases the mouse. Click into the window to capture it again.
 
-1. `ApplicationHandler::resumed` creates the window and initialises the wgpu
-   renderer, storing both in thread-local statics accessible to the `DG_*`
-   callbacks.
-2. `ApplicationHandler::about_to_wait` calls `doomgeneric_Create` on the first
-   invocation (which initialises all Doom subsystems and runs the first tick),
-   then `doomgeneric_Tick` on every subsequent invocation.
-3. `DG_DrawFrame` (called from inside `doomgeneric_Tick`) uploads the 640 × 400
-   BGRA pixel buffer produced by `I_FinishUpdate` to a wgpu texture and blits
-   it to the swapchain surface via a fullscreen-quad render pass.
-4. Keyboard events collected by `ApplicationHandler::window_event` are placed
-   into a `VecDeque`; `DG_GetKey` pops them one at a time per tick. Mouse motion
-   is added up until `DG_GetMouse` reads it once per tick.
+## Music
+
+The music is synthesised by
+[rustysynth](https://github.com/sinshu/rustysynth) with the bundled
+[SC-55 soundfont](https://github.com/GuihongWang/SC55Soundfont).
+
+A good free alternative is
+[GeneralUser GS](https://github.com/mrbumpy409/GeneralUser-GS), which follows
+Roland's GS standard. Download `GeneralUser-GS.sf2` from there and pass it to the
+game:
+
+```bash
+cargo run --release -- -sf2 /path/to/GeneralUser-GS.sf2
+```
+
+Any other General MIDI soundfont in `.sf2` format should work as well.
+
+## Saved games
+
+Each game has its own folder below the current directory, for example
+`.savegame/doom.wad/`, which the shareware episode uses too. Older versions kept
+all saves directly in `.savegame/`; move those `doomsav*.dsg` files into the
+folder of the game they belong to.
 
 ## Known limitations
 
-- **No joystick support.**
-- **Settings are not saved.**  Volume, screen size and the other options reset
-  at every start, and keys cannot be changed.  The C version has the same gap.
-- **Single player only.**  Networking (`FEATURE_MULTIPLAYER`) is not compiled in.
-- The renderer performs a nearest-neighbour upscale from the native 640 × 400
-  resolution to the window size; the window is fixed at 640 × 400 unless
-  `-fullscreen` is given.
+- Settings such as volume and screen size are reset at every start, and keys
+  cannot be changed.
+- There is no multiplayer and no joystick support.
+- Only the shareware episode is tested regularly.
 
-## Ported modules
+## Development
 
-All vendored `.c` modules have been removed from `doomgeneric-sys/build.rs` and
-fully replaced by Rust code in the `room` crate. Port complete.
+| Path | Content |
+|------|---------|
+| `room/src/doom/` | The engine, one module per original `.c` file |
+| `room/src/platform/`, `main.rs`, `gpu.rs` | Window, input and rendering |
+| `room/src/audio/` | Sound effects and music |
+| `room/tests/` | Tests that run the engine with the shareware WAD |
+| `doomgeneric-sys/` | C helper for the struct layout tests |
+| `vendor/doomgeneric/` | The original C source, for reference |
 
-### Engine core / game loop
+`cargo test` runs all tests. One of them replays a demo and compares it with a
+recording made by the Rust version. The C engine is not compiled, so no test
+compares the two directly.
 
-- [x] `d_event.c`
-- [x] `d_items.c`
-- [x] `d_iwad.c`
-- [x] `d_loop.c`
-- [x] `d_main.c`
-- [x] `d_mode.c`
-- [x] `d_net.c`
-- [x] `doomdef.c`
-- [x] `doomstat.c`
-- [x] `dstrings.c`
-- [x] `dummy.c`
-- [x] `doomgeneric.c`
-
-### Game logic (`g_*`, `p_*`)
-
-- [x] `g_game.c`
-- [x] `p_ceilng.c`
-- [x] `p_doors.c`
-- [x] `p_enemy.c`
-- [x] `p_floor.c`
-- [x] `p_inter.c`
-- [x] `p_lights.c`
-- [x] `p_map.c`
-- [x] `p_maputl.c`
-- [x] `p_mobj.c`
-- [x] `p_plats.c`
-- [x] `p_pspr.c`
-- [x] `p_saveg.c`
-- [x] `p_setup.c`
-- [x] `p_sight.c`
-- [x] `p_spec.c`
-- [x] `p_switch.c`
-- [x] `p_telept.c`
-- [x] `p_tick.c`
-- [x] `p_user.c`
-
-### Renderer (`r_*`)
-
-- [x] `r_bsp.c`
-- [x] `r_data.c`
-- [x] `r_draw.c`
-- [x] `r_main.c`
-- [x] `r_plane.c`
-- [x] `r_segs.c`
-- [x] `r_sky.c`
-- [x] `r_things.c`
-
-### Automap / HUD / status bar / finale / intermission
-
-- [x] `am_map.c`
-- [x] `hu_lib.c`
-- [x] `hu_stuff.c`
-- [x] `st_lib.c`
-- [x] `st_stuff.c`
-- [x] `f_finale.c`
-- [x] `f_wipe.c`
-- [x] `wi_stuff.c`
-- [x] `statdump.c`
-
-### Menu / misc / math
-
-- [x] `m_argv.c`
-- [x] `m_bbox.c`
-- [x] `m_cheat.c`
-- [x] `m_config.c`
-- [x] `m_controls.c`
-- [x] `m_fixed.c`
-- [x] `m_menu.c`
-- [x] `m_misc.c`
-- [x] `m_random.c`
-- [x] `tables.c`
-- [x] `info.c`
-
-### Platform / system (doomgeneric side, not the Rust host)
-
-- [x] `i_cdmus.c`
-- [x] `i_endoom.c`
-- [x] `i_input.c`
-- [x] `i_joystick.c`
-- [x] `i_scale.c` - removed, the engine never used it
-- [x] `i_sound.c`
-- [x] `i_system.c`
-- [x] `i_timer.c`
-- [x] `i_video.c`
-
-### Sound effects and music subsystem
-
-- [x] `s_sound.c` - sound and music state machine fully ported
-- [x] `sounds.c` - SFX and music tables fully ported
-- [x] `i_sound.c` - SFX playback via rodio (stereo pan); music via rustysynth + SC-55 soundfont
-
-### Video / WAD / memory / utilities
-
-- [x] `v_video.c`
-- [x] `w_checksum.c`
-- [x] `w_file.c`
-- [x] `w_file_stdc.c`
-- [x] `w_main.c`
-- [x] `w_wad.c`
-- [x] `memio.c`
-- [x] `sha1.c`
-- [x] `z_zone.c`
+[AGENTS.md](AGENTS.md) covers memory debugging and how to generate a c2rust
+translation for comparison.
 
 ## License
 
-This repository includes the unmodified Doom shareware IWAD, `doom1.wad`,
-copyright id Software. It is included under the Doom shareware distribution
-terms. The full registered/commercial Doom IWADs are not included and are
-not redistributable.
+The code is licensed under the [GPL-2.0](LICENSE-GPL-2.0). Two bundled files
+have their own terms:
+
+- `doom1.wad` is the unmodified Doom shareware data, copyright id Software, and
+  is included under the shareware terms. The full games are not included and may
+  not be redistributed.
+- The SC-55 soundfont has no declared license, and its samples come from a Roland
+  device. See [its README](soundfonts/SC55Soundfont-1.2b/README.md) before you
+  redistribute it.
