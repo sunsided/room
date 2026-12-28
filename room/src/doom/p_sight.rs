@@ -17,7 +17,7 @@ use crate::doom::c_ffi::LinedefFlag;
 
 /// BSP node flag: child index has this bit set when the child is a subsector
 /// (leaf) rather than an internal node. Matches `NF_SUBSECTOR` in `p_local.h`.
-const NF_SUBSECTOR: u32 = 0x8000;
+pub(crate) const NF_SUBSECTOR: u32 = 0x8000;
 
 /// A ray origin and direction in fixed-point map coordinates.
 ///

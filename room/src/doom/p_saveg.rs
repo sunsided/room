@@ -35,7 +35,7 @@ use crate::doom::d_player::{
     players, PlayerT, PspdefT, TiccmdT, MAXPLAYERS, NUMAMMO, NUMCARDS, NUMPOWERS, NUMPSPRITES,
     NUMWEAPONS,
 };
-use crate::doom::info::{mobjinfo, states, MobjInfo, State, NUMSTATES};
+use crate::doom::info::{mobjinfo, states, MobjInfo, State, NUMMOBJTYPES, NUMSTATES};
 use crate::doom::p_ceilng::{ceiling_t, P_AddActiveCeiling, T_MoveCeiling, MAXCEILINGS};
 use crate::doom::p_doors::{vldoor_t, T_VerticalDoor};
 use crate::doom::p_floor::{floormove_t, side_t, T_MoveFloor};
@@ -46,6 +46,7 @@ use crate::doom::p_plats::{plat_t, P_AddActivePlat, T_PlatRaise};
 use crate::doom::p_tick::{
     actionf_t, leveltime, thinker_t, thinkercap, P_AddThinker, P_InitThinkers,
 };
+use crate::doom::r_data::{numflats, numtextures};
 use crate::doom::z_zone::{Z_Free, Z_Malloc, PU_LEVEL, PU_LEVSPEC};
 
 // ---------------------------------------------------------------------------
@@ -250,11 +251,26 @@ unsafe fn saveg_write_sector_ptr(sector: *const sector_t) -> u32 {
 
 /// Deserializes a sector index from the save stream into a `*mut sector_t`.
 ///
-/// `index` is an offset into the global `sectors` array. No bounds check is
-/// performed; callers must trust that the index was written by a valid
-/// `saveg_write_sector_ptr` call.
+/// `index` is an offset into the global `sectors` array; an index outside it
+/// aborts with "Bad savegame".
 unsafe fn saveg_read_sector_ptr(index: u32) -> *mut sector_t {
-    sectors.add(index as usize)
+    sectors.add(saveg_check_index(index, numsectors as usize))
+}
+
+/// Return `index` as `usize`, or abort if it is not below `count`.
+///
+/// Saves are untrusted: they can be damaged, or come from another WAD.
+fn saveg_check_index(index: u32, count: usize) -> usize {
+    let index = index as usize;
+    if index >= count {
+        i_error!("Bad savegame: index {} out of range ({})", index, count);
+    }
+    index
+}
+
+/// Read a 16-bit flat or texture number and check it against `count`.
+unsafe fn saveg_read_picnum(count: c_int) -> i16 {
+    saveg_check_index(saveg_read16() as u32, count as usize) as i16
 }
 
 /// Serializes a `State` pointer as a zero-based index into the global `states`
@@ -298,13 +314,14 @@ unsafe fn saveg_write_player_ptr(player: *const PlayerT) -> u32 {
 
 /// Deserializes a 1-based player index into a `*mut PlayerT`.
 ///
-/// `value == 0` maps to null; `value > 0` indexes `players[value - 1]`.
+/// `value == 0` maps to null; `value > 0` indexes `players[value - 1]`, which
+/// must exist or the load aborts.
 /// C origin: `&players[pl - 1]`.
 unsafe fn saveg_read_player_ptr(value: u32) -> *mut PlayerT {
     if value == 0 {
         std::ptr::null_mut()
     } else {
-        std::ptr::addr_of_mut!(players[0]).add((value - 1) as usize)
+        std::ptr::addr_of_mut!(players[0]).add(saveg_check_index(value - 1, MAXPLAYERS))
     }
 }
 
@@ -1598,8 +1615,8 @@ pub unsafe extern "C" fn P_UnArchiveWorld() {
         let sec = sectors.add(i);
         (*sec).floorheight = (saveg_read16() as i16 as c_int) << 16;
         (*sec).ceilingheight = (saveg_read16() as i16 as c_int) << 16;
-        (*sec).floorpic = saveg_read16() as i16;
-        (*sec).ceilingpic = saveg_read16() as i16;
+        (*sec).floorpic = saveg_read_picnum(numflats);
+        (*sec).ceilingpic = saveg_read_picnum(numflats);
         (*sec).lightlevel = saveg_read16() as i16;
         (*sec).special = saveg_read16() as i16;
         (*sec).tag = saveg_read16() as i16;
@@ -1620,9 +1637,9 @@ pub unsafe extern "C" fn P_UnArchiveWorld() {
             let si = sides.add((*li).sidenum[j as usize] as usize);
             (*si).textureoffset = (saveg_read16() as i16 as c_int) << 16;
             (*si).rowoffset = (saveg_read16() as i16 as c_int) << 16;
-            (*si).toptexture = saveg_read16() as i16;
-            (*si).bottomtexture = saveg_read16() as i16;
-            (*si).midtexture = saveg_read16() as i16;
+            (*si).toptexture = saveg_read_picnum(numtextures);
+            (*si).bottomtexture = saveg_read_picnum(numtextures);
+            (*si).midtexture = saveg_read_picnum(numtextures);
         }
     }
 }
@@ -1737,6 +1754,9 @@ pub unsafe extern "C" fn P_UnArchiveThinkers() {
     // read saved thinkers
     loop {
         let tclass = saveg_read8();
+        if savegame_error != 0 {
+            i_error!("Bad savegame: file is damaged or cut off");
+        }
         match tclass {
             x if x == tc_end => return,
             x if x == tc_mobj => {
@@ -1757,7 +1777,8 @@ pub unsafe extern "C" fn P_UnArchiveThinkers() {
                 P_SetThingPosition(mobj);
 
                 // rebuild info from mobjinfo
-                (*mo).info = &mut mobjinfo[(*mo).type_ as usize] as *mut MobjInfo
+                (*mo).info = &mut mobjinfo[saveg_check_index((*mo).type_ as u32, NUMMOBJTYPES)]
+                    as *mut MobjInfo
                     as *mut crate::doom::c_ffi::mobjinfo_t;
 
                 // rebuild floorz/ceilingz from subsector
@@ -1972,6 +1993,9 @@ pub unsafe extern "C" fn P_ArchiveSpecials() {
 pub unsafe extern "C" fn P_UnArchiveSpecials() {
     loop {
         let tclass = saveg_read8();
+        if savegame_error != 0 {
+            i_error!("Bad savegame: file is damaged or cut off");
+        }
         match tclass {
             x if x == tc_endspecials => return,
             x if x == tc_ceiling => {
