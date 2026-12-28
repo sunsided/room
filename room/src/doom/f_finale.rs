@@ -213,7 +213,7 @@ struct CastInfo {
     /// NUL-terminated display name shown at the bottom of the cast screen.
     pub name: *mut c_char,
     /// `mobjtype_t` index into `mobjinfo[]`; selects sprite and state machine.
-    pub type_: c_int,
+    pub type_: MobjType,
 }
 
 // ---------------------------------------------------------------------------
@@ -451,75 +451,75 @@ const TEXTSCREENS: [TextScreen; 22] = [
 const CASTORDER: [CastInfo; 18] = [
     CastInfo {
         name: CC_ZOMBIE,
-        type_: MT_POSSESSED,
+        type_: MobjType::Possessed,
     },
     CastInfo {
         name: CC_SHOTGUN,
-        type_: MT_SHOTGUY,
+        type_: MobjType::ShotGuy,
     },
     CastInfo {
         name: CC_HEAVY,
-        type_: MT_CHAINGUY,
+        type_: MobjType::ChainGuy,
     },
     CastInfo {
         name: CC_IMP,
-        type_: MT_TROOP,
+        type_: MobjType::Troop,
     },
     CastInfo {
         name: CC_DEMON,
-        type_: MT_SERGEANT,
+        type_: MobjType::Sergeant,
     },
     CastInfo {
         name: CC_LOST,
-        type_: MT_SKULL,
+        type_: MobjType::Skull,
     },
     CastInfo {
         name: CC_CACO,
-        type_: MT_HEAD,
+        type_: MobjType::Head,
     },
     CastInfo {
         name: CC_HELL,
-        type_: MT_KNIGHT,
+        type_: MobjType::Knight,
     },
     CastInfo {
         name: CC_BARON,
-        type_: MT_BRUISER,
+        type_: MobjType::Bruiser,
     },
     CastInfo {
         name: CC_ARACH,
-        type_: MT_BABY,
+        type_: MobjType::Baby,
     },
     CastInfo {
         name: CC_PAIN,
-        type_: MT_PAIN,
+        type_: MobjType::Pain,
     },
     CastInfo {
         name: CC_REVEN,
-        type_: MT_UNDEAD,
+        type_: MobjType::Undead,
     },
     CastInfo {
         name: CC_MANCU,
-        type_: MT_FATSO,
+        type_: MobjType::Fatso,
     },
     CastInfo {
         name: CC_ARCH,
-        type_: MT_VILE,
+        type_: MobjType::Vile,
     },
     CastInfo {
         name: CC_SPIDER,
-        type_: MT_SPIDER,
+        type_: MobjType::Spider,
     },
     CastInfo {
         name: CC_CYBER,
-        type_: MT_CYBORG,
+        type_: MobjType::Cyborg,
     },
     CastInfo {
         name: CC_HERO,
-        type_: MT_PLAYER,
+        type_: MobjType::Player,
     },
     CastInfo {
         name: ptr::null_mut(),
-        type_: 0,
+        type_: MobjType::Player,
     },
 ];
 

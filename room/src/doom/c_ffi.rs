@@ -10,7 +10,7 @@ use std::ffi::{c_int, c_short, c_uint, c_ushort, c_void};
 
 use super::d_player::PlayerT;
 pub use super::i_video::SCREENWIDTH;
-use super::info::{MobjInfo, State};
+use super::info::{MobjInfo, MobjType, State};
 pub use super::m_fixed::{FRACBITS, FRACUNIT};
 use super::p_tick::thinker_t;
 
@@ -193,7 +193,7 @@ pub struct mobj_t {
     pub momy: c_int,
     pub momz: c_int,
     pub validcount: c_int,
-    pub type_: c_int,
+    pub type_: MobjType,
     pub info: *mut MobjInfo,
     pub tics: c_int,
     pub state: *mut State,

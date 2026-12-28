@@ -11,7 +11,7 @@ use room::doom::c_ffi::{line_t, mobj_t, sector_t};
 use room::doom::d_event::event_t;
 use room::doom::d_player::{PlayerState, TiccmdT, Weapon};
 use room::doom::g_game::GameState;
-use room::doom::info::MT_TFOG;
+use room::doom::info::MobjType;
 use room::doom::m_fixed::FRACUNIT;
 use room::doom::p_ceilng::{activeceilings, ceiling_t, EV_DoCeiling};
 use room::doom::p_floor::{floormove_t, EV_BuildStairs, EV_DoFloor};
@@ -157,9 +157,8 @@ unsafe fn crushing_floor_moves() {
 
 unsafe fn last_baron_lowers_the_floor() {
     load(8);
-    const MT_BRUISER: c_int = 15;
     let mut baron: room::doom::c_ffi::mobj_t = std::mem::zeroed();
-    baron.type_ = MT_BRUISER;
+    baron.type_ = MobjType::Bruiser;
     let cap = &raw mut p_tick::thinkercap;
     let mut thinker = (*cap).next;
     while thinker != cap {
@@ -168,7 +167,7 @@ unsafe fn last_baron_lowers_the_floor() {
         // mobj, so identify mobjs by their thinker function.
         if (*thinker).function.acp1.map(|f| f as usize)
             == Some(room::doom::p_mobj::P_MobjThinker as *const () as usize)
-            && (*mo).type_ == MT_BRUISER
+            && (*mo).type_ == MobjType::Bruiser
         {
             (*mo).health = 0;
         }
@@ -360,10 +359,9 @@ unsafe fn saves_restore_the_game(dir: &Path) {
 
 /// The DOS version quit when a save was larger than 180 KB.
 unsafe fn big_maps_can_be_saved(dir: &Path) {
-    const MT_MISC0: c_int = 43; // armor, which does nothing
     load(1);
     while mobjs().len() < 1200 {
-        room::doom::p_mobj::P_SpawnMobj(0, 0, 0, MT_MISC0);
+        room::doom::p_mobj::P_SpawnMobj(0, 0, 0, MobjType::Misc0); // armor, which does nothing
     }
     save_and_load(dir);
     assert!(std::fs::metadata(dir.join("doomsav0.dsg")).unwrap().len() > 0x2c000);
@@ -402,7 +400,11 @@ unsafe fn players_respawn_facing_any_direction() {
             .filter(|m| !before.contains(m))
             .map(|m| (*m).type_)
             .collect();
-        assert_eq!(new, [MT_TFOG], "respawning shows teleport fog");
+        assert_eq!(
+            new,
+            [MobjType::TeleportFog],
+            "respawning shows teleport fog"
+        );
     }
     load(1);
 }
@@ -598,14 +600,13 @@ unsafe fn turbo_is_reported() {
 
 /// The level keeps the last 32 bodies of respawned players.
 unsafe fn old_bodies_disappear() {
-    const MT_MISC0: c_int = 43; // armor, which does nothing
     load(1);
     // The living player would block the start spot.
     room::doom::p_mobj::P_RemoveMobj(g_game::players[0].mo.cast());
     let mut start = room::doom::p_setup::playerstarts[0];
     let mut bodies = Vec::new();
     for _ in 0..40 {
-        let body = room::doom::p_mobj::P_SpawnMobj(0, 0, 0, MT_MISC0);
+        let body = room::doom::p_mobj::P_SpawnMobj(0, 0, 0, MobjType::Misc0); // armor, which does nothing
         g_game::players[0].mo = body.cast();
         bodies.push(body as usize);
         assert_eq!(g_game::G_CheckSpot(0, (&raw mut start).cast()), 1);

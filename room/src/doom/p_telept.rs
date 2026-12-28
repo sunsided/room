@@ -1,7 +1,7 @@
 //! Teleportation action special.
 //!
 //! Rust port of `vendor/doomgeneric/p_telept.c`.  Handles the `EV_Teleport`
-//! linedef special: locating the destination `MT_TELEPORTMAN` marker, moving
+//! linedef special: locating the destination `MobjType::TeleportMan` marker, moving
 //! the triggering thing to that position, and spawning teleport fog at both
 //! the source and destination.
 
@@ -31,7 +31,7 @@ use crate::doom::tables::{finecosine, finesine};
 
 /// Teleport `thing` across the linedef special `line` if all conditions are met.
 ///
-/// Searches all sectors whose tag matches `line->tag` for an `MT_TELEPORTMAN`
+/// Searches all sectors whose tag matches `line->tag` for an `MobjType::TeleportMan`
 /// marker.  When one is found:
 ///
 /// 1. Calls `P_TeleportMove` to clip-move `thing` to the marker's position,
@@ -39,7 +39,7 @@ use crate::doom::tables::{finecosine, finesine};
 /// 2. Sets `thing->z` to floor height (skipped for the first Final Doom
 ///    executable — `gameversion == EXE_FINAL` (7); see `doomstat.h`).
 /// 3. Adjusts the player's `viewz` if `thing` is a player.
-/// 4. Spawns `MT_TFOG` at both the source and destination, playing
+/// 4. Spawns `MobjType::TeleportFog` at both the source and destination, playing
 ///    `sfx_telept` at each.
 /// 5. Sets `reactiontime = 18` to freeze player movement briefly.
 /// 6. Zeros `thing`'s momentum and copies the marker's angle.
@@ -91,7 +91,7 @@ pub extern "C" fn EV_Teleport(line: *mut line_t, side: c_int, thing: *mut mobj_t
                 let m = thinker as *mut mobj_t;
 
                 // Not a teleportman
-                if (*m).type_ != MT_TELEPORTMAN {
+                if (*m).type_ != MobjType::TeleportMan {
                     thinker = (*thinker).next;
                     continue;
                 }
@@ -122,7 +122,7 @@ pub extern "C" fn EV_Teleport(line: *mut line_t, side: c_int, thing: *mut mobj_t
                 }
 
                 // Spawn teleport fog at source
-                let fog = P_SpawnMobj(oldx, oldy, oldz, MT_TFOG);
+                let fog = P_SpawnMobj(oldx, oldy, oldz, MobjType::TeleportFog);
                 S_StartSound(fog as *mut c_void, Sfx::Telept as c_int);
 
                 // Spawn teleport fog at destination
@@ -131,7 +131,7 @@ pub extern "C" fn EV_Teleport(line: *mut line_t, side: c_int, thing: *mut mobj_t
                     (*m).x + 20 * *finecosine.0.add(an),
                     (*m).y + 20 * finesine[an],
                     (*thing).z,
-                    MT_TFOG,
+                    MobjType::TeleportFog,
                 );
                 S_StartSound(fog as *mut c_void, Sfx::Telept as c_int);
 

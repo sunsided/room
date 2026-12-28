@@ -40,7 +40,7 @@ use crate::doom::d_event::{BT_ATTACK, BT_CHANGE, BT_SPECIAL, BT_USE, BT_WEAPONSH
 use crate::doom::d_player::{Ammo, PlayerState, Power, Weapon};
 use crate::types::c_enum;
 
-use crate::doom::info::MT_TFOG;
+use crate::doom::info::MobjType;
 use crate::doom::sounds::Sfx;
 use std::ffi::{c_char, c_int, c_uint, c_void, CStr, CString};
 
@@ -1737,7 +1737,7 @@ pub unsafe extern "C" fn G_CheckSpot(playernum: c_int, mthing: *mut mapthing_t) 
         x.wrapping_add(xa.wrapping_mul(20)),
         y.wrapping_add(ya.wrapping_mul(20)),
         floorheight,
-        MT_TFOG,
+        MobjType::TeleportFog,
     );
 
     if players[consoleplayer as usize].viewz != 1 {
@@ -2408,7 +2408,7 @@ pub unsafe extern "C" fn G_InitNew(skill: skill_t, episode: c_int, map: c_int) {
 /// `mobjinfo` tables.
 unsafe fn set_fast_monsters(fast: bool) {
     // S_SARG_RUN1 .. S_SARG_PAIN2 state range (states 134..160 in vanilla Doom)
-    // mobjinfo adjustments for MT_BRUISERSHOT, MT_HEADSHOT, MT_TROOPSHOT
+    // mobjinfo adjustments for MobjType::BruiserShot, MobjType::HeadShot, MobjType::TroopShot
     // These are byte-offset operations into the info tables.
     // Delegate to a safe extern to avoid duplicating the state-offset arithmetic.
     if fast {
@@ -2439,9 +2439,7 @@ unsafe fn set_fast_monsters(fast: bool) {
 /// `#[no_mangle]` for C callers.
 #[no_mangle]
 pub unsafe extern "C" fn G_SetFastMonsters(fast: c_int) {
-    use crate::doom::info::{
-        mobjinfo, states, MT_BRUISERSHOT, MT_HEADSHOT, MT_TROOPSHOT, S_SARG_PAIN2, S_SARG_RUN1,
-    };
+    use crate::doom::info::{mobjinfo, states, MobjType, S_SARG_PAIN2, S_SARG_RUN1};
 
     for i in S_SARG_RUN1 as usize..=S_SARG_PAIN2 as usize {
         if fast != 0 {
@@ -2457,9 +2455,9 @@ pub unsafe extern "C" fn G_SetFastMonsters(fast: c_int) {
         (15 * 65536, 10 * 65536, 10 * 65536)
     };
 
-    mobjinfo[MT_BRUISERSHOT as usize].speed = bruiser_spd;
-    mobjinfo[MT_HEADSHOT as usize].speed = head_spd;
-    mobjinfo[MT_TROOPSHOT as usize].speed = troop_spd;
+    mobjinfo[MobjType::BruiserShot as usize].speed = bruiser_spd;
+    mobjinfo[MobjType::HeadShot as usize].speed = head_spd;
+    mobjinfo[MobjType::TroopShot as usize].speed = troop_spd;
 }
 
 // ---------------------------------------------------------------------------

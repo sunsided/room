@@ -522,7 +522,7 @@ unsafe fn DecreaseAmmo(player: *mut PlayerT, ammo: Option<Ammo>, amount: c_int) 
     }
 }
 
-/// Weapon action: consume one rocket and spawn an `MT_ROCKET` projectile.
+/// Weapon action: consume one rocket and spawn an `MobjType::Rocket` projectile.
 ///
 /// # Safety
 ///
@@ -532,11 +532,11 @@ unsafe fn DecreaseAmmo(player: *mut PlayerT, ammo: Option<Ammo>, amount: c_int) 
 pub unsafe extern "C" fn A_FireMissile(player: *mut PlayerT, _psp: *mut PspdefT) {
     let mo = (*player).mo;
     DecreaseAmmo(player, weaponinfo[(*player).readyweapon as usize].ammo, 1);
-    P_SpawnPlayerMissile(mo, MT_ROCKET);
+    P_SpawnPlayerMissile(mo, MobjType::Rocket);
 }
 
 /// Weapon action: consume `DEH_DEFAULT_BFG_CELLS_PER_SHOT` cells and spawn
-/// an `MT_BFG` projectile.
+/// an `MobjType::Bfg` projectile.
 ///
 /// # Safety
 ///
@@ -550,11 +550,11 @@ pub unsafe extern "C" fn A_FireBFG(player: *mut PlayerT, _psp: *mut PspdefT) {
         weaponinfo[(*player).readyweapon as usize].ammo,
         DEH_DEFAULT_BFG_CELLS_PER_SHOT,
     );
-    P_SpawnPlayerMissile(mo, MT_BFG);
+    P_SpawnPlayerMissile(mo, MobjType::Bfg);
 }
 
 /// Weapon action: consume one cell, randomise the flash frame, and spawn an
-/// `MT_PLASMA` projectile.
+/// `MobjType::Plasma` projectile.
 ///
 /// # Safety
 ///
@@ -571,7 +571,7 @@ pub unsafe extern "C" fn A_FirePlasma(player: *mut PlayerT, _psp: *mut PspdefT) 
         weaponinfo[(*player).readyweapon as usize].flashstate + (P_Random() & 1),
     );
 
-    P_SpawnPlayerMissile(mo, MT_PLASMA);
+    P_SpawnPlayerMissile(mo, MobjType::Plasma);
 }
 
 /// Compute `bulletslope` by aiming in the player's facing direction and two
@@ -774,7 +774,7 @@ pub unsafe extern "C" fn A_Light2(player: *mut PlayerT, _psp: *mut PspdefT) {
 /// BFG ball's angle, dealing between 15 and 120 damage to each visible enemy.
 ///
 /// Iterates 40 evenly-spaced angles, aims from `mo->target` (the originating
-/// player), and spawns an `MT_EXTRABFG` explosion object on every hit target.
+/// player), and spawns an `MobjType::ExtraBfg` explosion object on every hit target.
 ///
 /// # Safety
 ///
@@ -798,7 +798,7 @@ pub unsafe extern "C" fn A_BFGSpray(mo: *mut mobj_t) {
             (*linetarget).x,
             (*linetarget).y,
             (*linetarget).z + ((*linetarget).height >> 2),
-            MT_EXTRABFG,
+            MobjType::ExtraBfg,
         );
 
         let mut damage = 0;
@@ -918,18 +918,18 @@ mod tests {
     }
 
     /// Regression tests for type_ constants used by weapon fire functions.
-    /// These caught an off-by-one bug where MT_ROCKET/MT_PLASMA/MT_BFG were
+    /// These caught an off-by-one bug where MobjType::Rocket/MobjType::Plasma/MobjType::Bfg were
     /// all 1 too high, causing A_FireMissile to spawn plasma balls instead
     /// of rockets (which then crashed on the missing PLSS sprite in the
     /// shareware WAD).
     #[test]
     fn mobjtype_constants_match_info() {
         let _g = LOCK.lock().unwrap();
-        assert_eq!(MT_ROCKET, 33);
-        assert_eq!(MT_PLASMA, 34);
-        assert_eq!(MT_BFG, 35);
-        assert_eq!(MT_PUFF, 37);
-        assert_eq!(MT_EXTRABFG, 42);
+        assert_eq!(MobjType::Rocket as c_int, 33);
+        assert_eq!(MobjType::Plasma as c_int, 34);
+        assert_eq!(MobjType::Bfg as c_int, 35);
+        assert_eq!(MobjType::Puff as c_int, 37);
+        assert_eq!(MobjType::ExtraBfg as c_int, 42);
     }
 
     /// Verify that the mobjinfo table entries at the projectile indices
@@ -939,24 +939,24 @@ mod tests {
         let _g = LOCK.lock().unwrap();
         unsafe {
             assert_eq!(
-                info::mobjinfo[MT_ROCKET as usize].spawnstate,
+                info::mobjinfo[MobjType::Rocket as usize].spawnstate,
                 S_ROCKET,
-                "mobjinfo[MT_ROCKET] should spawn S_ROCKET"
+                "mobjinfo[MobjType::Rocket] should spawn S_ROCKET"
             );
             assert_eq!(
-                info::mobjinfo[MT_PLASMA as usize].spawnstate,
+                info::mobjinfo[MobjType::Plasma as usize].spawnstate,
                 S_PLASBALL,
-                "mobjinfo[MT_PLASMA] should spawn S_PLASBALL"
+                "mobjinfo[MobjType::Plasma] should spawn S_PLASBALL"
             );
             assert_eq!(
-                info::mobjinfo[MT_BFG as usize].spawnstate,
+                info::mobjinfo[MobjType::Bfg as usize].spawnstate,
                 S_BFGSHOT,
-                "mobjinfo[MT_BFG] should spawn S_BFGSHOT"
+                "mobjinfo[MobjType::Bfg] should spawn S_BFGSHOT"
             );
             assert_eq!(
-                info::mobjinfo[MT_EXTRABFG as usize].spawnstate,
+                info::mobjinfo[MobjType::ExtraBfg as usize].spawnstate,
                 S_BFGEXP,
-                "mobjinfo[MT_EXTRABFG] should spawn S_BFGEXP"
+                "mobjinfo[MobjType::ExtraBfg] should spawn S_BFGEXP"
             );
         }
     }

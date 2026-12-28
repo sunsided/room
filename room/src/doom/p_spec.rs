@@ -35,7 +35,7 @@ use std::ptr;
 use crate::doom::c_ffi::{line_t, mobj_t, sector_t, side_t, LinedefFlag};
 use crate::doom::d_player::{PlayerT, CF_GODMODE};
 use crate::doom::i_timer::TICRATE;
-use crate::doom::info::{MT_BFG, MT_BRUISERSHOT, MT_HEADSHOT, MT_PLASMA, MT_ROCKET, MT_TROOPSHOT};
+use crate::doom::info::MobjType;
 use crate::doom::m_argv::args_after;
 use crate::doom::m_fixed::FRACUNIT;
 use crate::doom::m_misc::str_to_int;
@@ -739,7 +739,12 @@ pub unsafe extern "C" fn P_CrossSpecialLine(linenum: c_int, side: c_int, thing: 
 
     if (*thing).player.is_null() {
         match (*thing).type_ {
-            MT_ROCKET | MT_PLASMA | MT_BFG | MT_TROOPSHOT | MT_HEADSHOT | MT_BRUISERSHOT => {
+            MobjType::Rocket
+            | MobjType::Plasma
+            | MobjType::Bfg
+            | MobjType::TroopShot
+            | MobjType::HeadShot
+            | MobjType::BruiserShot => {
                 return;
             }
             _ => {}

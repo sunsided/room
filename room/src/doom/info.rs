@@ -26,7 +26,7 @@
 //!   the animation graphs - idle, walk, attack, pain, death, raise - of
 //!   every actor in the game.
 //! * [`mobjinfo`] - one [`MobjInfo`] per entry in `mobjtype_t`
-//!   (`MT_PLAYER` .. `MT_MISC86`). Each entry is a per-thing prototype:
+//!   (`MobjType::Player` .. `MobjType::Misc86`). Each entry is a per-thing prototype:
 //!   the editor number used in WAD level files, health, radius, height,
 //!   mass, damage, speed, the sound effect IDs played in various
 //!   situations, the `MF_*` flag bitmask, and a set of `S_*` state indices
@@ -65,8 +65,8 @@
 //!
 //! # Index identifiers
 //!
-//! The `SPR_*`, `MT_*`, `MF_*` constants in this file are `c_int` aliases
-//! for the corresponding C enum values. The `S_*` constants come from
+//! The `SPR_*` and `MF_*` constants and [`MobjType`] have the values of
+//! the corresponding C enums. The `S_*` constants come from
 //! [`crate::doom::statenum`] (re-exported via `pub use`) so that this file
 //! can write `nextstate: S_PUNCH2` exactly like the C source does. The
 //! values *must* match the C enums member-for-member because every entry
@@ -97,6 +97,7 @@
 //! assert!(...)` size and offset check just below their definitions, so
 //! ABI drift against the C structs is caught at compile time.
 
+use crate::types::c_enum;
 use std::ffi::{c_char, c_int};
 
 // ---------------------------------------------------------------------------
@@ -500,281 +501,211 @@ pub const MF_TRANSLATION: c_int = 0x0c000000;
 /// Bit position of the [`MF_TRANSLATION`] field within `flags`.
 pub const MF_TRANSSHIFT: c_int = 26;
 
-// Mobj type indices (from info.h mobjtype_t enum).
-/// `MT_PLAYER` (the player actor).
-pub const MT_PLAYER: c_int = 0;
-/// `MT_POSSESSED` (former human (zombieman)).
-pub const MT_POSSESSED: c_int = 1;
-/// `MT_SHOTGUY` (former shotgun guy).
-pub const MT_SHOTGUY: c_int = 2;
-/// `MT_VILE` (Archvile).
-pub const MT_VILE: c_int = 3;
-/// `MT_FIRE` (Archvile fire pillar).
-pub const MT_FIRE: c_int = 4;
-/// `MT_UNDEAD` (Revenant).
-pub const MT_UNDEAD: c_int = 5;
-/// `MT_TRACER` (Revenant tracking missile).
-pub const MT_TRACER: c_int = 6;
-/// `MT_SMOKE` (Revenant smoke trail).
-pub const MT_SMOKE: c_int = 7;
-/// `MT_FATSO` (Mancubus).
-pub const MT_FATSO: c_int = 8;
-/// `MT_FATSHOT` (Mancubus fireball).
-pub const MT_FATSHOT: c_int = 9;
-/// `MT_CHAINGUY` (chaingunner).
-pub const MT_CHAINGUY: c_int = 10;
-/// `MT_TROOP` (Imp).
-pub const MT_TROOP: c_int = 11;
-/// `MT_SERGEANT` (Demon).
-pub const MT_SERGEANT: c_int = 12;
-/// `MT_SHADOWS` (Spectre).
-pub const MT_SHADOWS: c_int = 13;
-/// `MT_HEAD` (Cacodemon).
-pub const MT_HEAD: c_int = 14;
-/// `MT_BRUISER` (Baron of Hell).
-pub const MT_BRUISER: c_int = 15;
-/// `MT_BRUISERSHOT` (Baron / Knight fireball).
-pub const MT_BRUISERSHOT: c_int = 16;
-/// `MT_KNIGHT` (Hell Knight).
-pub const MT_KNIGHT: c_int = 17;
-/// `MT_SKULL` (Lost Soul).
-pub const MT_SKULL: c_int = 18;
-/// `MT_SPIDER` (Spider Mastermind).
-pub const MT_SPIDER: c_int = 19;
-/// `MT_BABY` (Arachnotron).
-pub const MT_BABY: c_int = 20;
-/// `MT_CYBORG` (Cyberdemon).
-pub const MT_CYBORG: c_int = 21;
-/// `MT_PAIN` (Pain Elemental).
-pub const MT_PAIN: c_int = 22;
-/// `MT_WOLFSS` (Wolfenstein SS).
-pub const MT_WOLFSS: c_int = 23;
-/// `MT_KEEN` (Commander Keen (hung body)).
-pub const MT_KEEN: c_int = 24;
-/// `MT_BOSSBRAIN` (Romero head boss target).
-pub const MT_BOSSBRAIN: c_int = 25;
-/// `MT_BOSSSPIT` (boss cube spawner).
-pub const MT_BOSSSPIT: c_int = 26;
-/// `MT_BOSSTARGET` (deaf marker for boss-cube targets).
-pub const MT_BOSSTARGET: c_int = 27;
-/// `MT_SPAWNSHOT` (boss cube projectile).
-pub const MT_SPAWNSHOT: c_int = 28;
-/// `MT_SPAWNFIRE` (boss-cube teleport flame).
-pub const MT_SPAWNFIRE: c_int = 29;
-/// `MT_BARREL` (exploding barrel).
-pub const MT_BARREL: c_int = 30;
-/// `MT_TROOPSHOT` (Imp fireball).
-pub const MT_TROOPSHOT: c_int = 31;
-/// `MT_HEADSHOT` (Cacodemon fireball).
-pub const MT_HEADSHOT: c_int = 32;
-/// `MT_ROCKET` (rocket projectile).
-pub const MT_ROCKET: c_int = 33;
-/// `MT_PLASMA` (plasma bolt).
-pub const MT_PLASMA: c_int = 34;
-/// `MT_BFG` (BFG shot).
-pub const MT_BFG: c_int = 35;
-/// `MT_ARACHPLAZ` (Arachnotron plasma bolt).
-pub const MT_ARACHPLAZ: c_int = 36;
-/// `MT_PUFF` (bullet impact puff).
-pub const MT_PUFF: c_int = 37;
-/// `MT_BLOOD` (blood splash).
-pub const MT_BLOOD: c_int = 38;
-/// `MT_TFOG` (teleport fog).
-pub const MT_TFOG: c_int = 39;
-/// `MT_IFOG` (item respawn fog).
-pub const MT_IFOG: c_int = 40;
-/// `MT_TELEPORTMAN` (teleport destination marker).
-pub const MT_TELEPORTMAN: c_int = 41;
-/// `MT_EXTRABFG` (BFG spray hit effect).
-pub const MT_EXTRABFG: c_int = 42;
-/// `MT_MISC0` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC0: c_int = 43;
-/// `MT_MISC1` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC1: c_int = 44;
-/// `MT_MISC2` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC2: c_int = 45;
-/// `MT_MISC3` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC3: c_int = 46;
-/// `MT_MISC4` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC4: c_int = 47;
-/// `MT_MISC5` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC5: c_int = 48;
-/// `MT_MISC6` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC6: c_int = 49;
-/// `MT_MISC7` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC7: c_int = 50;
-/// `MT_MISC8` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC8: c_int = 51;
-/// `MT_MISC9` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC9: c_int = 52;
-/// `MT_MISC10` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC10: c_int = 53;
-/// `MT_MISC11` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC11: c_int = 54;
-/// `MT_MISC12` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC12: c_int = 55;
-/// `MT_INV` (invulnerability sphere).
-pub const MT_INV: c_int = 56;
-/// `MT_MISC13` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC13: c_int = 57;
-/// `MT_INS` (partial invisibility sphere).
-pub const MT_INS: c_int = 58;
-/// `MT_MISC14` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC14: c_int = 59;
-/// `MT_MISC15` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC15: c_int = 60;
-/// `MT_MISC16` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC16: c_int = 61;
-/// `MT_MEGA` (megasphere).
-pub const MT_MEGA: c_int = 62;
-/// `MT_CLIP` (ammo clip pickup).
-pub const MT_CLIP: c_int = 63;
-/// `MT_MISC17` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC17: c_int = 64;
-/// `MT_MISC18` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC18: c_int = 65;
-/// `MT_MISC19` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC19: c_int = 66;
-/// `MT_MISC20` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC20: c_int = 67;
-/// `MT_MISC21` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC21: c_int = 68;
-/// `MT_MISC22` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC22: c_int = 69;
-/// `MT_MISC23` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC23: c_int = 70;
-/// `MT_MISC24` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC24: c_int = 71;
-/// `MT_MISC25` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC25: c_int = 72;
-/// `MT_CHAINGUN` (chaingun pickup).
-pub const MT_CHAINGUN: c_int = 73;
-/// `MT_MISC26` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC26: c_int = 74;
-/// `MT_MISC27` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC27: c_int = 75;
-/// `MT_MISC28` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC28: c_int = 76;
-/// `MT_SHOTGUN` (shotgun pickup).
-pub const MT_SHOTGUN: c_int = 77;
-/// `MT_SUPERSHOTGUN` (super-shotgun pickup).
-pub const MT_SUPERSHOTGUN: c_int = 78;
-/// `MT_MISC29` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC29: c_int = 79;
-/// `MT_MISC30` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC30: c_int = 80;
-/// `MT_MISC31` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC31: c_int = 81;
-/// `MT_MISC32` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC32: c_int = 82;
-/// `MT_MISC33` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC33: c_int = 83;
-/// `MT_MISC34` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC34: c_int = 84;
-/// `MT_MISC35` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC35: c_int = 85;
-/// `MT_MISC36` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC36: c_int = 86;
-/// `MT_MISC37` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC37: c_int = 87;
-/// `MT_MISC38` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC38: c_int = 88;
-/// `MT_MISC39` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC39: c_int = 89;
-/// `MT_MISC40` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC40: c_int = 90;
-/// `MT_MISC41` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC41: c_int = 91;
-/// `MT_MISC42` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC42: c_int = 92;
-/// `MT_MISC43` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC43: c_int = 93;
-/// `MT_MISC44` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC44: c_int = 94;
-/// `MT_MISC45` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC45: c_int = 95;
-/// `MT_MISC46` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC46: c_int = 96;
-/// `MT_MISC47` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC47: c_int = 97;
-/// `MT_MISC48` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC48: c_int = 98;
-/// `MT_MISC49` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC49: c_int = 99;
-/// `MT_MISC50` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC50: c_int = 100;
-/// `MT_MISC51` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC51: c_int = 101;
-/// `MT_MISC52` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC52: c_int = 102;
-/// `MT_MISC53` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC53: c_int = 103;
-/// `MT_MISC54` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC54: c_int = 104;
-/// `MT_MISC55` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC55: c_int = 105;
-/// `MT_MISC56` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC56: c_int = 106;
-/// `MT_MISC57` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC57: c_int = 107;
-/// `MT_MISC58` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC58: c_int = 108;
-/// `MT_MISC59` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC59: c_int = 109;
-/// `MT_MISC60` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC60: c_int = 110;
-/// `MT_MISC61` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC61: c_int = 111;
-/// `MT_MISC62` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC62: c_int = 112;
-/// `MT_MISC63` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC63: c_int = 113;
-/// `MT_MISC64` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC64: c_int = 114;
-/// `MT_MISC65` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC65: c_int = 115;
-/// `MT_MISC66` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC66: c_int = 116;
-/// `MT_MISC67` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC67: c_int = 117;
-/// `MT_MISC68` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC68: c_int = 118;
-/// `MT_MISC69` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC69: c_int = 119;
-/// `MT_MISC70` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC70: c_int = 120;
-/// `MT_MISC71` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC71: c_int = 121;
-/// `MT_MISC72` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC72: c_int = 122;
-/// `MT_MISC73` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC73: c_int = 123;
-/// `MT_MISC74` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC74: c_int = 124;
-/// `MT_MISC75` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC75: c_int = 125;
-/// `MT_MISC76` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC76: c_int = 126;
-/// `MT_MISC77` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC77: c_int = 127;
-/// `MT_MISC78` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC78: c_int = 128;
-/// `MT_MISC79` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC79: c_int = 129;
-/// `MT_MISC80` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC80: c_int = 130;
-/// `MT_MISC81` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC81: c_int = 131;
-/// `MT_MISC82` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC82: c_int = 132;
-/// `MT_MISC83` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC83: c_int = 133;
-/// `MT_MISC84` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC84: c_int = 134;
-/// `MT_MISC85` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC85: c_int = 135;
-/// `MT_MISC86` (decoration / pickup; see C `info.c` for exact mapping).
-pub const MT_MISC86: c_int = 136;
+c_enum! {
+    /// Types of map objects (`mobjtype_t` in `info.h`), indices of [`mobjinfo`].
+    ///
+    /// `Misc*` are decorations and items; see [`mobjinfo`] for each of them.
+    pub enum MobjType {
+        /// The player actor.
+        Player,
+        /// Former human (zombieman).
+        Possessed,
+        /// Former shotgun guy.
+        ShotGuy,
+        /// Archvile.
+        Vile,
+        /// Archvile fire pillar.
+        Fire,
+        /// Revenant.
+        Undead,
+        /// Revenant tracking missile.
+        Tracer,
+        /// Revenant smoke trail.
+        Smoke,
+        /// Mancubus.
+        Fatso,
+        /// Mancubus fireball.
+        FatShot,
+        /// Chaingunner.
+        ChainGuy,
+        /// Imp.
+        Troop,
+        /// Demon.
+        Sergeant,
+        /// Spectre.
+        Shadows,
+        /// Cacodemon.
+        Head,
+        /// Baron of Hell.
+        Bruiser,
+        /// Baron / Knight fireball.
+        BruiserShot,
+        /// Hell Knight.
+        Knight,
+        /// Lost Soul.
+        Skull,
+        /// Spider Mastermind.
+        Spider,
+        /// Arachnotron.
+        Baby,
+        /// Cyberdemon.
+        Cyborg,
+        /// Pain Elemental.
+        Pain,
+        /// Wolfenstein SS.
+        WolfSs,
+        /// Commander Keen (hung body).
+        Keen,
+        /// Romero head boss target.
+        BossBrain,
+        /// Boss cube spawner.
+        BossSpit,
+        /// Deaf marker for boss-cube targets.
+        BossTarget,
+        /// Boss cube projectile.
+        SpawnShot,
+        /// Boss-cube teleport flame.
+        SpawnFire,
+        /// Exploding barrel.
+        Barrel,
+        /// Imp fireball.
+        TroopShot,
+        /// Cacodemon fireball.
+        HeadShot,
+        /// Rocket projectile.
+        Rocket,
+        /// Plasma bolt.
+        Plasma,
+        /// BFG shot.
+        Bfg,
+        /// Arachnotron plasma bolt.
+        ArachPlaz,
+        /// Bullet impact puff.
+        Puff,
+        /// Blood splash.
+        Blood,
+        /// Teleport fog.
+        TeleportFog,
+        /// Item respawn fog.
+        ItemFog,
+        /// Teleport destination marker.
+        TeleportMan,
+        /// BFG spray hit effect.
+        ExtraBfg,
+        Misc0,
+        Misc1,
+        Misc2,
+        Misc3,
+        Misc4,
+        Misc5,
+        Misc6,
+        Misc7,
+        Misc8,
+        Misc9,
+        Misc10,
+        Misc11,
+        Misc12,
+        /// Invulnerability sphere.
+        Inv,
+        Misc13,
+        /// Partial invisibility sphere.
+        Ins,
+        Misc14,
+        Misc15,
+        Misc16,
+        /// Megasphere.
+        Mega,
+        /// Ammo clip pickup.
+        Clip,
+        Misc17,
+        Misc18,
+        Misc19,
+        Misc20,
+        Misc21,
+        Misc22,
+        Misc23,
+        Misc24,
+        Misc25,
+        /// Chaingun pickup.
+        Chaingun,
+        Misc26,
+        Misc27,
+        Misc28,
+        /// Shotgun pickup.
+        Shotgun,
+        /// Super-shotgun pickup.
+        SuperShotgun,
+        Misc29,
+        Misc30,
+        Misc31,
+        Misc32,
+        Misc33,
+        Misc34,
+        Misc35,
+        Misc36,
+        Misc37,
+        Misc38,
+        Misc39,
+        Misc40,
+        Misc41,
+        Misc42,
+        Misc43,
+        Misc44,
+        Misc45,
+        Misc46,
+        Misc47,
+        Misc48,
+        Misc49,
+        Misc50,
+        Misc51,
+        Misc52,
+        Misc53,
+        Misc54,
+        Misc55,
+        Misc56,
+        Misc57,
+        Misc58,
+        Misc59,
+        Misc60,
+        Misc61,
+        Misc62,
+        Misc63,
+        Misc64,
+        Misc65,
+        Misc66,
+        Misc67,
+        Misc68,
+        Misc69,
+        Misc70,
+        Misc71,
+        Misc72,
+        Misc73,
+        Misc74,
+        Misc75,
+        Misc76,
+        Misc77,
+        Misc78,
+        Misc79,
+        Misc80,
+        Misc81,
+        Misc82,
+        Misc83,
+        Misc84,
+        Misc85,
+        Misc86,
+    }
+}
+
+/// The type of the things with this number in the map editor.
+///
+/// # Safety
+/// Reads [`mobjinfo`], which must not change at the same time.
+pub unsafe fn mobj_type_of_thing(doomednum: c_int) -> Option<MobjType> {
+    MobjType::ALL
+        .iter()
+        .copied()
+        .find(|&t| mobjinfo[t as usize].doomednum == doomednum)
+}
 
 /// One animation frame in a thing's state graph: Rust mirror of the C
 /// `state_t` from `info.h`.
@@ -965,7 +896,7 @@ extern "C" {
     fn A_BFGsound();
     /// Launch a BFG shot from the player.
     fn A_FireBFG();
-    /// Per-target BFG tracer spray damage (called by `MT_EXTRABFG`).
+    /// Per-target BFG tracer spray damage (called by `MobjType::ExtraBfg`).
     fn A_BFGSpray();
     /// Radius damage explosion (rockets, barrels).
     fn A_Explode();
@@ -997,7 +928,7 @@ extern "C" {
     /// Archvile attack startup sound.
     fn A_VileStart();
     /// Archvile target-locking step (spawns the invisible
-    /// `MT_FIRE` pillar near the target).
+    /// `MobjType::Fire` pillar near the target).
     fn A_VileTarget();
     /// Archvile finishing attack: telefrag flame damage + thrust.
     fn A_VileAttack();
@@ -1071,7 +1002,7 @@ extern "C" {
     /// Romero head spawner activation when the player enters.
     fn A_BrainAwake();
     /// Romero head spits out a cube projectile aimed at a random
-    /// `MT_BOSSTARGET`.
+    /// `MobjType::BossTarget`.
     fn A_BrainSpit();
     /// Boss-cube spawn-fly sound.
     fn A_SpawnSound();
@@ -13519,143 +13450,143 @@ mod tests {
         for (i, name) in found.iter().enumerate() {
             let expected = i as c_int;
             let actual = match name.as_str() {
-                "MT_PLAYER" => MT_PLAYER,
-                "MT_POSSESSED" => MT_POSSESSED,
-                "MT_SHOTGUY" => MT_SHOTGUY,
-                "MT_VILE" => MT_VILE,
-                "MT_FIRE" => MT_FIRE,
-                "MT_UNDEAD" => MT_UNDEAD,
-                "MT_TRACER" => MT_TRACER,
-                "MT_SMOKE" => MT_SMOKE,
-                "MT_FATSO" => MT_FATSO,
-                "MT_FATSHOT" => MT_FATSHOT,
-                "MT_CHAINGUY" => MT_CHAINGUY,
-                "MT_TROOP" => MT_TROOP,
-                "MT_SERGEANT" => MT_SERGEANT,
-                "MT_SHADOWS" => MT_SHADOWS,
-                "MT_HEAD" => MT_HEAD,
-                "MT_BRUISER" => MT_BRUISER,
-                "MT_BRUISERSHOT" => MT_BRUISERSHOT,
-                "MT_KNIGHT" => MT_KNIGHT,
-                "MT_SKULL" => MT_SKULL,
-                "MT_SPIDER" => MT_SPIDER,
-                "MT_BABY" => MT_BABY,
-                "MT_CYBORG" => MT_CYBORG,
-                "MT_PAIN" => MT_PAIN,
-                "MT_WOLFSS" => MT_WOLFSS,
-                "MT_KEEN" => MT_KEEN,
-                "MT_BOSSBRAIN" => MT_BOSSBRAIN,
-                "MT_BOSSSPIT" => MT_BOSSSPIT,
-                "MT_BOSSTARGET" => MT_BOSSTARGET,
-                "MT_SPAWNSHOT" => MT_SPAWNSHOT,
-                "MT_SPAWNFIRE" => MT_SPAWNFIRE,
-                "MT_BARREL" => MT_BARREL,
-                "MT_TROOPSHOT" => MT_TROOPSHOT,
-                "MT_HEADSHOT" => MT_HEADSHOT,
-                "MT_ROCKET" => MT_ROCKET,
-                "MT_PLASMA" => MT_PLASMA,
-                "MT_BFG" => MT_BFG,
-                "MT_ARACHPLAZ" => MT_ARACHPLAZ,
-                "MT_PUFF" => MT_PUFF,
-                "MT_BLOOD" => MT_BLOOD,
-                "MT_TFOG" => MT_TFOG,
-                "MT_IFOG" => MT_IFOG,
-                "MT_TELEPORTMAN" => MT_TELEPORTMAN,
-                "MT_EXTRABFG" => MT_EXTRABFG,
-                "MT_MISC0" => MT_MISC0,
-                "MT_MISC1" => MT_MISC1,
-                "MT_MISC2" => MT_MISC2,
-                "MT_MISC3" => MT_MISC3,
-                "MT_MISC4" => MT_MISC4,
-                "MT_MISC5" => MT_MISC5,
-                "MT_MISC6" => MT_MISC6,
-                "MT_MISC7" => MT_MISC7,
-                "MT_MISC8" => MT_MISC8,
-                "MT_MISC9" => MT_MISC9,
-                "MT_MISC10" => MT_MISC10,
-                "MT_MISC11" => MT_MISC11,
-                "MT_MISC12" => MT_MISC12,
-                "MT_INV" => MT_INV,
-                "MT_MISC13" => MT_MISC13,
-                "MT_INS" => MT_INS,
-                "MT_MISC14" => MT_MISC14,
-                "MT_MISC15" => MT_MISC15,
-                "MT_MISC16" => MT_MISC16,
-                "MT_MEGA" => MT_MEGA,
-                "MT_CLIP" => MT_CLIP,
-                "MT_MISC17" => MT_MISC17,
-                "MT_MISC18" => MT_MISC18,
-                "MT_MISC19" => MT_MISC19,
-                "MT_MISC20" => MT_MISC20,
-                "MT_MISC21" => MT_MISC21,
-                "MT_MISC22" => MT_MISC22,
-                "MT_MISC23" => MT_MISC23,
-                "MT_MISC24" => MT_MISC24,
-                "MT_MISC25" => MT_MISC25,
-                "MT_CHAINGUN" => MT_CHAINGUN,
-                "MT_MISC26" => MT_MISC26,
-                "MT_MISC27" => MT_MISC27,
-                "MT_MISC28" => MT_MISC28,
-                "MT_SHOTGUN" => MT_SHOTGUN,
-                "MT_SUPERSHOTGUN" => MT_SUPERSHOTGUN,
-                "MT_MISC29" => MT_MISC29,
-                "MT_MISC30" => MT_MISC30,
-                "MT_MISC31" => MT_MISC31,
-                "MT_MISC32" => MT_MISC32,
-                "MT_MISC33" => MT_MISC33,
-                "MT_MISC34" => MT_MISC34,
-                "MT_MISC35" => MT_MISC35,
-                "MT_MISC36" => MT_MISC36,
-                "MT_MISC37" => MT_MISC37,
-                "MT_MISC38" => MT_MISC38,
-                "MT_MISC39" => MT_MISC39,
-                "MT_MISC40" => MT_MISC40,
-                "MT_MISC41" => MT_MISC41,
-                "MT_MISC42" => MT_MISC42,
-                "MT_MISC43" => MT_MISC43,
-                "MT_MISC44" => MT_MISC44,
-                "MT_MISC45" => MT_MISC45,
-                "MT_MISC46" => MT_MISC46,
-                "MT_MISC47" => MT_MISC47,
-                "MT_MISC48" => MT_MISC48,
-                "MT_MISC49" => MT_MISC49,
-                "MT_MISC50" => MT_MISC50,
-                "MT_MISC51" => MT_MISC51,
-                "MT_MISC52" => MT_MISC52,
-                "MT_MISC53" => MT_MISC53,
-                "MT_MISC54" => MT_MISC54,
-                "MT_MISC55" => MT_MISC55,
-                "MT_MISC56" => MT_MISC56,
-                "MT_MISC57" => MT_MISC57,
-                "MT_MISC58" => MT_MISC58,
-                "MT_MISC59" => MT_MISC59,
-                "MT_MISC60" => MT_MISC60,
-                "MT_MISC61" => MT_MISC61,
-                "MT_MISC62" => MT_MISC62,
-                "MT_MISC63" => MT_MISC63,
-                "MT_MISC64" => MT_MISC64,
-                "MT_MISC65" => MT_MISC65,
-                "MT_MISC66" => MT_MISC66,
-                "MT_MISC67" => MT_MISC67,
-                "MT_MISC68" => MT_MISC68,
-                "MT_MISC69" => MT_MISC69,
-                "MT_MISC70" => MT_MISC70,
-                "MT_MISC71" => MT_MISC71,
-                "MT_MISC72" => MT_MISC72,
-                "MT_MISC73" => MT_MISC73,
-                "MT_MISC74" => MT_MISC74,
-                "MT_MISC75" => MT_MISC75,
-                "MT_MISC76" => MT_MISC76,
-                "MT_MISC77" => MT_MISC77,
-                "MT_MISC78" => MT_MISC78,
-                "MT_MISC79" => MT_MISC79,
-                "MT_MISC80" => MT_MISC80,
-                "MT_MISC81" => MT_MISC81,
-                "MT_MISC82" => MT_MISC82,
-                "MT_MISC83" => MT_MISC83,
-                "MT_MISC84" => MT_MISC84,
-                "MT_MISC85" => MT_MISC85,
-                "MT_MISC86" => MT_MISC86,
+                "MT_PLAYER" => MobjType::Player as c_int,
+                "MT_POSSESSED" => MobjType::Possessed as c_int,
+                "MT_SHOTGUY" => MobjType::ShotGuy as c_int,
+                "MT_VILE" => MobjType::Vile as c_int,
+                "MT_FIRE" => MobjType::Fire as c_int,
+                "MT_UNDEAD" => MobjType::Undead as c_int,
+                "MT_TRACER" => MobjType::Tracer as c_int,
+                "MT_SMOKE" => MobjType::Smoke as c_int,
+                "MT_FATSO" => MobjType::Fatso as c_int,
+                "MT_FATSHOT" => MobjType::FatShot as c_int,
+                "MT_CHAINGUY" => MobjType::ChainGuy as c_int,
+                "MT_TROOP" => MobjType::Troop as c_int,
+                "MT_SERGEANT" => MobjType::Sergeant as c_int,
+                "MT_SHADOWS" => MobjType::Shadows as c_int,
+                "MT_HEAD" => MobjType::Head as c_int,
+                "MT_BRUISER" => MobjType::Bruiser as c_int,
+                "MT_BRUISERSHOT" => MobjType::BruiserShot as c_int,
+                "MT_KNIGHT" => MobjType::Knight as c_int,
+                "MT_SKULL" => MobjType::Skull as c_int,
+                "MT_SPIDER" => MobjType::Spider as c_int,
+                "MT_BABY" => MobjType::Baby as c_int,
+                "MT_CYBORG" => MobjType::Cyborg as c_int,
+                "MT_PAIN" => MobjType::Pain as c_int,
+                "MT_WOLFSS" => MobjType::WolfSs as c_int,
+                "MT_KEEN" => MobjType::Keen as c_int,
+                "MT_BOSSBRAIN" => MobjType::BossBrain as c_int,
+                "MT_BOSSSPIT" => MobjType::BossSpit as c_int,
+                "MT_BOSSTARGET" => MobjType::BossTarget as c_int,
+                "MT_SPAWNSHOT" => MobjType::SpawnShot as c_int,
+                "MT_SPAWNFIRE" => MobjType::SpawnFire as c_int,
+                "MT_BARREL" => MobjType::Barrel as c_int,
+                "MT_TROOPSHOT" => MobjType::TroopShot as c_int,
+                "MT_HEADSHOT" => MobjType::HeadShot as c_int,
+                "MT_ROCKET" => MobjType::Rocket as c_int,
+                "MT_PLASMA" => MobjType::Plasma as c_int,
+                "MT_BFG" => MobjType::Bfg as c_int,
+                "MT_ARACHPLAZ" => MobjType::ArachPlaz as c_int,
+                "MT_PUFF" => MobjType::Puff as c_int,
+                "MT_BLOOD" => MobjType::Blood as c_int,
+                "MT_TFOG" => MobjType::TeleportFog as c_int,
+                "MT_IFOG" => MobjType::ItemFog as c_int,
+                "MT_TELEPORTMAN" => MobjType::TeleportMan as c_int,
+                "MT_EXTRABFG" => MobjType::ExtraBfg as c_int,
+                "MT_MISC0" => MobjType::Misc0 as c_int,
+                "MT_MISC1" => MobjType::Misc1 as c_int,
+                "MT_MISC2" => MobjType::Misc2 as c_int,
+                "MT_MISC3" => MobjType::Misc3 as c_int,
+                "MT_MISC4" => MobjType::Misc4 as c_int,
+                "MT_MISC5" => MobjType::Misc5 as c_int,
+                "MT_MISC6" => MobjType::Misc6 as c_int,
+                "MT_MISC7" => MobjType::Misc7 as c_int,
+                "MT_MISC8" => MobjType::Misc8 as c_int,
+                "MT_MISC9" => MobjType::Misc9 as c_int,
+                "MT_MISC10" => MobjType::Misc10 as c_int,
+                "MT_MISC11" => MobjType::Misc11 as c_int,
+                "MT_MISC12" => MobjType::Misc12 as c_int,
+                "MT_INV" => MobjType::Inv as c_int,
+                "MT_MISC13" => MobjType::Misc13 as c_int,
+                "MT_INS" => MobjType::Ins as c_int,
+                "MT_MISC14" => MobjType::Misc14 as c_int,
+                "MT_MISC15" => MobjType::Misc15 as c_int,
+                "MT_MISC16" => MobjType::Misc16 as c_int,
+                "MT_MEGA" => MobjType::Mega as c_int,
+                "MT_CLIP" => MobjType::Clip as c_int,
+                "MT_MISC17" => MobjType::Misc17 as c_int,
+                "MT_MISC18" => MobjType::Misc18 as c_int,
+                "MT_MISC19" => MobjType::Misc19 as c_int,
+                "MT_MISC20" => MobjType::Misc20 as c_int,
+                "MT_MISC21" => MobjType::Misc21 as c_int,
+                "MT_MISC22" => MobjType::Misc22 as c_int,
+                "MT_MISC23" => MobjType::Misc23 as c_int,
+                "MT_MISC24" => MobjType::Misc24 as c_int,
+                "MT_MISC25" => MobjType::Misc25 as c_int,
+                "MT_CHAINGUN" => MobjType::Chaingun as c_int,
+                "MT_MISC26" => MobjType::Misc26 as c_int,
+                "MT_MISC27" => MobjType::Misc27 as c_int,
+                "MT_MISC28" => MobjType::Misc28 as c_int,
+                "MT_SHOTGUN" => MobjType::Shotgun as c_int,
+                "MT_SUPERSHOTGUN" => MobjType::SuperShotgun as c_int,
+                "MT_MISC29" => MobjType::Misc29 as c_int,
+                "MT_MISC30" => MobjType::Misc30 as c_int,
+                "MT_MISC31" => MobjType::Misc31 as c_int,
+                "MT_MISC32" => MobjType::Misc32 as c_int,
+                "MT_MISC33" => MobjType::Misc33 as c_int,
+                "MT_MISC34" => MobjType::Misc34 as c_int,
+                "MT_MISC35" => MobjType::Misc35 as c_int,
+                "MT_MISC36" => MobjType::Misc36 as c_int,
+                "MT_MISC37" => MobjType::Misc37 as c_int,
+                "MT_MISC38" => MobjType::Misc38 as c_int,
+                "MT_MISC39" => MobjType::Misc39 as c_int,
+                "MT_MISC40" => MobjType::Misc40 as c_int,
+                "MT_MISC41" => MobjType::Misc41 as c_int,
+                "MT_MISC42" => MobjType::Misc42 as c_int,
+                "MT_MISC43" => MobjType::Misc43 as c_int,
+                "MT_MISC44" => MobjType::Misc44 as c_int,
+                "MT_MISC45" => MobjType::Misc45 as c_int,
+                "MT_MISC46" => MobjType::Misc46 as c_int,
+                "MT_MISC47" => MobjType::Misc47 as c_int,
+                "MT_MISC48" => MobjType::Misc48 as c_int,
+                "MT_MISC49" => MobjType::Misc49 as c_int,
+                "MT_MISC50" => MobjType::Misc50 as c_int,
+                "MT_MISC51" => MobjType::Misc51 as c_int,
+                "MT_MISC52" => MobjType::Misc52 as c_int,
+                "MT_MISC53" => MobjType::Misc53 as c_int,
+                "MT_MISC54" => MobjType::Misc54 as c_int,
+                "MT_MISC55" => MobjType::Misc55 as c_int,
+                "MT_MISC56" => MobjType::Misc56 as c_int,
+                "MT_MISC57" => MobjType::Misc57 as c_int,
+                "MT_MISC58" => MobjType::Misc58 as c_int,
+                "MT_MISC59" => MobjType::Misc59 as c_int,
+                "MT_MISC60" => MobjType::Misc60 as c_int,
+                "MT_MISC61" => MobjType::Misc61 as c_int,
+                "MT_MISC62" => MobjType::Misc62 as c_int,
+                "MT_MISC63" => MobjType::Misc63 as c_int,
+                "MT_MISC64" => MobjType::Misc64 as c_int,
+                "MT_MISC65" => MobjType::Misc65 as c_int,
+                "MT_MISC66" => MobjType::Misc66 as c_int,
+                "MT_MISC67" => MobjType::Misc67 as c_int,
+                "MT_MISC68" => MobjType::Misc68 as c_int,
+                "MT_MISC69" => MobjType::Misc69 as c_int,
+                "MT_MISC70" => MobjType::Misc70 as c_int,
+                "MT_MISC71" => MobjType::Misc71 as c_int,
+                "MT_MISC72" => MobjType::Misc72 as c_int,
+                "MT_MISC73" => MobjType::Misc73 as c_int,
+                "MT_MISC74" => MobjType::Misc74 as c_int,
+                "MT_MISC75" => MobjType::Misc75 as c_int,
+                "MT_MISC76" => MobjType::Misc76 as c_int,
+                "MT_MISC77" => MobjType::Misc77 as c_int,
+                "MT_MISC78" => MobjType::Misc78 as c_int,
+                "MT_MISC79" => MobjType::Misc79 as c_int,
+                "MT_MISC80" => MobjType::Misc80 as c_int,
+                "MT_MISC81" => MobjType::Misc81 as c_int,
+                "MT_MISC82" => MobjType::Misc82 as c_int,
+                "MT_MISC83" => MobjType::Misc83 as c_int,
+                "MT_MISC84" => MobjType::Misc84 as c_int,
+                "MT_MISC85" => MobjType::Misc85 as c_int,
+                "MT_MISC86" => MobjType::Misc86 as c_int,
                 _ => panic!("unknown type_ enum member: {}", name),
             };
             assert_eq!(
@@ -13742,30 +13673,50 @@ mod tests {
     /// Verify that the mobjinfo table is internally consistent:
     /// the spawnstate of each well-known mobj type should point to a state
     /// whose sprite matches the expected SPR_* constant.  This catches
-    /// index-vs-table drift (e.g. MT_PUFF pointing at S_BLOOD1 because
+    /// index-vs-table drift (e.g. MobjType::Puff pointing at S_BLOOD1 because
     /// the MT enum or states table was edited incorrectly).
     #[test]
     fn mobjinfo_spawnstate_sprite_cross_reference() {
         unsafe {
-            let cases: [(c_int, c_int, c_int, &str); 7] = [
-                (MT_PUFF, S_PUFF1, SPR_PUFF, "MT_PUFF → S_PUFF1 → SPR_PUFF"),
+            let cases: [(MobjType, c_int, c_int, &str); 7] = [
                 (
-                    MT_BLOOD,
+                    MobjType::Puff,
+                    S_PUFF1,
+                    SPR_PUFF,
+                    "MT_PUFF → S_PUFF1 → SPR_PUFF",
+                ),
+                (
+                    MobjType::Blood,
                     S_BLOOD1,
                     SPR_BLUD,
                     "MT_BLOOD → S_BLOOD1 → SPR_BLUD",
                 ),
-                (MT_TFOG, S_TFOG, SPR_TFOG, "MT_TFOG → S_TFOG → SPR_TFOG"),
-                (MT_IFOG, S_IFOG, SPR_IFOG, "MT_IFOG → S_IFOG → SPR_IFOG"),
-                (MT_PLAYER, S_PLAY, SPR_PLAY, "MT_PLAYER → S_PLAY → SPR_PLAY"),
                 (
-                    MT_ROCKET,
+                    MobjType::TeleportFog,
+                    S_TFOG,
+                    SPR_TFOG,
+                    "MT_TFOG → S_TFOG → SPR_TFOG",
+                ),
+                (
+                    MobjType::ItemFog,
+                    S_IFOG,
+                    SPR_IFOG,
+                    "MT_IFOG → S_IFOG → SPR_IFOG",
+                ),
+                (
+                    MobjType::Player,
+                    S_PLAY,
+                    SPR_PLAY,
+                    "MT_PLAYER → S_PLAY → SPR_PLAY",
+                ),
+                (
+                    MobjType::Rocket,
                     S_ROCKET,
                     SPR_MISL,
                     "MT_ROCKET → S_ROCKET → SPR_MISL",
                 ),
                 (
-                    MT_PLASMA,
+                    MobjType::Plasma,
                     S_PLASBALL,
                     SPR_PLSS,
                     "MT_PLASMA → S_PLASBALL → SPR_PLSS",
@@ -13785,7 +13736,7 @@ mod tests {
     }
 
     /// Verify that the mobjinfo table entries for items have the expected
-    /// MF_SPECIAL flag.  MT_INV and MT_INS have MF_SPECIAL (they are
+    /// MF_SPECIAL flag.  MobjType::Inv and MobjType::Ins have MF_SPECIAL (they are
     /// pick-up items) but are explicitly excluded from the respawn queue
     /// in P_RemoveMobj.
     #[test]
@@ -13793,25 +13744,25 @@ mod tests {
         unsafe {
             // Power-ups have MF_SPECIAL despite being excluded from respawn
             assert!(
-                mobjinfo[MT_INV as usize].flags & MF_SPECIAL != 0,
+                mobjinfo[MobjType::Inv as usize].flags & MF_SPECIAL != 0,
                 "MT_INV should have MF_SPECIAL"
             );
             assert!(
-                mobjinfo[MT_INS as usize].flags & MF_SPECIAL != 0,
+                mobjinfo[MobjType::Ins as usize].flags & MF_SPECIAL != 0,
                 "MT_INS should have MF_SPECIAL"
             );
 
             // A few representative items that should also have it
             assert!(
-                mobjinfo[MT_CLIP as usize].flags & MF_SPECIAL != 0,
+                mobjinfo[MobjType::Clip as usize].flags & MF_SPECIAL != 0,
                 "MT_CLIP should have MF_SPECIAL"
             );
             assert!(
-                mobjinfo[MT_MISC10 as usize].flags & MF_SPECIAL != 0,
+                mobjinfo[MobjType::Misc10 as usize].flags & MF_SPECIAL != 0,
                 "MT_MISC10 (stimpack) should have MF_SPECIAL"
             );
             assert!(
-                mobjinfo[MT_MISC11 as usize].flags & MF_SPECIAL != 0,
+                mobjinfo[MobjType::Misc11 as usize].flags & MF_SPECIAL != 0,
                 "MT_MISC11 (medikit) should have MF_SPECIAL"
             );
         }

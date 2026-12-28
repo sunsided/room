@@ -925,8 +925,8 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
 /// updated.  If `source` is null in a single-player game, `players[0]`
 /// still gets the kill credit (e.g. barrel chain-kills).
 ///
-/// Weapon drops: `MT_WOLFSS` / `MT_POSSESSED` drop `MT_CLIP`;
-/// `MT_SHOTGUY` drops `MT_SHOTGUN`; `MT_CHAINGUY` drops `MT_CHAINGUN`.
+/// Weapon drops: `MobjType::WolfSs` / `MobjType::Possessed` drop `MobjType::Clip`;
+/// `MobjType::ShotGuy` drops `MobjType::Shotgun`; `MobjType::ChainGuy` drops `MobjType::Chaingun`.
 /// No items are dropped in Chex Quest.
 ///
 /// If `target` is a player, the player enters `PlayerState::Dead`, the automap is
@@ -941,7 +941,7 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
 pub unsafe extern "C" fn P_KillMobj(source: *mut mobj_t, target: *mut mobj_t) {
     let info = (*target).info;
     (*target).flags &= !(MF_SHOOTABLE | MF_FLOAT | MF_SKULLFLY);
-    if (*target).type_ != MT_SKULL {
+    if (*target).type_ != MobjType::Skull {
         (*target).flags &= !MF_NOGRAVITY;
     }
     (*target).flags |= MF_CORPSE | MF_DROPOFF;
@@ -993,10 +993,10 @@ pub unsafe extern "C" fn P_KillMobj(source: *mut mobj_t, target: *mut mobj_t) {
         return;
     }
 
-    let item: c_int = match (*target).type_ {
-        MT_WOLFSS | MT_POSSESSED => MT_CLIP,
-        MT_SHOTGUY => MT_SHOTGUN,
-        MT_CHAINGUY => MT_CHAINGUN,
+    let item = match (*target).type_ {
+        MobjType::WolfSs | MobjType::Possessed => MobjType::Clip,
+        MobjType::ShotGuy => MobjType::Shotgun,
+        MobjType::ChainGuy => MobjType::Chaingun,
         _ => return,
     };
 
@@ -1145,10 +1145,10 @@ pub unsafe extern "C" fn P_DamageMobj(
 
     (*target).reactiontime = 0;
 
-    if ((*target).threshold == 0 || (*target).type_ == MT_VILE)
+    if ((*target).threshold == 0 || (*target).type_ == MobjType::Vile)
         && !source.is_null()
         && source != target
-        && (*source).type_ != MT_VILE
+        && (*source).type_ != MobjType::Vile
     {
         (*target).target = source;
         (*target).threshold = BASETHRESHOLD;

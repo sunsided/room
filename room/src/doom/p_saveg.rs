@@ -38,7 +38,7 @@ use crate::doom::d_player::{
     players, PlayerT, PspdefT, TiccmdT, MAXPLAYERS, NUMAMMO, NUMCARDS, NUMPOWERS, NUMPSPRITES,
     NUMWEAPONS,
 };
-use crate::doom::info::{mobjinfo, states, MobjInfo, State, NUMMOBJTYPES, NUMSTATES};
+use crate::doom::info::{mobjinfo, states, MobjInfo, MobjType, State, NUMMOBJTYPES, NUMSTATES};
 use crate::doom::p_ceilng::{ceiling_t, P_AddActiveCeiling, T_MoveCeiling, MAXCEILINGS};
 use crate::doom::p_doors::{vldoor_t, T_VerticalDoor};
 use crate::doom::p_floor::{floormove_t, T_MoveFloor};
@@ -515,7 +515,7 @@ unsafe fn saveg_read_mobj_t(mobj: *mut c_void) {
     (*mo).validcount = saveg_read32() as c_int;
 
     // type
-    (*mo).type_ = saveg_read_enum() as c_int;
+    (*mo).type_ = MobjType::ALL[saveg_check_index(saveg_read_enum() as u32, NUMMOBJTYPES)];
 
     // info (raw pointer)
     (*mo).info = saveg_read32() as *mut MobjInfo;
@@ -1780,8 +1780,7 @@ pub unsafe extern "C" fn P_UnArchiveThinkers() {
                 P_SetThingPosition(mobj);
 
                 // rebuild info from mobjinfo
-                (*mo).info = &mut mobjinfo[saveg_check_index((*mo).type_ as u32, NUMMOBJTYPES)]
-                    as *mut MobjInfo;
+                (*mo).info = &mut mobjinfo[(*mo).type_ as usize] as *mut MobjInfo;
 
                 // rebuild floorz/ceilingz from subsector
                 let subsec = (*mo).subsector;
