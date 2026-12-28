@@ -774,20 +774,18 @@ use crate::doom::z_zone::PU_STATIC;
 
 /// Mirror of the `logical_gamemission` macro from `doomstat.h`.
 ///
-/// Collapses the TNT/Plutonia mission types onto plain `doom2`, since they
-/// share the Doom II ruleset; called by `weapon_selectable` to avoid
-/// branching on every Doom II variant individually.
+/// Chex Quest is based on Doom 1 and Hacx on Doom 2.
 ///
 /// # Safety
 /// Reads the `gamemission` global; safe as long as the caller respects the
 /// single-threaded engine convention.
 #[inline]
 unsafe fn logical_gamemission() -> c_int {
-    use crate::doom::d_mode::{doom2, pack_plut, pack_tnt};
-    if gamemission == pack_tnt || gamemission == pack_plut {
-        doom2
-    } else {
-        gamemission
+    use crate::doom::d_mode::{doom2, pack_chex, pack_hacx};
+    match gamemission {
+        pack_chex => doom,
+        pack_hacx => doom2,
+        mission => mission,
     }
 }
 
