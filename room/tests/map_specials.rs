@@ -7,7 +7,7 @@
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::Path;
 
-use room::doom::c_ffi::{line_t, sector_t};
+use room::doom::c_ffi::{line_t, mobj_t, sector_t};
 use room::doom::m_fixed::FRACUNIT;
 use room::doom::p_ceilng::{activeceilings, ceiling_t, EV_DoCeiling};
 use room::doom::p_floor::{floormove_t, EV_BuildStairs, EV_DoFloor};
@@ -245,6 +245,112 @@ unsafe fn failed_save_keeps_the_old_one(dir: &Path) {
     assert_eq!((g_game::gameepisode, g_game::gamemap), (1, 1));
 }
 
+/// Save to slot 0 and load it again.
+unsafe fn save_and_load(dir: &Path) {
+    g_game::G_SaveGame(0, c"test".as_ptr());
+    g_game::G_DoSaveGame();
+    assert_eq!(message(), "game saved.");
+    let path = CString::new(dir.join("doomsav0.dsg").to_str().unwrap()).unwrap();
+    g_game::G_LoadGame(path.as_ptr().cast_mut());
+    g_game::G_DoLoadGame();
+}
+
+unsafe fn mobjs() -> Vec<*mut mobj_t> {
+    let cap = &raw mut p_tick::thinkercap;
+    let mut found = Vec::new();
+    let mut thinker = (*cap).next;
+    while thinker != cap {
+        if (*thinker).function.acp1.map(|f| f as usize)
+            == Some(room::doom::p_mobj::P_MobjThinker as *const () as usize)
+        {
+            found.push(thinker as *mut mobj_t);
+        }
+        thinker = (*thinker).next;
+    }
+    found
+}
+
+/// Everything a save must keep, as text.
+unsafe fn game_state() -> Vec<String> {
+    let p = &*&raw const g_game::players[0];
+    let mut state = vec![
+        format!("map {} time {}", g_game::gamemap, p_tick::leveltime),
+        format!("{:?}", (p.health, p.armorpoints, p.armortype, p.backpack)),
+        format!("{:?}", (p.readyweapon, p.pendingweapon, p.viewz, p.bob)),
+        format!("{:?}", (p.killcount, p.itemcount, p.secretcount)),
+        format!("{:?}", (p.damagecount, p.bonuscount, p.cheats, p.refire)),
+        format!("{:?} {:?} {:?}", p.powers, p.cards, p.weaponowned),
+        format!("{:?} {:?} {:?}", p.ammo, p.maxammo, p.frags),
+    ];
+    for m in mobjs().into_iter().map(|m| &*m) {
+        state.push(format!(
+            "mobj {:?} {:?} {:?} {:?}",
+            (m.type_, m.x, m.y, m.z, m.angle, m.momx, m.momy, m.momz),
+            (m.health, m.flags, m.state, m.tics, m.sprite, m.frame),
+            (m.movedir, m.movecount, m.reactiontime, m.threshold),
+            (m.lastlook, m.radius, m.height),
+        ));
+    }
+    for s in all_sectors().map(|s| &*s) {
+        state.push(format!(
+            "sector {:?}",
+            (
+                (s.floorheight, s.ceilingheight, s.floorpic, s.ceilingpic),
+                (s.lightlevel, s.special, s.tag),
+            )
+        ));
+    }
+    for l in (0..numlines as usize).map(|i| &*lines.add(i)) {
+        state.push(format!("line {:?}", (l.flags, l.special, l.tag)));
+    }
+    state
+}
+
+unsafe fn saves_restore_the_game(dir: &Path) {
+    for map in 1..=9 {
+        load(map);
+        (0..200).for_each(|_| p_tick::P_Ticker());
+        // Different values, so that swapped fields are noticed.
+        let p = &mut *&raw mut g_game::players[0];
+        for (i, value) in [
+            &mut p.armorpoints,
+            &mut p.killcount,
+            &mut p.itemcount,
+            &mut p.secretcount,
+            &mut p.damagecount,
+            &mut p.bonuscount,
+        ]
+        .into_iter()
+        .chain(&mut p.ammo)
+        .chain(&mut p.maxammo)
+        .chain(&mut p.powers)
+        .enumerate()
+        {
+            *value = 11 + i as c_int;
+        }
+        let before = game_state();
+        save_and_load(dir);
+        let after = game_state();
+        assert_eq!(before.len(), after.len(), "E1M{map}");
+        for (before, after) in before.iter().zip(&after) {
+            assert_eq!(before, after, "E1M{map}");
+        }
+    }
+
+    // A moving floor continues to its target.
+    load(1);
+    let (sector, mut line) = tagged_sector();
+    let index = sector.offset_from(sectors) as usize;
+    assert_eq!(EV_DoFloor((&raw mut line).cast(), 9), 1);
+    let target = (*((*sector).specialdata as *mut floormove_t)).floordestheight;
+    p_tick::P_Ticker();
+    save_and_load(dir);
+    let sector = sectors.add(index);
+    assert!((*sector).floorheight < target);
+    run_until(500, "loaded floor", || (*sector).specialdata.is_null());
+    assert_eq!((*sector).floorheight, target);
+}
+
 /// Player 2 is in the game, but the loop layer no longer lists it.
 unsafe fn players_can_leave_except_in_demos() {
     /// Run on the title screen, so that no level code looks at player 2 or
@@ -313,7 +419,9 @@ fn map_specials() {
         last_baron_lowers_the_floor();
         zone_reuses_freed_memory();
         zone_frees_long_block_lists();
-        failed_save_keeps_the_old_one(&dir.join(".savegame/doom.wad"));
+        let saves = dir.join(".savegame/doom.wad");
+        saves_restore_the_game(&saves);
+        failed_save_keeps_the_old_one(&saves);
         players_can_leave_except_in_demos();
         missing_demo4_is_skipped();
     }

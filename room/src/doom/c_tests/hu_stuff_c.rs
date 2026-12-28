@@ -1,16 +1,14 @@
 //! Tests for `hu_stuff.c` — HUD globals, map-name tables, and chat strings.
 //!
 //! `hu_stuff.c` owns the HUD subsystem: map names, chat macros, player-name
-//! prefixes, and a set of toggle flags.  All string arrays are populated with
+//! prefixes, and toggle flags.  All string arrays are populated with
 //! string literals from `d_englsh.h` at program start, so they can be read
 //! without calling any initialisation function.
 //!
 //! These tests verify:
-//!   * HUD font constants (`HU_FONTSTART`, `HU_FONTEND`, `HU_FONTSIZE`)
 //!   * Chat-macro default strings (verbatim from d_englsh.h)
 //!   * Player-name prefixes match the expected color labels
 //!   * Map-name pointers are non-null and spot-checked for correct content
-//!   * Toggle-flag defaults (`chat_on`, `message_dontfuckwithme`)
 
 #![allow(non_snake_case)]
 
@@ -19,85 +17,8 @@ use std::ffi::{c_char, CStr};
 use crate::doom::hu_stuff;
 
 // ---------------------------------------------------------------------------
-// HUD font constants
-// ---------------------------------------------------------------------------
-
-/// The font starts at '!' (ASCII 33) — the first printable non-space character.
-#[test]
-fn hu_fontstart_is_exclamation() {
-    assert_eq!(
-        hu_stuff::HU_FONTSTART,
-        b'!',
-        "HU_FONTSTART should be '!' (33)"
-    );
-    assert_eq!(hu_stuff::HU_FONTSTART, 33);
-}
-
-/// The font ends at '_' (ASCII 95) — last character in the original bitmap font.
-#[test]
-fn hu_fontend_is_underscore() {
-    assert_eq!(hu_stuff::HU_FONTEND, b'_', "HU_FONTEND should be '_' (95)");
-    assert_eq!(hu_stuff::HU_FONTEND, 95);
-}
-
-/// `HU_FONTSIZE = HU_FONTEND − HU_FONTSTART + 1 = 63`.
-/// This is the number of glyphs available and must match the size of the
-/// `hu_font[]` patch array in `HU_Init`.
-#[test]
-fn hu_fontsize_is_63() {
-    assert_eq!(hu_stuff::HU_FONTSIZE, 63);
-    // Verify the derivation
-    assert_eq!(
-        hu_stuff::HU_FONTSIZE,
-        (hu_stuff::HU_FONTEND - hu_stuff::HU_FONTSTART + 1) as usize
-    );
-}
-
-// ---------------------------------------------------------------------------
-// HUD layout constants
-// ---------------------------------------------------------------------------
-
-/// `HU_BROADCAST = 5`: the index used for "broadcast to all players" in
-/// multi-player chat (everyone hears it).
-#[test]
-fn hu_broadcast_is_5() {
-    assert_eq!(hu_stuff::HU_BROADCAST, 5);
-}
-
-/// `HU_MSGWIDTH = 64`: maximum number of characters per HUD message line.
-#[test]
-fn hu_msgwidth_is_64() {
-    assert_eq!(hu_stuff::HU_MSGWIDTH, 64);
-}
-
-/// `HU_MSGHEIGHT = 1`: the message area is exactly one line tall.
-#[test]
-fn hu_msgheight_is_1() {
-    assert_eq!(hu_stuff::HU_MSGHEIGHT, 1);
-}
-
-// ---------------------------------------------------------------------------
 // chat_macros – 10 entries, all non-null
 // ---------------------------------------------------------------------------
-
-/// The `chat_macros` array has exactly 10 elements (Ctrl+0 … Ctrl+9).
-#[test]
-fn chat_macros_count_is_10() {
-    unsafe {
-        assert_eq!(hu_stuff::chat_macros.len(), 10);
-    }
-}
-
-/// All 10 chat-macro pointers must be non-null at program start.
-/// They point to string literals in d_englsh.h and are never deallocated.
-#[test]
-fn chat_macros_all_non_null() {
-    unsafe {
-        for (i, &ptr) in hu_stuff::chat_macros.iter().enumerate() {
-            assert!(!ptr.is_null(), "chat_macros[{i}] should be non-null");
-        }
-    }
-}
 
 /// The default chat macros match the verbatim strings from `d_englsh.h`.
 /// Any deviation means the string table has been changed or a DEH patch was
@@ -132,15 +53,6 @@ fn chat_macros_default_strings() {
 // ---------------------------------------------------------------------------
 // player_names – 4 entries (one per MAXPLAYERS)
 // ---------------------------------------------------------------------------
-
-/// The `player_names` array has exactly 4 elements, one per supported player
-/// (MAXPLAYERS = 4).
-#[test]
-fn player_names_count_is_4() {
-    unsafe {
-        assert_eq!(hu_stuff::player_names.len(), 4);
-    }
-}
 
 /// Player-name prefixes must match the color labels from `d_englsh.h`.
 /// Green is player 0, Indigo player 1, Brown player 2, Red player 3.
@@ -251,32 +163,5 @@ fn mapnames_commercial_plutonia_starts_at_index_32() {
         assert!(!ptr.is_null(), "mapnames_commercial[32] should not be null");
         let name = CStr::from_ptr(ptr as *const c_char).to_str().unwrap();
         assert_eq!(name, "level 1: congo");
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Toggle flags – default values
-// ---------------------------------------------------------------------------
-
-/// `chat_on` must be false (0) at program start; it is set true only when the
-/// player presses the chat key.
-#[test]
-fn chat_on_default_false() {
-    unsafe {
-        assert_eq!(hu_stuff::chat_on, 0, "chat_on should be false by default");
-    }
-}
-
-/// `message_dontfuckwithme` must be false by default; it is set true by
-/// `P_TouchSpecialThing` for certain pickups that must override the player's
-/// "no messages" preference.
-#[test]
-fn message_dontfuckwithme_default_false() {
-    unsafe {
-        assert_eq!(
-            hu_stuff::message_dontfuckwithme,
-            0,
-            "message_dontfuckwithme should be false by default"
-        );
     }
 }

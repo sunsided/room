@@ -26,6 +26,7 @@ use std::ptr;
 
 use crate::doom::c_ffi::{
     line_t, node_t, sector_t, seg_t, side_t, subsector_t, vertex_t, LinedefFlag, MapLump,
+    MAPBLOCKSHIFT, ST_HORIZONTAL, ST_VERTICAL,
 };
 use crate::doom::d_mode;
 use crate::doom::d_player::{consoleplayer, players, MAXPLAYERS};
@@ -60,12 +61,6 @@ const PU_PURGELEVEL: c_int = 7;
 // Slope types
 // ---------------------------------------------------------------------------
 
-/// Linedef slope type: line is perfectly horizontal (dy == 0).
-/// Referenced by `c_ffi::line_t.slopetype`.
-const ST_HORIZONTAL: c_int = 0;
-/// Linedef slope type: line is perfectly vertical (dx == 0).
-/// Referenced by `c_ffi::line_t.slopetype`.
-const ST_VERTICAL: c_int = 1;
 /// Linedef slope type: dy/dx > 0 (rises left-to-right).
 /// Referenced by `c_ffi::line_t.slopetype`.
 const ST_POSITIVE: c_int = 2;
@@ -76,10 +71,6 @@ const ST_NEGATIVE: c_int = 3;
 // ---------------------------------------------------------------------------
 // Misc constants
 // ---------------------------------------------------------------------------
-
-/// Shift to convert a fixed-point map coordinate to a blockmap cell index.
-/// Equals `FRACBITS + 7`, i.e. each blockmap cell covers 128 map units.
-const MAPBLOCKSHIFT: c_int = FRACBITS as c_int + 7;
 
 /// Maximum radius added/subtracted when clamping sector bounding boxes to
 /// blockmap cells. 32 map units in fixed-point (32 << FRACBITS).

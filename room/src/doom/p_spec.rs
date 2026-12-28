@@ -23,7 +23,7 @@ use crate::doom::sounds::Sfx;
 use std::ffi::{c_char, c_int, c_short, c_void};
 use std::ptr;
 
-use crate::doom::c_ffi::{line_t, mobj_t, sector_t, side_t, LinedefFlag, FLOORSPEED};
+use crate::doom::c_ffi::{line_t, mobj_t, sector_t, side_t, LinedefFlag};
 use crate::doom::d_player::{PlayerT, CF_GODMODE};
 use crate::doom::i_timer::TICRATE;
 use crate::doom::info::{MT_BFG, MT_BRUISERSHOT, MT_HEADSHOT, MT_PLASMA, MT_ROCKET, MT_TROOPSHOT};
@@ -32,6 +32,7 @@ use crate::doom::m_fixed::FRACUNIT;
 use crate::doom::m_misc::str_to_int;
 use crate::doom::m_random::P_Random;
 use crate::doom::p_floor::floormove_t;
+use crate::doom::p_floor::FLOORSPEED;
 use crate::doom::p_setup::{lines, numlines, numsectors, sectors, sides};
 use crate::doom::p_switch::{buttonlist, MAXBUTTONS};
 use crate::doom::p_tick::{leveltime, P_AddThinker};
@@ -1501,10 +1502,22 @@ pub unsafe extern "C" fn P_SpawnSpecials() {
         }
         match (*sector).special as c_int {
             1 => P_SpawnLightFlash(sector as *mut LightsSector),
-            2 => P_SpawnStrobeFlash(sector as *mut LightsSector, crate::doom::c_ffi::FASTDARK, 0),
-            3 => P_SpawnStrobeFlash(sector as *mut LightsSector, crate::doom::c_ffi::SLOWDARK, 0),
+            2 => P_SpawnStrobeFlash(
+                sector as *mut LightsSector,
+                crate::doom::p_lights::FASTDARK,
+                0,
+            ),
+            3 => P_SpawnStrobeFlash(
+                sector as *mut LightsSector,
+                crate::doom::p_lights::SLOWDARK,
+                0,
+            ),
             4 => {
-                P_SpawnStrobeFlash(sector as *mut LightsSector, crate::doom::c_ffi::FASTDARK, 0);
+                P_SpawnStrobeFlash(
+                    sector as *mut LightsSector,
+                    crate::doom::p_lights::FASTDARK,
+                    0,
+                );
                 (*sector).special = 4;
             }
             8 => P_SpawnGlowingLight(sector as *mut LightsSector),
@@ -1512,8 +1525,16 @@ pub unsafe extern "C" fn P_SpawnSpecials() {
                 totalsecret += 1;
             }
             10 => P_SpawnDoorCloseIn30(sector as *mut LightsSector),
-            12 => P_SpawnStrobeFlash(sector as *mut LightsSector, crate::doom::c_ffi::SLOWDARK, 1),
-            13 => P_SpawnStrobeFlash(sector as *mut LightsSector, crate::doom::c_ffi::FASTDARK, 1),
+            12 => P_SpawnStrobeFlash(
+                sector as *mut LightsSector,
+                crate::doom::p_lights::SLOWDARK,
+                1,
+            ),
+            13 => P_SpawnStrobeFlash(
+                sector as *mut LightsSector,
+                crate::doom::p_lights::FASTDARK,
+                1,
+            ),
             14 => P_SpawnDoorRaiseIn5Mins(sector as *mut LightsSector, i),
             17 => P_SpawnFireFlicker(sector as *mut LightsSector),
             _ => {}
@@ -1531,10 +1552,10 @@ pub unsafe extern "C" fn P_SpawnSpecials() {
         }
     }
 
-    for i in 0..crate::doom::c_ffi::MAXCEILINGS as usize {
+    for i in 0..crate::doom::p_ceilng::MAXCEILINGS {
         crate::doom::p_ceilng::activeceilings[i] = ptr::null_mut();
     }
-    for i in 0..crate::doom::c_ffi::MAXPLATS as usize {
+    for i in 0..crate::doom::p_plats::MAXPLATS {
         crate::doom::p_plats::activeplats[i] = ptr::null_mut();
     }
     for i in 0..MAXBUTTONS {

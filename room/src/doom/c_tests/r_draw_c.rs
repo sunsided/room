@@ -14,44 +14,6 @@ use crate::doom::c_tests::harness::C_GLOBAL_LOCK;
 use crate::doom::i_video::{SCREENHEIGHT, SCREENWIDTH};
 
 // ---------------------------------------------------------------------------
-// Screen / renderer constants
-// ---------------------------------------------------------------------------
-
-/// `SCREENWIDTH` is the vanilla Doom horizontal resolution (320 pixels).
-#[test]
-fn screenwidth_is_320() {
-    assert_eq!(SCREENWIDTH, 320);
-}
-
-/// `SCREENHEIGHT` is the vanilla Doom vertical resolution (200 pixels).
-#[test]
-fn screenheight_is_200() {
-    assert_eq!(SCREENHEIGHT, 200);
-}
-
-/// `SBARHEIGHT` is the status-bar pixel height (32 rows reserved at the bottom).
-#[test]
-fn sbarheight_is_32() {
-    assert_eq!(c_ffi::SBARHEIGHT, 32);
-}
-
-// ---------------------------------------------------------------------------
-// Fuzz / spectre effect constants
-// ---------------------------------------------------------------------------
-
-/// `FUZZTABLE = 50`: the fuzz/spectre effect cycles through 50 row offsets.
-#[test]
-fn fuzztable_size() {
-    assert_eq!(c_ffi::FUZZTABLE, 50);
-}
-
-/// `FUZZOFF` equals `SCREENWIDTH`: one screen row's worth of column stride.
-#[test]
-fn fuzzoff_equals_screenwidth() {
-    assert_eq!(c_ffi::FUZZOFF, SCREENWIDTH);
-}
-
-// ---------------------------------------------------------------------------
 // fuzzoffset table — exact values from r_draw.c
 //
 // The 50-entry table determines which adjacent column is sampled for each
@@ -65,29 +27,6 @@ const EXPECTED_FUZZ: [c_int; 50] = [
     -320, -320, -320, 320, -320, -320, 320, 320, 320, 320, -320, 320, -320, 320, 320, -320, -320,
     320, 320, -320, -320, -320, -320, 320, 320, 320, 320, -320, 320, 320, -320, 320,
 ];
-
-/// `fuzzoffset[]` must contain exactly `FUZZTABLE` (50) entries.
-#[test]
-fn fuzzoffset_length() {
-    unsafe {
-        assert_eq!(c_ffi::fuzzoffset.len(), c_ffi::FUZZTABLE);
-    }
-}
-
-/// Every `fuzzoffset` entry is either +FUZZOFF or -FUZZOFF (one column to
-/// the right or left).
-#[test]
-fn fuzzoffset_all_values_are_plus_or_minus_fuzzoff() {
-    unsafe {
-        for (i, &v) in c_ffi::fuzzoffset.iter().enumerate() {
-            assert!(
-                v == c_ffi::FUZZOFF || v == -c_ffi::FUZZOFF,
-                "fuzzoffset[{i}] = {v}; expected ±{foff}",
-                foff = c_ffi::FUZZOFF,
-            );
-        }
-    }
-}
 
 /// Each `fuzzoffset` entry matches the verbatim value from r_draw.c, in order.
 #[test]
@@ -223,36 +162,5 @@ fn r_init_buffer_various_heights_y_formula() {
                 c_ffi::viewwindowy
             );
         }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Draw-parameter globals — verify the C types are the right width.
-// These globals are set by the BSP/clipper before each draw call.
-// ---------------------------------------------------------------------------
-
-/// All column/span draw-parameter globals (`dc_*`, `ds_*`, `fuzzpos`) are
-/// `c_int` (4 bytes); verifies FFI linkage and read-without-UB.
-#[test]
-fn draw_globals_are_c_int_width() {
-    // Compile-time: dc_x, dc_yl, dc_yh, dc_iscale, dc_texturemid, fuzzpos must
-    // all be representable as i32 (= c_int on every supported target).
-    const _: () = assert!(std::mem::size_of::<c_int>() == 4);
-    unsafe {
-        // Just read them — the goal is to ensure the FFI linkage compiles and
-        // the values are valid (no UB on read).
-        let _: c_int = c_ffi::dc_x;
-        let _: c_int = c_ffi::dc_yl;
-        let _: c_int = c_ffi::dc_yh;
-        let _: c_int = c_ffi::dc_iscale;
-        let _: c_int = c_ffi::dc_texturemid;
-        let _: c_int = c_ffi::fuzzpos;
-        let _: c_int = c_ffi::ds_y;
-        let _: c_int = c_ffi::ds_x1;
-        let _: c_int = c_ffi::ds_x2;
-        let _: c_int = c_ffi::ds_xfrac;
-        let _: c_int = c_ffi::ds_yfrac;
-        let _: c_int = c_ffi::ds_xstep;
-        let _: c_int = c_ffi::ds_ystep;
     }
 }

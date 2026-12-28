@@ -42,7 +42,7 @@ const PLATWAIT: c_int = 3;
 ///
 /// Matches `MAXPLATS` in `p_local.h`.  If all slots are full,
 /// [`P_AddActivePlat`] calls `I_Error` and the engine aborts.
-const MAXPLATS: usize = 30;
+pub const MAXPLATS: usize = 30;
 
 // result_e enum values returned by T_MovePlane.
 /// `T_MovePlane` result: the floor moved without incident.

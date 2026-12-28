@@ -187,8 +187,6 @@ const MAX_JOY_BUTTONS: usize = 20;
 const SAVEGAMESIZE: c_long = 0x2c000;
 /// End-of-stream sentinel byte written at the tail of every demo `.lmp`.
 const DEMOMARKER: byte = 0x80;
-/// Size of the version-text field in some legacy savegame headers.
-const VERSIONSIZE: usize = 16;
 /// Ammo-type index for the clip (bullets) ammo class.
 const am_clip: usize = 0;
 /// `MT_TFOG` mobj type index - teleport fog spawned at player respawn spots.
@@ -2552,35 +2550,7 @@ pub unsafe extern "C" fn G_ReadDemoTiccmd(cmd: *mut TiccmdT) {
         return;
     }
 
-    let cmd = &mut *cmd;
-
-    // forwardmove: byte reinterpreted as signed char
-    cmd.forwardmove = (*demo_p) as i8;
-    demo_p = demo_p.add(1);
-
-    // sidemove: byte reinterpreted as signed char
-    cmd.sidemove = (*demo_p) as i8;
-    demo_p = demo_p.add(1);
-
-    if longtics != 0 {
-        // Little-endian 16-bit value; each byte read as unsigned
-        let lo = *demo_p;
-        demo_p = demo_p.add(1);
-        let hi = *demo_p;
-        demo_p = demo_p.add(1);
-        // Matches C: angleturn = lo; angleturn |= hi << 8;
-        cmd.angleturn = (lo as i16) | ((hi as i16) << 8);
-    } else {
-        // Non-longtics: one byte read as UNSIGNED, shifted left 8
-        // C: cmd->angleturn = ((unsigned char)*demo_p++) << 8
-        let byte = *demo_p;
-        demo_p = demo_p.add(1);
-        cmd.angleturn = ((byte as u32) << 8) as i16;
-    }
-
-    // buttons: unsigned byte
-    cmd.buttons = *demo_p;
-    demo_p = demo_p.add(1);
+    read_demo_ticcmd_inner(&mut demo_p, &mut *cmd, longtics != 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -3097,8 +3067,7 @@ mod tests {
             demo_p = buf.as_ptr() as *mut u8;
             longtics = 0;
             let mut cmd = zeroed_cmd();
-            // Don't call G_ReadDemoTiccmd (it calls G_CheckDemoStatus on DEMOMARKER),
-            // instead test the inner read logic directly.
+            // `G_ReadDemoTiccmd` needs the platform clock, so test what it calls.
             read_demo_ticcmd_inner(&mut demo_p, &mut cmd, false);
             assert_eq!(cmd.forwardmove, 0x10i8);
             assert_eq!(cmd.sidemove, 0x20i8);

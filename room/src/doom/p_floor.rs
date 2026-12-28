@@ -25,7 +25,7 @@ use crate::doom::sounds::Sfx;
 use crate::doom::z_zone::{Z_Malloc, PU_LEVSPEC};
 
 /// Movement speed for floors: 1 unit per tic in fixed-point (`FRACUNIT`).
-const FLOORSPEED: fixed_t = FRACUNIT;
+pub const FLOORSPEED: fixed_t = FRACUNIT;
 
 /// Convenience alias for `c_int::MAX`, used as an initial "infinity" in texture height searches.
 const INT_MAX: c_int = c_int::MAX;

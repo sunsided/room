@@ -8,11 +8,8 @@
 
 use std::ffi::{c_int, c_short, c_uint, c_ushort, c_void};
 
-pub use super::i_timer::TICRATE;
-pub use super::i_video::{SCREENHEIGHT, SCREENWIDTH};
-pub use super::m_bbox::BBox;
+pub use super::i_video::SCREENWIDTH;
 pub use super::m_fixed::{FRACBITS, FRACUNIT};
-pub use super::tables::{ANG180, ANG270, ANG45, ANG90, ANGLETOFINESHIFT, FINEMASK};
 
 // ---------------------------------------------------------------------------
 // Opaque types — we only need pointers to these for many FFI signatures.
@@ -225,10 +222,6 @@ pub struct mobj_t {
 }
 
 // ---------------------------------------------------------------------------
-// p_maputl.c
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
 // r_draw.c
 // ---------------------------------------------------------------------------
 
@@ -236,18 +229,6 @@ extern "C" {
     /// Initialise the view-window buffer for the given dimensions
     /// (`R_InitBuffer` in `r_draw.c`).
     pub fn R_InitBuffer(width: c_int, height: c_int);
-    /// Build per-player palette-translation tables
-    /// (`R_InitTranslationTables` in `r_draw.c`).
-    pub fn R_InitTranslationTables();
-    /// Fill the area outside the 3D view window with the back screen
-    /// (`R_FillBackScreen` in `r_draw.c`).
-    pub fn R_FillBackScreen();
-    /// Erase a horizontal run of pixels from the back-screen buffer
-    /// (`R_VideoErase` in `r_draw.c`).
-    pub fn R_VideoErase(ofs: c_uint, count: c_int);
-    /// Redraw the view-window border after a console or menu close
-    /// (`R_DrawViewBorder` in `r_draw.c`).
-    pub fn R_DrawViewBorder();
 }
 
 // ---------------------------------------------------------------------------
@@ -263,9 +244,6 @@ pub const MAPBLOCKSIZE: c_int = MAPBLOCKUNITS * FRACUNIT;
 /// Right-shift count converting a fixed-point coordinate to a blockmap
 /// cell index (`MAPBLOCKSHIFT` in `p_local.h`).
 pub const MAPBLOCKSHIFT: c_int = FRACBITS as c_int + 7;
-/// Mask isolating the in-cell offset of a fixed-point coordinate
-/// (`MAPBMASK` in `p_local.h`).
-pub const MAPBMASK: c_int = MAPBLOCKSIZE - 1;
 /// Shift count converting in-cell offsets back to fixed-point fractions
 /// (`MAPBTOFRAC` in `p_local.h`).
 pub const MAPBTOFRAC: c_int = MAPBLOCKSHIFT - FRACBITS as c_int;
@@ -278,10 +256,6 @@ pub const ITEMQUESIZE: usize = 128;
 pub const ST_HORIZONTAL: c_int = 0;
 /// Slope type for a vertical line segment (`ST_VERTICAL` in `r_defs.h`).
 pub const ST_VERTICAL: c_int = 1;
-/// Slope type for a line with positive gradient (`ST_POSITIVE` in `r_defs.h`).
-pub const ST_POSITIVE: c_int = 2;
-/// Slope type for a line with negative gradient (`ST_NEGATIVE` in `r_defs.h`).
-pub const ST_NEGATIVE: c_int = 3;
 
 // ---------------------------------------------------------------------------
 // WAD lump-order indices (doomdata.h anonymous enum).
@@ -497,40 +471,8 @@ pub struct spriteframe_t {
 }
 
 // ---------------------------------------------------------------------------
-// g_game.c — movement tables and game-state globals.
-// forwardmove / sidemove / angleturn are static initialisers (non-zero).
+// g_game.c — demo format.
 // ---------------------------------------------------------------------------
-
-extern "C" {
-    /// Forward movement speed table: [slow, fast] (fixed_t, unit/tic).
-    /// Values: {0x19, 0x32} = {25, 50}.
-    pub static mut forwardmove: [c_int; 2];
-    /// Lateral (strafe) movement speed table: [slow, fast] (fixed_t, unit/tic).
-    /// Values: {0x18, 0x28} = {24, 40}.
-    pub static mut sidemove: [c_int; 2];
-    /// Turn-speed table: [normal, fast, slow] (BAM units/tic).
-    /// Values: {640, 1280, 320}.  Index 2 is used for the first SLOWTURNTICS (6)
-    /// tics; after that index 0 (or 1 with run) is used.
-    pub static mut angleturn: [c_int; 3];
-    /// Next slot in the circular body-queue ring buffer.
-    pub static mut bodyqueslot: c_int;
-    /// When true, savegame file size is capped at the vanilla limit (0x2c000).
-    pub static mut vanilla_savegame_limit: c_int;
-    /// When true, demo file size is capped at the vanilla limit.
-    pub static mut vanilla_demo_limit: c_int;
-    /// When true, all graphics are preloaded at level start.
-    pub static mut precache: c_int;
-    /// When true (set by -testcontrols), exit after the first tic.
-    pub static mut testcontrols: c_int;
-    /// Gametic at which the current level started.
-    pub static mut levelstarttic: c_int;
-    /// Total enemy count on the current level (for intermission).
-    pub static mut totalkills: c_int;
-    /// Total item count on the current level (for intermission).
-    pub static mut totalitems: c_int;
-    /// Total secret count on the current level (for intermission).
-    pub static mut totalsecret: c_int;
-}
 
 /// Version code for cph's longtics hack ("v1.91") from `doomdef.h`.
 pub const DOOM_191_VERSION: c_int = 111;
@@ -538,20 +480,6 @@ pub const DOOM_191_VERSION: c_int = 111;
 // ---------------------------------------------------------------------------
 // Additional constants from C headers
 // ---------------------------------------------------------------------------
-
-/// Screen width used by the "squash" scale modes (SCREENWIDTH_4_3 in i_video.h).
-pub const SCREENWIDTH_4_3: c_int = 256;
-/// Screen height used by the "stretch" scale modes (SCREENHEIGHT_4_3 in i_video.h).
-pub const SCREENHEIGHT_4_3: c_int = 240;
-
-/// Size of the body-object circular queue (BODYQUESIZE in g_game.c).
-pub const BODYQUESIZE: usize = 32;
-/// Number of tics during which slow-turn speed is used before switching to
-/// normal turn speed (SLOWTURNTICS in g_game.c).
-pub const SLOWTURNTICS: c_int = 6;
-/// Speed threshold above which the turbo-cheat detector fires
-/// (TURBOTHRESHOLD in g_game.c = 0x32 = 50).
-pub const TURBOTHRESHOLD: c_int = 0x32;
 
 /// Weapon-sprite lower speed (LOWERSPEED in p_pspr.c = FRACUNIT × 6).
 pub const LOWERSPEED: c_int = FRACUNIT * 6;
@@ -572,67 +500,6 @@ pub const MINZ: c_int = FRACUNIT * 4;
 pub const BASEYCENTER: c_int = 100;
 
 // ---------------------------------------------------------------------------
-// p_inter.c — ammo and interaction constants
-// ---------------------------------------------------------------------------
-
-/// Number of ammo types (NUMAMMO in doomdef.h = 4: clip, shell, cell, misl).
-pub const NUMAMMO: usize = 4;
-/// Bonus count added per pick-up for the screen flash effect
-/// (BONUSADD in p_inter.c = 6).
-pub const BONUSADD: c_int = 6;
-
-// ---------------------------------------------------------------------------
-// p_mobj.c — map-object physics constants
-// ---------------------------------------------------------------------------
-
-/// Velocity below which horizontal momentum is zeroed (STOPSPEED = 0x1000).
-pub const STOPSPEED: c_int = 0x1000;
-/// Friction factor applied to horizontal velocity each tic (FRICTION = 0xe800).
-pub const FRICTION: c_int = 0xe800_u32 as c_int;
-
-// ---------------------------------------------------------------------------
-// p_spec.c — sector-special and animation constants / globals
-// ---------------------------------------------------------------------------
-
-/// Maximum number of running floor/ceiling/door animations at once
-/// (MAXANIMS in p_spec.c = 32).
-pub const MAXANIMS: c_int = 32;
-/// Maximum number of active line specials in a level
-/// (MAXLINEANIMS in p_spec.c = 64).
-pub const MAXLINEANIMS: c_int = 64;
-
-/// Glow effect speed (GLOWSPEED in p_spec.h = 8).
-pub const GLOWSPEED: c_int = 8;
-/// Bright strobe level (STROBEBRIGHT in p_spec.h = 5).
-pub const STROBEBRIGHT: c_int = 5;
-/// Fast strobe dark duration in tics (FASTDARK in p_spec.h = 15).
-pub const FASTDARK: c_int = 15;
-/// Slow strobe dark duration in tics (SLOWDARK in p_spec.h = 35).
-pub const SLOWDARK: c_int = 35;
-
-/// Vertical door speed (VDOORSPEED = FRACUNIT × 2).
-pub const VDOORSPEED: c_int = FRACUNIT * 2;
-/// Vertical door wait time in tics (VDOORWAIT = 150).
-pub const VDOORWAIT: c_int = 150;
-
-/// Ceiling movement speed (CEILSPEED = FRACUNIT).
-pub const CEILSPEED: c_int = FRACUNIT;
-/// Maximum simultaneously active ceilings (MAXCEILINGS = 30).
-pub const MAXCEILINGS: c_int = 30;
-/// Ceiling movement wait time in tics (CEILWAIT = 150).
-pub const CEILWAIT: c_int = 150;
-
-/// Platform movement speed (PLATSPEED = FRACUNIT).
-pub const PLATSPEED: c_int = FRACUNIT;
-/// Maximum simultaneously active platforms (MAXPLATS = 30).
-pub const MAXPLATS: c_int = 30;
-/// Platform wait time in seconds (PLATWAIT = 3).
-pub const PLATWAIT: c_int = 3;
-
-/// Floor movement speed (FLOORSPEED = FRACUNIT).
-pub const FLOORSPEED: c_int = FRACUNIT;
-
-// ---------------------------------------------------------------------------
 // p_map.c — collision detection globals and constants
 // ---------------------------------------------------------------------------
 
@@ -640,13 +507,11 @@ pub const FLOORSPEED: c_int = FRACUNIT;
 /// (DEFAULT_SPECHIT_MAGIC in p_map.c = 0x01C09C98).
 pub const DEFAULT_SPECHIT_MAGIC: c_uint = 0x01C09C98;
 
-// All p_map globals are now exported from `room/src/doom/p_map.rs`.
-
 // ---------------------------------------------------------------------------
 // d_loop.rs — main game-loop state globals and constants
 // ---------------------------------------------------------------------------
 
-pub use crate::doom::d_loop::{gametic, offsetms, singletics, ticdup, BACKUPTICS};
+pub use crate::doom::d_loop::BACKUPTICS;
 
 // ---------------------------------------------------------------------------
 // p_saveg.c — save-game serialization constants and globals
@@ -659,26 +524,9 @@ pub const SAVEGAME_EOF: u8 = 0x1d;
 /// (VERSIONSIZE in p_saveg.c = 16).
 pub const VERSIONSIZE: usize = 16;
 
-extern "C" {
-    /// Total number of bytes written to the current save-game stream.
-    pub static mut savegamelength: c_int;
-    /// True when a write error has occurred during save serialization.
-    pub static mut savegame_error: c_int; // boolean
-}
-
 // ---------------------------------------------------------------------------
-// p_enemy.c — enemy AI globals and constants
+// p_enemy.c — monster movement tables
 // ---------------------------------------------------------------------------
-
-/// Angle turned per tic when pursuing a lost target
-/// (TRACEANGLE in p_enemy.c = 0xc000000).
-pub const TRACEANGLE: c_uint = 0xc000000;
-/// Arc spread angle for the Mancubus fireball pattern
-/// (FATSPREAD = ANG90 / 8).
-pub const FATSPREAD: c_uint = ANG90 / 8;
-/// Speed of the Lost Soul charge attack in fixed-point units/tic
-/// (SKULLSPEED = 20 × FRACUNIT).
-pub const SKULLSPEED: c_int = 20 * FRACUNIT;
 
 extern "C" {
     /// Per-direction X velocity multipliers for 8-directional monster movement.
@@ -687,127 +535,13 @@ extern "C" {
     /// Per-direction Y velocity multipliers for 8-directional monster movement.
     /// Values: {0, 47000, FRACUNIT, 47000, 0, -47000, -FRACUNIT, -47000}.
     pub static mut yspeed: [c_int; 8];
-    /// Array of potential brain-teleport destinations (Spider Mastermind).
-    pub static mut braintargets: [*mut c_void; 32];
-    /// Number of valid braintargets entries (set by P_SpawnBrainTargets).
-    pub static mut numbraintargets: c_int;
-    /// Index of the next braintarget to use in the round-robin sequence.
-    pub static mut braintargeton: c_int;
 }
-
-// ---------------------------------------------------------------------------
-// d_main.rs — startup flag defaults and global state.
-// Re-exported from the Rust port so C tests and remaining FFI consumers can
-// continue to access everything through one module.
-// ---------------------------------------------------------------------------
-
-pub use crate::doom::d_main::{
-    advancedemo, autostart, bfgedition, devparm, fastparm, main_loop_started, nomonsters,
-    respawnparm, savegamedir, show_endoom, startepisode, startmap, storedemo,
-};
-
-// ---------------------------------------------------------------------------
-// wi_stuff.c — intermission screen constants
-// ---------------------------------------------------------------------------
-
-/// Number of episodes (NUMEPISODES in wi_stuff.c = 4).
-pub const WI_NUMEPISODES: usize = 4;
-/// Number of maps per episode (NUMMAPS in wi_stuff.c = 9).
-pub const WI_NUMMAPS: usize = 9;
-/// Y-position of the level-name title on the intermission screen (WI_TITLEY = 2).
-pub const WI_TITLEY: c_int = 2;
-/// Vertical spacing between player stats rows (WI_SPACINGY = 33).
-pub const WI_SPACINGY: c_int = 33;
-/// X-position of single-player stats (SP_STATSX = 50).
-pub const SP_STATSX: c_int = 50;
-/// Y-position of single-player stats (SP_STATSY = 50).
-pub const SP_STATSY: c_int = 50;
-/// X-position of the time display (SP_TIMEX = 16).
-pub const SP_TIMEX: c_int = 16;
-/// Y-position of the time display (SP_TIMEY = SCREENHEIGHT − 32).
-pub const SP_TIMEY: c_int = SCREENHEIGHT - 32;
-/// Delay in tics before showing the "next level" location (SHOWNEXTLOCDELAY = 4).
-pub const SHOWNEXTLOCDELAY: c_int = 4;
-/// X spacing between deathmatch matrix columns (DM_SPACINGX = 40).
-pub const DM_SPACINGX: c_int = 40;
-/// Number of animated elements in episode 0 background (EPSD0ANIMINFO length).
-pub const WI_EPSD0_NANIM: usize = crate::doom::wi_stuff::EPSD0_NANIM;
-/// Number of animated elements in episode 1 background (EPSD1ANIMINFO length).
-pub const WI_EPSD1_NANIM: usize = crate::doom::wi_stuff::EPSD1_NANIM;
-/// Number of animated elements in episode 2 background (EPSD2ANIMINFO length).
-pub const WI_EPSD2_NANIM: usize = crate::doom::wi_stuff::EPSD2_NANIM;
-
-// ---------------------------------------------------------------------------
-// st_stuff.c — status bar constants
-// ---------------------------------------------------------------------------
-
-/// Palette index at which red (pain) palette rotations begin (STARTREDPALS = 1).
-pub const STARTREDPALS: c_int = 1;
-/// Palette index at which bonus (item pick-up) rotations begin (STARTBONUSPALS = 9).
-pub const STARTBONUSPALS: c_int = 9;
-/// Number of red pain palette entries (NUMREDPALS = 8).
-pub const NUMREDPALS: c_int = 8;
-/// Number of bonus pick-up palette entries (NUMBONUSPALS = 4).
-pub const NUMBONUSPALS: c_int = 4;
-/// Palette index used for the radiation suit overlay (RADIATIONPAL = 13).
-pub const RADIATIONPAL: c_int = 13;
-/// 1-in-N probability of a random face change per tic (ST_FACEPROBABILITY = 96).
-pub const ST_FACEPROBABILITY: c_int = 96;
-/// Number of pain-level face groups (ST_NUMPAINFACES = 5).
-pub const ST_NUMPAINFACES: c_int = 5;
-/// Number of straight (non-turning) faces per pain group (ST_NUMSTRAIGHTFACES = 3).
-pub const ST_NUMSTRAIGHTFACES: c_int = 3;
-/// Number of turning face variants per pain group (ST_NUMTURNFACES = 2).
-pub const ST_NUMTURNFACES: c_int = 2;
-/// Number of special face frames (ST_NUMSPECIALFACES = 3: ouch, evil-grin, rampage).
-pub const ST_NUMSPECIALFACES: c_int = 3;
-/// Number of extra face frames beyond the pain table (ST_NUMEXTRAFACES = 2: god, dead).
-pub const ST_NUMEXTRAFACES: c_int = 2;
-/// Total face sprite count = pain × stride + extra.
-pub const ST_NUMFACES: c_int = ST_NUMPAINFACES
-    * (ST_NUMSTRAIGHTFACES + ST_NUMTURNFACES + ST_NUMSPECIALFACES)
-    + ST_NUMEXTRAFACES;
-/// Tics of evil-grin display (ST_EVILGRINCOUNT = 2 × TICRATE).
-pub const ST_EVILGRINCOUNT: c_int = 2 * TICRATE;
-/// Tics of straight-face display (ST_STRAIGHTFACECOUNT = TICRATE / 2).
-pub const ST_STRAIGHTFACECOUNT: c_int = TICRATE / 2;
-/// Tics before turn-face times out (ST_TURNCOUNT = 1 × TICRATE).
-pub const ST_TURNCOUNT: c_int = TICRATE;
-/// Tics of ouch-face display (ST_OUCHCOUNT = 1 × TICRATE).
-pub const ST_OUCHCOUNT: c_int = TICRATE;
-/// Tics of rampage-face display (ST_RAMPAGEDELAY = 2 × TICRATE).
-pub const ST_RAMPAGEDELAY: c_int = 2 * TICRATE;
-/// Damage threshold for the rampage face (ST_MUCHPAIN = 20).
-pub const ST_MUCHPAIN: c_int = 20;
-/// X pixel offset of the status bar (ST_X = 0).
-pub const ST_X: c_int = 0;
-/// X pixel offset of the arms display (ST_X2 = 104).
-pub const ST_X2: c_int = 104;
 
 // ---------------------------------------------------------------------------
 // Re-exports of ported globals so C tests and remaining FFI consumers can
 // continue to access everything through one module.
 // ---------------------------------------------------------------------------
 
-pub use crate::doom::p_tick::leveltime;
+pub use crate::doom::r_draw::{fuzzoffset, viewwindowx, viewwindowy};
 
-pub use crate::doom::p_pspr::{swingx, swingy};
-
-pub use crate::doom::r_draw::{
-    dc_colormap, dc_iscale, dc_source, dc_texturemid, dc_x, dc_yh, dc_yl, ds_x1, ds_x2, ds_xfrac,
-    ds_xstep, ds_y, ds_yfrac, ds_ystep, fuzzoffset, fuzzpos, scaledviewwidth, viewheight,
-    viewwidth, viewwindowx, viewwindowy,
-};
-
-pub use crate::doom::r_segs::{
-    bottomfrac, bottomstep, bottomtexture, markceiling, markfloor, maskedtexture, maskedtexturecol,
-    midtexture, pixhigh, pixhighstep, pixlow, pixlowstep, rw_angle1, rw_bottomtexturemid,
-    rw_centerangle, rw_distance, rw_midtexturemid, rw_normalangle, rw_offset, rw_scale,
-    rw_scalestep, rw_stopx, rw_toptexturemid, rw_x, segtextured, topfrac, topstep, toptexture,
-    walllights, worldbottom, worldhigh, worldlow, worldtop,
-};
-
-pub use crate::doom::r_things::{
-    maxframe, negonearray, numsprites, pspriteiscale, pspritescale, screenheightarray,
-    spritelights, spritename, sprites, sprtemp,
-};
+pub use crate::doom::r_segs::{bottomtexture, maskedtexturecol, midtexture, toptexture};

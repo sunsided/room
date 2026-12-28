@@ -22,10 +22,10 @@ const GLOWSPEED: c_int = 8;
 const STROBEBRIGHT: c_int = 5;
 
 /// Dark-phase duration for fast strobe lights, in tics (`FASTDARK` in C).
-const FASTDARK: c_int = 15;
+pub const FASTDARK: c_int = 15;
 
 /// Dark-phase duration for slow strobe lights, in tics (`SLOWDARK` in C).
-const SLOWDARK: c_int = 35;
+pub const SLOWDARK: c_int = 35;
 
 //
 // We only need fields up to `specialdata`.  Verified against C layout

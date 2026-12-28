@@ -21,7 +21,7 @@ use std::ptr;
 
 use crate::doom::c_ffi::{
     intercept_t, line_t, mobj_t, sector_t, subsector_t, LinedefFlag, DEFAULT_SPECHIT_MAGIC,
-    MAPBLOCKSHIFT,
+    MAPBLOCKSHIFT, ST_HORIZONTAL, ST_VERTICAL,
 };
 use crate::doom::info::MobjInfo;
 use crate::doom::m_bbox::BBox;
@@ -107,11 +107,6 @@ const MT_BLOOD: c_int = 38;
 
 /// State index for the "gibs" sprite, used when corpses are crushed.
 const S_GIBS: c_int = 895;
-
-/// Line slope type: perfectly horizontal (dy == 0).
-const ST_HORIZONTAL: c_int = 0;
-/// Line slope type: perfectly vertical (dx == 0).
-const ST_VERTICAL: c_int = 1;
 
 /// Default value for the DEH species-infighting flag (disabled).
 ///
