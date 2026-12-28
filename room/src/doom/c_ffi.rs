@@ -537,41 +537,6 @@ extern "C" {
 pub const DOOM_191_VERSION: c_int = 111;
 
 // ---------------------------------------------------------------------------
-// i_scale.c
-// Screen-scaling mode descriptors.
-// ---------------------------------------------------------------------------
-
-/// A screen scaling mode descriptor, matching `screen_mode_t` in `i_video.h`.
-///
-/// Layout on 64-bit (32 bytes):
-///   +0  width          (int, 4 bytes)
-///   +4  height         (int, 4 bytes)
-///   +8  InitMode       (fn ptr, 8 bytes)
-///   +16 DrawScreen     (fn ptr, 8 bytes)
-///   +24 poor_quality   (int/boolean, 4 bytes)
-///   +28 [4 bytes tail-padding to align struct to 8]
-#[repr(C)]
-pub struct screen_mode_t {
-    /// Output buffer width in pixels.
-    pub width: c_int,
-    /// Output buffer height in pixels.
-    pub height: c_int,
-    /// Optional initialiser called once with the game palette.
-    pub init_mode: Option<unsafe extern "C" fn(*mut u8)>,
-    /// Draw function: copies src buffer → dest buffer for the given rectangle.
-    pub draw_screen: Option<unsafe extern "C" fn(c_int, c_int, c_int, c_int) -> c_int>,
-    /// True when this mode uses blended interpolation (lower visual quality).
-    pub poor_quality: c_int,
-}
-
-// Re-exported from the Rust port of i_scale.c.
-pub use crate::doom::i_scale::{
-    mode_scale_1x, mode_scale_2x, mode_scale_3x, mode_scale_4x, mode_scale_5x, mode_squash_1x,
-    mode_squash_2x, mode_squash_3x, mode_squash_4x, mode_squash_5x, mode_stretch_1x,
-    mode_stretch_2x, mode_stretch_3x, mode_stretch_4x, mode_stretch_5x,
-};
-
-// ---------------------------------------------------------------------------
 // Additional constants from C headers
 // ---------------------------------------------------------------------------
 

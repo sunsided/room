@@ -1959,7 +1959,6 @@ dependencies = [
 name = "room"
 version = "0.1.0"
 dependencies = [
- "bytemuck",
  "dhat",
  "doomgeneric-sys",
  "env_logger",

@@ -195,7 +195,7 @@ fully replaced by Rust code in the `room` crate. Port complete.
 - [x] `i_endoom.c`
 - [x] `i_input.c`
 - [x] `i_joystick.c`
-- [x] `i_scale.c`
+- [x] `i_scale.c` - removed, the engine never used it
 - [x] `i_sound.c`
 - [x] `i_system.c`
 - [x] `i_timer.c`

@@ -49,8 +49,6 @@ area-f_finale:
       - 'vendor/doomgeneric/f_finale.c'
       - 'vendor/doomgeneric/f_finale.h'
       - 'room/src/doom/f_finale.rs'
-      - 'c2rust-intermediate/src/f_finale.rs'
-      - 'room/src/doom/c_tests/f_finale_c.rs'
 
 area-g_game:
   - changed-files:
@@ -73,9 +71,6 @@ area-i_scale:
     - any-glob-to-any-file:
       - 'vendor/doomgeneric/i_scale.c'
       - 'vendor/doomgeneric/i_scale.h'
-      - 'room/src/doom/i_scale.rs'
-      - 'c2rust-intermediate/src/i_scale.rs'
-      - 'room/src/doom/c_tests/i_scale_c.rs'
 
 area-i_sound:
   - changed-files:

@@ -9,7 +9,6 @@ mod d_main_c;
 mod g_game_c;
 mod harness;
 mod hu_stuff_c;
-mod i_scale_c;
 mod lookup_tables;
 mod map_data_structs;
 mod p_enemy_c;
