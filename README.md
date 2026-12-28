@@ -30,9 +30,12 @@ The `lib_sources` list in `doomgeneric-sys/build.rs` is now empty — all engine
 subsystems (`r_draw`, `p_setup`, `z_zone`, `g_game`, `d_main`, and every other
 module) are native Rust.
 
-A regression-test harness (`room/src/doom/c_tests/`) runs the original C
-functions alongside their Rust replacements to verify bit-for-bit behavioural
-compatibility before a module is declared ported.
+The unit tests in `room/src/doom/c_tests/` check constants, tables and struct
+layouts against values from the C headers. The integration tests in
+`room/tests/` run the engine with the shareware WAD: one replays a demo and
+compares it with a recorded Rust baseline, the other checks stairs, ceilings,
+floors, boss deaths, the zone allocator and saving. The C engine itself is no
+longer compiled, so nothing compares the two implementations at run time.
 
 Sound effects and music are implemented via [rodio](https://github.com/RustAudio/rodio). SFX uses stereo panning; music uses the [Roland SC-55 SoundFont](https://github.com/GuihongWang/SC55Soundfont) via [rustysynth](https://github.com/sinshu/rustysynth). A custom soundfont can be specified with `-sf2 <path>`.
 
@@ -56,7 +59,7 @@ room/
         └── doom/
             ├── mod.rs       Rust reimplementations of ported engine modules
             ├── c_ffi.rs     FFI declarations for still-C modules (used by tests)
-            ├── c_tests/     Regression tests comparing C vs Rust behaviour
+            ├── c_tests/     Constant, table and struct layout tests
             ├── d_main.rs    Ported main entry point and game init
             ├── r_draw.rs    Ported renderer core
             ├── p_setup.rs   Ported map loader
