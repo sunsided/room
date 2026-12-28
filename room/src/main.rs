@@ -183,7 +183,8 @@ impl ApplicationHandler for App {
                 DOOMGENERIC_RESY as u32,
             ))
             .with_fullscreen(fullscreen.then_some(Fullscreen::Borderless(None)))
-            .with_resizable(false);
+            // GNOME does not enlarge a window of fixed size, not even to fullscreen.
+            .with_resizable(fullscreen);
 
         let window = match event_loop.create_window(window_attrs) {
             Ok(w) => std::sync::Arc::new(w),
