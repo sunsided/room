@@ -17,7 +17,7 @@ use std::ffi::{c_char, c_int, c_void};
 use std::ptr;
 
 use crate::doom::d_mode;
-use crate::doom::d_player::{consoleplayer, players, MAXPLAYERS};
+use crate::doom::d_player::{consoleplayer, players, MAXPLAYERS, PST_LIVE};
 use crate::doom::doomstat::{gamedescription, gamemission, gamemode, gameversion, modifiedgame};
 use crate::doom::i_timer::TICRATE;
 use crate::doom::i_video::I_StartFrame;
@@ -937,10 +937,9 @@ pub extern "C" fn D_AdvanceDemo() {
 #[no_mangle]
 pub extern "C" fn D_DoAdvanceDemo() {
     unsafe {
-        // Set player state to live (PST_LIVE = 1)
         let cp = consoleplayer;
         if cp >= 0 && (cp as usize) < MAXPLAYERS {
-            players[cp as usize].playerstate = 1;
+            players[cp as usize].playerstate = PST_LIVE; // not reborn
         }
 
         advancedemo = 0;

@@ -439,7 +439,9 @@ unsafe fn missing_demo4_is_skipped() {
     let version = doomstat::gameversion;
     doomstat::gameversion = d_mode::exe_final;
     d_main::demosequence = 5;
+    g_game::players[0].playerstate = 2; // waiting to be reborn
     d_main::D_DoAdvanceDemo();
+    assert_eq!(g_game::players[0].playerstate, 0, "alive");
     assert_eq!(d_main::demosequence, 0);
     doomstat::gameversion = version;
 }
