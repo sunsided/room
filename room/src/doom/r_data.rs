@@ -438,20 +438,23 @@ pub static mut spritememory: c_int = 0;
 ///
 /// # Safety
 ///
-/// - `patch` must point to a valid column terminated by a `0xff` topdelta.
+/// - `patch` must point into the patch that ends at `patch_end`.
 /// - `cache` must have at least `cacheheight` bytes of writable storage.
 /// - `originy + post.topdelta` must not underflow past `i32::MIN` (safe for
 ///   all legal WAD data).
 unsafe fn R_DrawColumnInCache(
     patch: *mut column_t,
+    patch_end: *const u8,
     cache: *mut u8,
     originy: c_int,
     cacheheight: c_int,
 ) {
     let mut patch = patch;
-    while (*patch).topdelta != 0xff {
+    // Bytes left in the patch. A damaged one may lack the end marker.
+    let left = |column: *mut column_t| patch_end.offset_from(column as *const u8);
+    while left(patch) > 3 && (*patch).topdelta != 0xff {
         let source = (patch as *mut u8).add(3);
-        let mut count = (*patch).length as c_int;
+        let mut count = ((*patch).length as c_int).min(left(patch) as c_int - 3);
         let mut position = originy + (*patch).topdelta as c_int;
 
         if position < 0 {
@@ -516,6 +519,8 @@ pub unsafe extern "C" fn R_GenerateComposite(texnum: c_int) {
         }
 
         let columnofs = (realpatch as *mut u8).add(8) as *mut c_int;
+        let patch_end =
+            (realpatch as *const u8).add(W_LumpLength((*patch).patch as c_uint) as usize);
         while x < x2 {
             if *collump.add(x as usize) >= 0 {
                 x += 1;
@@ -526,6 +531,7 @@ pub unsafe extern "C" fn R_GenerateComposite(texnum: c_int) {
                 as *mut column_t;
             R_DrawColumnInCache(
                 patchcol,
+                patch_end,
                 block.add(*colofs.add(x as usize) as usize),
                 (*patch).originy as c_int,
                 (*texture).height as c_int,
@@ -535,6 +541,47 @@ pub unsafe extern "C" fn R_GenerateComposite(texnum: c_int) {
     }
 
     Z_ChangeTag2(block as *mut c_void, PU_CACHE, ptr::null(), 0);
+}
+
+/// Stop with an error unless the columns of `patch` start inside its lump of
+/// `size` bytes. `texture` is only used for the message.
+///
+/// # Safety
+///
+/// `patch` must point to `size` readable bytes.
+unsafe fn check_patch(patch: *const patch_t, size: c_int, texture: &texture_t) {
+    let data = std::slice::from_raw_parts(patch as *const u8, size as usize);
+    let columns_fit = data.len() >= 8 && {
+        let width = i16::from_le_bytes([data[0], data[1]]).max(0) as usize;
+        data[8..].len() >= width * 4
+            && data[8..8 + width * 4]
+                .chunks_exact(4)
+                .all(|ofs| (i32::from_le_bytes(ofs.try_into().unwrap()) as usize) < data.len())
+    };
+    if !columns_fit {
+        i_error!(
+            "R_GenerateLookup: damaged patch in texture {}",
+            texture_name(&texture.name)
+        );
+    }
+}
+
+/// The texture name `name`, which has no NUL if it is 8 characters long.
+fn texture_name(name: &[c_char; 8]) -> String {
+    let name = name.map(|c| c as u8);
+    String::from_utf8_lossy(name.split(|&c| c == 0).next().unwrap()).into_owned()
+}
+
+/// Stop with an error unless `count` entries of `entry_size` bytes fit into a
+/// lump of `size` bytes, after the count itself.
+unsafe fn check_entry_count(lump: &str, count: c_int, entry_size: i64, size: c_int) {
+    if count < 0 || 4 + i64::from(count) * entry_size > i64::from(size) {
+        i_error!(
+            "R_InitTextures: {} lump is damaged: {} entries",
+            lump,
+            count
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -587,6 +634,7 @@ pub unsafe extern "C" fn R_GenerateLookup(texnum: c_int) {
     for i in 0..(*texture).patchcount as c_int {
         let patch = patches_base.add(i as usize);
         let realpatch = W_CacheLumpNum((*patch).patch, PU_CACHE) as *mut patch_t;
+        check_patch(realpatch, W_LumpLength((*patch).patch as c_uint), &*texture);
         let x1 = (*patch).originx as c_int;
         let mut x2 = x1 + SHORT((*realpatch).width) as c_int;
 
@@ -745,6 +793,8 @@ pub unsafe extern "C" fn R_InitTextures() {
 
     let names = W_CacheLumpName(c"PNAMES".as_ptr(), PU_STATIC) as *mut c_int;
     let nummappatches = LONG(*names);
+    let names_size = W_LumpLength(W_GetNumForName(c"PNAMES".as_ptr()) as c_uint);
+    check_entry_count("PNAMES", nummappatches, 8, names_size);
     let name_p = names.add(1) as *mut c_char;
 
     let patchlookup = Z_Malloc(
@@ -762,6 +812,7 @@ pub unsafe extern "C" fn R_InitTextures() {
     let maptex1 = W_CacheLumpName(c"TEXTURE1".as_ptr(), PU_STATIC) as *mut c_int;
     let numtextures1 = LONG(*maptex1);
     let maxoff = W_LumpLength(W_GetNumForName(c"TEXTURE1".as_ptr()) as c_uint);
+    check_entry_count("TEXTURE1", numtextures1, 4, maxoff);
     let directory = maptex1.add(1);
 
     let mut maptex2: *mut c_int = ptr::null_mut();
@@ -772,6 +823,7 @@ pub unsafe extern "C" fn R_InitTextures() {
         maptex2 = W_CacheLumpName(c"TEXTURE2".as_ptr(), PU_STATIC) as *mut c_int;
         numtextures2 = LONG(*maptex2);
         maxoff2 = W_LumpLength(W_GetNumForName(c"TEXTURE2".as_ptr()) as c_uint);
+        check_entry_count("TEXTURE2", numtextures2, 4, maxoff2);
     }
 
     numtextures = numtextures1 + numtextures2;
@@ -845,14 +897,27 @@ pub unsafe extern "C" fn R_InitTextures() {
         let offset = LONG(*directory) as isize;
         directory = directory.add(1);
 
-        if offset > maxoff as isize {
+        // `maptexture_t` already contains the first patch.
+        let patch_size = std::mem::size_of::<mappatch_t>() as isize;
+        let header_size = std::mem::size_of::<maptexture_t>() as isize - patch_size;
+        if offset < 0 || offset + header_size > maxoff as isize {
             i_error!("R_InitTextures: bad texture directory");
         }
 
         let mtexture = (maptex as *mut u8).offset(offset) as *mut maptexture_t;
         let patchcount = SHORT((*mtexture).patchcount) as c_int;
+        if patchcount < 0
+            || SHORT((*mtexture).width) < 1
+            || SHORT((*mtexture).height) < 1
+            || offset + header_size + patchcount as isize * patch_size > maxoff as isize
+        {
+            i_error!(
+                "R_InitTextures: damaged texture {}",
+                texture_name(&(*mtexture).name)
+            );
+        }
         let texsize = std::mem::size_of::<texture_t>()
-            + std::mem::size_of::<texpatch_t>() * (patchcount as usize - 1);
+            + std::mem::size_of::<texpatch_t>() * (patchcount as usize).saturating_sub(1);
         let texture = Z_Malloc(texsize as c_int, PU_STATIC, ptr::null_mut()) as *mut texture_t;
         *textures.add(i) = texture;
 
@@ -870,11 +935,16 @@ pub unsafe extern "C" fn R_InitTextures() {
             let patch = tpatches_base.add(j);
             (*patch).originx = SHORT((*mpatch).originx);
             (*patch).originy = SHORT((*mpatch).originy);
-            (*patch).patch = *patchlookup.add(SHORT((*mpatch).patch) as usize);
+            let index = c_int::from(SHORT((*mpatch).patch));
+            (*patch).patch = if (0..nummappatches).contains(&index) {
+                *patchlookup.add(index as usize)
+            } else {
+                -1
+            };
             if (*patch).patch == -1 {
                 i_error!(
                     "R_InitTextures: Missing patch in texture {}",
-                    CStr::from_ptr((*texture).name.as_ptr()).to_string_lossy()
+                    texture_name(&(*texture).name)
                 );
             }
         }

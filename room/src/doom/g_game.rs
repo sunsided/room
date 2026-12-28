@@ -183,8 +183,6 @@ const NUMKEYS: usize = 256;
 const MAX_MOUSE_BUTTONS: usize = 8;
 /// Maximum number of joystick buttons recognised by the engine.
 const MAX_JOY_BUTTONS: usize = 20;
-/// Vanilla Doom savegame size cap (bytes); enforced when `vanilla_savegame_limit` is set.
-const SAVEGAMESIZE: c_long = 0x2c000;
 /// End-of-stream sentinel byte written at the tail of every demo `.lmp`.
 const DEMOMARKER: byte = 0x80;
 /// Ammo-type index for the clip (bullets) ammo class.
@@ -502,11 +500,6 @@ pub static mut consistancy: [[byte; 128]; MAXPLAYERS] = [[0; 128]; MAXPLAYERS];
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
 pub static mut bodyqueslot: c_int = 0;
-
-/// Non-zero enforces the vanilla `SAVEGAMESIZE` cap (`I_Error` on overrun).
-/// Exported as `#[no_mangle]` for C callers.
-#[no_mangle]
-pub static mut vanilla_savegame_limit: c_int = 1;
 
 /// Non-zero enforces the vanilla demo buffer cap; zero auto-grows it.
 /// Exported as `#[no_mangle]` for C callers.
@@ -1743,8 +1736,9 @@ pub unsafe extern "C" fn G_CheckSpot(playernum: c_int, mthing: *mut mapthing_t) 
     // Spawn teleport fog
     let ss = R_PointInSubsector(x, y);
 
-    // Replicate vanilla signed-angle overflow (from PrBoom+)
-    let an_raw = (0x10000000i32).wrapping_mul((*mthing).angle as i32 / 45);
+    // Replicate vanilla signed-angle overflow (from PrBoom+). The mask keeps
+    // angles outside 0..360, which only broken maps have, in the table.
+    let an_raw = (1024 * ((*mthing).angle as i32 / 45)) & 8191;
     let xa: fixed_t;
     let ya: fixed_t;
     match an_raw {
@@ -1774,7 +1768,13 @@ pub unsafe extern "C" fn G_CheckSpot(playernum: c_int, mthing: *mut mapthing_t) 
     }
 
     let floorheight = (*(*ss).sector).floorheight;
-    let mo = P_SpawnMobj(x + 20 * xa, y + 20 * ya, floorheight, MT_TFOG);
+    // The tangent values are large enough to overflow here, as they do in C.
+    let mo = P_SpawnMobj(
+        x.wrapping_add(xa.wrapping_mul(20)),
+        y.wrapping_add(ya.wrapping_mul(20)),
+        floorheight,
+        MT_TFOG,
+    );
 
     if players[consoleplayer as usize].viewz != 1 {
         S_StartSound(mo as *mut c_void, Sfx::Telept as c_int);
@@ -2211,9 +2211,7 @@ pub unsafe extern "C" fn G_SaveGame(slot: c_int, description: *const c_char) {
 /// `fopen`-failure, a recovery file in the temp directory is opened instead;
 /// if both fail, `I_Error` aborts the engine.
 ///
-/// When `vanilla_savegame_limit` is set, exceeding `SAVEGAMESIZE` raises
-/// `I_Error("Savegame buffer overrun")` to match the DOS limit; otherwise
-/// the save is allowed to grow.
+/// Unlike the DOS version, the save may have any size.
 ///
 /// # Safety
 /// Performs raw `libc` file I/O (`fopen`/`ftell`/`fclose`/`remove`/`rename`)
@@ -2249,10 +2247,6 @@ pub unsafe extern "C" fn G_DoSaveGame() {
     P_ArchiveThinkers();
     P_ArchiveSpecials();
     P_WriteSaveGameEOF();
-
-    if vanilla_savegame_limit != 0 && libc::ftell(save_stream) > SAVEGAMESIZE {
-        i_error!("Savegame buffer overrun");
-    }
 
     // `fclose` writes the last buffered bytes, so it can be what fails.
     let close_failed = libc::fclose(save_stream) != 0;

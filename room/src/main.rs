@@ -59,7 +59,7 @@ use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId};
 use room::doom::doomgeneric::{DOOMGENERIC_RESX, DOOMGENERIC_RESY};
 
 use gpu::GpuState;
-use platform::keys::to_doom_key;
+use platform::keys::{to_doom_key, HeldKeys};
 use platform::{GPU, KEY_QUEUE, MOUSE_BUTTONS, MOUSE_DELTA, QUIT_REQUESTED, WINDOW};
 
 // ---------------------------------------------------------------------------
@@ -80,6 +80,9 @@ struct App {
     /// mouse controls the game.  Released with Esc or on focus loss;
     /// re-acquired on focus gain or a click inside the window.
     mouse_captured: bool,
+
+    /// Keys to release when the window loses focus.
+    held_keys: HeldKeys,
 }
 
 /// Constructor and helpers for [`App`].
@@ -96,6 +99,7 @@ impl App {
             args,
             doom_initialized: false,
             mouse_captured: false,
+            held_keys: HeldKeys::default(),
         }
     }
 
@@ -217,7 +221,9 @@ impl ApplicationHandler for App {
                         self.set_mouse_capture(false);
                     }
 
-                    if let Some(doom_key) = to_doom_key(code) {
+                    let doom_key =
+                        to_doom_key(code).filter(|&key| self.held_keys.update(pressed, key));
+                    if let Some(doom_key) = doom_key {
                         KEY_QUEUE.with_borrow_mut(|q| q.push_back((pressed, doom_key)));
                     }
                 }
@@ -226,6 +232,11 @@ impl ApplicationHandler for App {
                 // Recapture the cursor when the window regains focus;
                 // drop the grab (and any held input) when it loses it.
                 self.set_mouse_capture(focused);
+                if !focused {
+                    // Wayland and macOS do not report these releases.
+                    let releases = self.held_keys.release_all();
+                    KEY_QUEUE.with_borrow_mut(|q| q.extend(releases.map(|key| (false, key))));
+                }
             }
             WindowEvent::MouseInput { state, button, .. } => {
                 let pressed = state == ElementState::Pressed;

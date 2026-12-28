@@ -218,15 +218,17 @@ pub extern "C" fn W_AddFile(filename: *mut c_char) -> *mut wad_file_t {
         } else {
             // WAD file
             let mut header: wadinfo_t = std::mem::zeroed();
-            W_Read(
+            let header_size = std::mem::size_of::<wadinfo_t>();
+            let header_read = W_Read(
                 wad_file,
                 0,
                 &mut header as *mut _ as *mut c_void,
-                std::mem::size_of::<wadinfo_t>(),
+                header_size,
             );
 
-            if strncmp(header.identification.as_ptr(), c"IWAD".as_ptr(), 4) != 0
-                && strncmp(header.identification.as_ptr(), c"PWAD".as_ptr(), 4) != 0
+            if header_read != header_size
+                || strncmp(header.identification.as_ptr(), c"IWAD".as_ptr(), 4) != 0
+                    && strncmp(header.identification.as_ptr(), c"PWAD".as_ptr(), 4) != 0
             {
                 i_error!(
                     "Wad file {} doesn't have IWAD or PWAD id",
@@ -237,15 +239,34 @@ pub extern "C" fn W_AddFile(filename: *mut c_char) -> *mut wad_file_t {
             let header_numlumps = i32::from_le(header.numlumps);
             let header_infotableofs = i32::from_le(header.infotableofs);
 
-            let length = (header_numlumps as usize) * std::mem::size_of::<filelump_t>();
+            let length = i64::from(header_numlumps) * std::mem::size_of::<filelump_t>() as i64;
+            if header_numlumps < 0
+                || header_infotableofs < 0
+                || length > i64::from(c_int::MAX)
+                || i64::from(header_infotableofs) + length > i64::from((*wad_file).length)
+            {
+                i_error!(
+                    "Wad file {} is damaged: its directory ({} lumps at {}) is outside the file",
+                    CStr::from_ptr(filename).to_string_lossy(),
+                    header_numlumps,
+                    header_infotableofs
+                );
+            }
+            let length = length as usize;
             fileinfo = Z_Malloc(length as c_int, PU_STATIC, ptr::null_mut()) as *mut filelump_t;
 
-            W_Read(
+            let directory_read = W_Read(
                 wad_file,
                 header_infotableofs as c_uint,
                 fileinfo as *mut c_void,
                 length,
             );
+            if directory_read != length {
+                i_error!(
+                    "Couldn't read the directory of wad file {}",
+                    CStr::from_ptr(filename).to_string_lossy()
+                );
+            }
             newnumlumps += header_numlumps as c_uint;
         }
 
@@ -260,6 +281,16 @@ pub extern "C" fn W_AddFile(filename: *mut c_char) -> *mut wad_file_t {
             (*lump_p).size = i32::from_le((*filerover).size);
             (*lump_p).cache = ptr::null_mut();
             strncpy((*lump_p).name.as_mut_ptr(), (*filerover).name.as_ptr(), 8);
+            // Whether the position is right only matters when the lump is read,
+            // and marker lumps often have a wrong one. `W_ReadLump` checks it.
+            if (*lump_p).size < 0 || (*lump_p).size as c_uint > (*wad_file).length {
+                i_error!(
+                    "Wad file {} is damaged: lump {} has size {}",
+                    CStr::from_ptr(filename).to_string_lossy(),
+                    lump_p.offset_from(lumpinfo),
+                    (*lump_p).size
+                );
+            }
 
             lump_p = lump_p.add(1);
             filerover = filerover.add(1);

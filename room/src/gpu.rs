@@ -106,6 +106,10 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
 
 /// All wgpu resources required to render the Doom frame buffer to a window.
 pub struct GpuState {
+    /// Creates a new surface when the old one is lost.
+    instance: wgpu::Instance,
+    /// The window that `surface` belongs to.
+    window: Arc<Window>,
     /// The wgpu surface tied to the OS window.
     surface: wgpu::Surface<'static>,
     /// The logical GPU device.
@@ -148,7 +152,7 @@ impl GpuState {
         // `Surface<'static>` requires the window to outlive the surface.
         // `Arc<Window>` is `'static`, so this is sound.
         let surface = instance
-            .create_surface(window)
+            .create_surface(window.clone())
             .map_err(|e| format!("create_surface: {e}"))?;
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::default(),
@@ -291,6 +295,8 @@ impl GpuState {
         });
 
         Ok(Self {
+            instance,
+            window,
             surface,
             device,
             queue,
@@ -323,9 +329,9 @@ impl GpuState {
     ///
     /// # Errors
     ///
-    /// Returns an error string if the swapchain texture cannot be acquired
-    /// (e.g. the surface is lost or the window is minimised).
-    pub fn render(&self, pixels: &[u8]) -> Result<(), String> {
+    /// Returns an error string if the swapchain texture cannot be acquired.
+    /// A lost or outdated surface is set up again, for the next frame.
+    pub fn render(&mut self, pixels: &[u8]) -> Result<(), String> {
         self.queue.write_texture(
             wgpu::TexelCopyTextureInfo {
                 texture: &self.doom_texture,
@@ -358,8 +364,16 @@ impl GpuState {
                 // Window is minimised or hidden; skip this frame.
                 return Ok(());
             }
-            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
-                return Err("surface lost or outdated".to_owned());
+            status
+            @ (wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost) => {
+                if matches!(status, wgpu::CurrentSurfaceTexture::Lost) {
+                    self.surface = self
+                        .instance
+                        .create_surface(self.window.clone())
+                        .map_err(|e| format!("create_surface: {e}"))?;
+                }
+                self.surface.configure(&self.device, &self.config);
+                return Ok(());
             }
             // Handle future variants without breaking the build.
             _ => {

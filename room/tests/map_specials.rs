@@ -351,6 +351,29 @@ unsafe fn saves_restore_the_game(dir: &Path) {
     assert_eq!((*sector).floorheight, target);
 }
 
+/// The DOS version quit when a save was larger than 180 KB.
+unsafe fn big_maps_can_be_saved(dir: &Path) {
+    const MT_MISC0: c_int = 43; // armor, which does nothing
+    load(1);
+    while mobjs().len() < 1200 {
+        room::doom::p_mobj::P_SpawnMobj(0, 0, 0, MT_MISC0);
+    }
+    save_and_load(dir);
+    assert!(std::fs::metadata(dir.join("doomsav0.dsg")).unwrap().len() > 0x2c000);
+    assert_eq!(mobjs().len(), 1200);
+}
+
+/// `-solo-net` checks the start spot when the player respawns.
+unsafe fn players_respawn_facing_any_direction() {
+    load(1);
+    let mut start = room::doom::p_setup::playerstarts[0];
+    for angle in (-45..=360).step_by(45) {
+        start.angle = angle;
+        assert_eq!(g_game::G_CheckSpot(0, (&raw mut start).cast()), 1);
+    }
+    load(1);
+}
+
 /// Player 2 is in the game, but the loop layer no longer lists it.
 unsafe fn players_can_leave_except_in_demos() {
     /// Run on the title screen, so that no level code looks at player 2 or
@@ -389,6 +412,18 @@ unsafe fn missing_demo4_is_skipped() {
     doomstat::gameversion = version;
 }
 
+/// A 32-bit product overflowed after 17 hours and stopped the game.
+#[test]
+fn time_does_not_overflow_in_long_sessions() {
+    assert_eq!(room::doom::i_timer::tics_from_ms(1000), 35);
+    for hours in [17, 18, 35, 500] {
+        assert_eq!(
+            room::doom::i_timer::tics_from_ms(hours * 3_600_000),
+            hours as c_int * 126_000
+        );
+    }
+}
+
 /// One test, because the engine state is global.
 #[test]
 fn map_specials() {
@@ -421,7 +456,9 @@ fn map_specials() {
         zone_frees_long_block_lists();
         let saves = dir.join(".savegame/doom.wad");
         saves_restore_the_game(&saves);
+        big_maps_can_be_saved(&saves);
         failed_save_keeps_the_old_one(&saves);
+        players_respawn_facing_any_direction();
         players_can_leave_except_in_demos();
         missing_demo4_is_skipped();
     }

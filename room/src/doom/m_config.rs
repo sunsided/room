@@ -204,7 +204,7 @@ static mut doom_defaults: DefaultCollection = DefaultCollection {
 ///
 /// Holds the extended (non-vanilla) settings - video, joystick, mouse and
 /// extra key bindings. Order matches the C source.
-static mut EXTRA_DEFAULTS_LIST: [Default; 119] = [
+static mut EXTRA_DEFAULTS_LIST: [Default; 118] = [
     cfg(b"graphical_startup\0", DefaultType::Int),
     cfg(b"autoadjust_video_settings\0", DefaultType::Int),
     cfg(b"fullscreen\0", DefaultType::Int),
@@ -224,7 +224,6 @@ static mut EXTRA_DEFAULTS_LIST: [Default; 119] = [
     cfg(b"opl_io_port\0", DefaultType::IntHex),
     cfg(b"show_endoom\0", DefaultType::Int),
     cfg(b"png_screenshots\0", DefaultType::Int),
-    cfg(b"vanilla_savegame_limit\0", DefaultType::Int),
     cfg(b"vanilla_demo_limit\0", DefaultType::Int),
     cfg(b"vanilla_keyboard_mapping\0", DefaultType::Int),
     cfg(b"video_driver\0", DefaultType::String),
@@ -331,7 +330,7 @@ static mut EXTRA_DEFAULTS_LIST: [Default; 119] = [
 /// extra_defaults`.
 static mut extra_defaults: DefaultCollection = DefaultCollection {
     defaults: unsafe { &mut EXTRA_DEFAULTS_LIST as *mut _ },
-    numdefaults: 119,
+    numdefaults: 118,
     filename: ptr::null_mut(),
 };
 

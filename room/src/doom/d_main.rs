@@ -339,9 +339,9 @@ extern "C" {
 use crate::doom::g_game::{
     deathmatch, demo_p, demoplayback, demorecording, displayplayer, forwardmove, gameaction,
     gamestate, netgame, nodrawers, paused, sidemove, singledemo, testcontrols,
-    testcontrols_mousespeed, timelimit, timingdemo, usergame, vanilla_demo_limit,
-    vanilla_savegame_limit, viewactive, G_BeginRecording, G_CheckDemoStatus, G_DeferedPlayDemo,
-    G_InitNew, G_LoadGame, G_RecordDemo, G_Responder, G_TimeDemo,
+    testcontrols_mousespeed, timelimit, timingdemo, usergame, vanilla_demo_limit, viewactive,
+    G_BeginRecording, G_CheckDemoStatus, G_DeferedPlayDemo, G_InitNew, G_LoadGame, G_RecordDemo,
+    G_Responder, G_TimeDemo,
 };
 
 // am_map.rs
@@ -805,10 +805,6 @@ pub extern "C" fn D_BindVariables() {
         M_BindVariable(
             c"snd_channels".as_ptr().cast_mut(),
             &raw mut snd_channels as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            c"vanilla_savegame_limit".as_ptr().cast_mut(),
-            &raw mut vanilla_savegame_limit as *mut c_int as *mut c_void,
         );
         M_BindVariable(
             c"vanilla_demo_limit".as_ptr().cast_mut(),

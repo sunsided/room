@@ -98,3 +98,45 @@ pub fn to_doom_key(code: KeyCode) -> Option<u8> {
     };
     Some(key)
 }
+
+/// Doom keys that are currently down. A key is listed once per physical key,
+/// as both Shift keys map to the same Doom key.
+#[derive(Default)]
+pub struct HeldKeys(Vec<u8>);
+
+/// Tracking of key presses and releases.
+impl HeldKeys {
+    /// Record a key event. Returns `false` for the release of a key that is not
+    /// held: X11 and Windows still report it after [`Self::release_all`].
+    pub fn update(&mut self, pressed: bool, key: u8) -> bool {
+        if pressed {
+            self.0.push(key);
+            return true;
+        }
+        let held = self.0.iter().position(|&k| k == key);
+        held.map(|i| self.0.swap_remove(i)).is_some()
+    }
+
+    /// Forget all held keys and return them, so they can be released.
+    pub fn release_all(&mut self) -> std::vec::Drain<'_, u8> {
+        self.0.drain(..)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_press_is_released_once() {
+        let mut held = HeldKeys::default();
+        assert!(held.update(true, b'w'));
+        assert!(held.update(true, KEY_RSHIFT));
+        assert!(held.update(true, KEY_RSHIFT));
+        assert!(held.update(false, KEY_RSHIFT));
+        assert_eq!(held.release_all().collect::<Vec<_>>(), [b'w', KEY_RSHIFT]);
+        // A late release from the window system is dropped.
+        assert!(!held.update(false, b'w'));
+        assert!(held.update(true, b'w'));
+    }
+}

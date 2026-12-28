@@ -21,7 +21,7 @@ use crate::types::Boolean;
 
 use crate::doom::d_net::{LoopInterfaceT, NetConnectDataT, NetGameSettingsT};
 use crate::doom::d_player::TiccmdT;
-use crate::doom::i_timer::TICRATE;
+use crate::doom::i_timer::tics_from_ms;
 use crate::doom::m_fixed::FRACUNIT;
 
 /// Maximum number of players in a multiplayer session.
@@ -199,11 +199,11 @@ extern "C" {
 /// the mutable globals `NEW_SYNC` and `offsetms` without synchronisation, and
 /// calls the C FFI function `I_GetTimeMS`.
 unsafe fn get_adjusted_time() -> c_int {
-    let mut time_ms = I_GetTimeMS();
+    let mut time_ms = i64::from(I_GetTimeMS());
     if NEW_SYNC != 0 {
-        time_ms += offsetms / FRACUNIT;
+        time_ms += i64::from(offsetms / FRACUNIT);
     }
-    (time_ms * TICRATE) / 1000
+    tics_from_ms(time_ms)
 }
 
 /// Attempts to build one new ticcmd for the local player at `MAKETIC`.
