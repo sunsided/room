@@ -13,7 +13,7 @@ use room::doom::p_ceilng::{activeceilings, ceiling_t, EV_DoCeiling};
 use room::doom::p_floor::{floormove_t, EV_BuildStairs, EV_DoFloor};
 use room::doom::p_setup::{lines, numlines, numsectors, sectors};
 use room::doom::p_spec::P_FindLowestCeilingSurrounding;
-use room::doom::{d_loop, d_main, g_game, p_enemy, p_tick, z_zone};
+use room::doom::{d_loop, d_main, d_mode, doomstat, g_game, p_enemy, p_tick, z_zone};
 
 // Platform callbacks the engine expects from its host.
 #[no_mangle]
@@ -272,6 +272,17 @@ unsafe fn players_can_leave_except_in_demos() {
     assert_eq!(message(), "Player 2 left the game");
 }
 
+/// TNT and Plutonia run as Final Doom but have no fourth demo, and neither does
+/// the shareware WAD.
+unsafe fn missing_demo4_is_skipped() {
+    let version = doomstat::gameversion;
+    doomstat::gameversion = d_mode::exe_final;
+    d_main::demosequence = 5;
+    d_main::D_DoAdvanceDemo();
+    assert_eq!(d_main::demosequence, 0);
+    doomstat::gameversion = version;
+}
+
 /// One test, because the engine state is global.
 #[test]
 fn map_specials() {
@@ -304,6 +315,7 @@ fn map_specials() {
         zone_frees_long_block_lists();
         failed_save_keeps_the_old_one(&dir.join(".savegame/doom.wad"));
         players_can_leave_except_in_demos();
+        missing_demo4_is_skipped();
     }
 
     std::env::set_current_dir("/").unwrap();

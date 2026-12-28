@@ -188,6 +188,15 @@ static IWADS: [iwad_t; 14] = [
     },
 ];
 
+/// The games this engine can run, as a mask for [`D_FindIWAD`]. Corresponds to
+/// `IWAD_MASK_DOOM` in `d_iwad.h`.
+pub const IWAD_MASK_DOOM: c_int = (1 << d_mode::doom)
+    | (1 << d_mode::doom2)
+    | (1 << d_mode::pack_tnt)
+    | (1 << d_mode::pack_plut)
+    | (1 << d_mode::pack_chex)
+    | (1 << d_mode::pack_hacx);
+
 /// Whether `BuildIWADDirList` has already been called.
 ///
 /// Guards against rebuilding the directory list on repeated calls.
@@ -586,4 +595,24 @@ pub unsafe extern "C" fn D_SuggestGameName(mission: c_int, mode: c_int) -> *mut 
 #[no_mangle]
 pub extern "C" fn D_CheckCorrectIWAD(_mission: c_int) {
     // Not implemented in original C codebase.
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ffi::CStr;
+
+    /// Every Doom game is recognised by its file name, the others are not.
+    #[test]
+    fn doom_games_are_identified_by_name() {
+        let mission =
+            |name: &CStr| unsafe { IdentifyIWADByName(name.as_ptr().cast_mut(), IWAD_MASK_DOOM) };
+        assert_eq!(mission(c"/games/doom1.wad"), d_mode::doom);
+        assert_eq!(mission(c"/games/DOOM2.WAD"), d_mode::doom2);
+        assert_eq!(mission(c"/games/tnt.wad"), d_mode::pack_tnt);
+        assert_eq!(mission(c"/games/plutonia.wad"), d_mode::pack_plut);
+        assert_eq!(mission(c"/games/chex.wad"), d_mode::pack_chex);
+        assert_eq!(mission(c"/games/hacx.wad"), d_mode::pack_hacx);
+        assert_eq!(mission(c"/games/heretic.wad"), d_mode::none);
+    }
 }

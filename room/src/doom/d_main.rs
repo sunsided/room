@@ -409,7 +409,7 @@ use crate::doom::d_event::D_PopEvent;
 use crate::doom::d_loop::{gametic, D_StartGameLoop, NetUpdate, TryRunTics};
 
 // d_iwad.rs
-use crate::doom::d_iwad::{D_FindIWAD, D_SaveGameIWADName};
+use crate::doom::d_iwad::{D_FindIWAD, D_SaveGameIWADName, IWAD_MASK_DOOM};
 
 // z_zone.rs
 use crate::doom::z_zone::Z_Init;
@@ -989,14 +989,11 @@ pub extern "C" fn D_DoAdvanceDemo() {
         paused = 0;
         gameaction = ga_nothing;
 
-        // Demo sequence: 7 for ultimate/final, 6 for others
-        let max_seq = {
-            if gameversion == d_mode::exe_ultimate || gameversion == d_mode::exe_final {
-                7
-            } else {
-                6
-            }
-        };
+        // Ultimate and Final Doom play a fourth demo. TNT and Plutonia do not
+        // contain it, and the original game crashes there; skip it instead.
+        let has_demo4 = (gameversion == d_mode::exe_ultimate || gameversion == d_mode::exe_final)
+            && W_CheckNumForName(c"DEMO4".as_ptr()) >= 0;
+        let max_seq = if has_demo4 { 7 } else { 6 };
         demosequence = (demosequence + 1) % max_seq;
 
         match demosequence {
@@ -1450,7 +1447,7 @@ pub extern "C" fn D_DoomMain() {
         I_AtExit(M_SaveDefaults, Boolean::FALSE);
 
         // Find main IWAD
-        iwadfile = D_FindIWAD(1, &raw mut gamemission); // IWAD_MASK_DOOM = 1
+        iwadfile = D_FindIWAD(IWAD_MASK_DOOM, &raw mut gamemission);
 
         if iwadfile.is_null() {
             i_error!("Game mode indeterminate.  No IWAD file was found.  Try\nspecifying one with the '-iwad' command line parameter.\n");
