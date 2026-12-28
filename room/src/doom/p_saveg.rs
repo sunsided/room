@@ -31,8 +31,7 @@ use crate::i_error;
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr;
 
-use crate::doom::c_ffi::side_t;
-use crate::doom::c_ffi::{line_t, sector_t};
+use crate::doom::c_ffi::sector_t;
 use crate::doom::c_ffi::{SAVEGAME_EOF, VERSIONSIZE};
 use crate::doom::d_player::{
     players, PlayerT, PspdefT, TiccmdT, MAXPLAYERS, NUMAMMO, NUMCARDS, NUMPOWERS, NUMPSPRITES,
@@ -44,6 +43,7 @@ use crate::doom::p_doors::{vldoor_t, T_VerticalDoor};
 use crate::doom::p_floor::{floormove_t, T_MoveFloor};
 use crate::doom::p_lights::{glow_t, lightflash_t, strobe_t, T_Glow, T_LightFlash, T_StrobeFlash};
 use crate::doom::p_plats::{plat_t, P_AddActivePlat, T_PlatRaise};
+use crate::doom::p_setup::{lines, numlines, numsectors, sectors, sides};
 use crate::doom::p_tick::{
     actionf_t, leveltime, thinker_t, thinkercap, P_AddThinker, P_InitThinkers,
 };
@@ -99,17 +99,6 @@ extern "C" {
     /// Returns the vanilla Doom version code (e.g. 109) used in the save
     /// header version string.
     fn G_VanillaVersionCode() -> c_int;
-
-    /// Global array of all map sectors; indexed by sector number.
-    static mut sectors: *mut sector_t;
-    /// Global array of all map linedefs; indexed by linedef number.
-    static mut lines: *mut line_t;
-    /// Global array of all map sidedefs; indexed by sidedef number.
-    static mut sides: *mut side_t;
-    /// Count of entries in `sectors`.
-    static mut numsectors: c_int;
-    /// Count of entries in `lines`.
-    static mut numlines: c_int;
 
     /// Path to the save-game directory (NUL-terminated C string); assigned
     /// from the command-line or platform default by `g_game.c`.

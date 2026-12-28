@@ -1553,7 +1553,6 @@ pub unsafe extern "C" fn G_Ticker() {
         GameState::DemoScreen => {
             D_PageTicker();
         }
-        _ => {}
     }
 }
 

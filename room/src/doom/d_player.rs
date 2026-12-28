@@ -269,19 +269,7 @@ pub struct PlayerT {
     pub didsecret: c_int,
 }
 
-extern "C" {
-    /// Global array of player state structs; defined in C (`g_game.c`).
-    ///
-    /// Index 0 is the local player when `consoleplayer == 0`.  Slots
-    /// `[1..MAXPLAYERS-1]` are used in network games.
-    pub static mut players: [PlayerT; MAXPLAYERS];
-
-    /// Index into `players` for the player whose view is shown on the local screen.
-    ///
-    /// Defined in C (`g_game.c`).  Always 0 for single-player games; may differ
-    /// in split-screen or network configurations.
-    pub static mut consoleplayer: c_int;
-}
+pub use crate::doom::g_game::{consoleplayer, players};
 
 /// Set the HUD hint message for the console player.
 ///
