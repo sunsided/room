@@ -32,23 +32,23 @@ const INT_MAX: c_int = c_int::MAX;
 
 // result_e enum values
 /// `T_MovePlane` return: plane moved without reaching destination or crushing.
-const result_ok: c_int = 0;
+pub(crate) const result_ok: c_int = 0;
 /// `T_MovePlane` return: plane was blocked by a thing (crushing).
-const result_crushed: c_int = 1;
+pub(crate) const result_crushed: c_int = 1;
 /// `T_MovePlane` return: plane reached its destination this tic.
-const result_pastdest: c_int = 2;
+pub(crate) const result_pastdest: c_int = 2;
 
 // floor_e enum values
 /// Lower floor to the highest surrounding floor height.
-const floor_lowerFloor: c_int = 0;
+pub(crate) const floor_lowerFloor: c_int = 0;
 /// Lower floor to the lowest surrounding floor height.
 pub(crate) const floor_lowerFloorToLowest: c_int = 1;
 /// Lower floor at 4x speed, rising 8 units above the highest surrounding floor.
-const floor_turboLower: c_int = 2;
+pub(crate) const floor_turboLower: c_int = 2;
 /// Raise floor to the lowest surrounding ceiling minus 8 units (crush variant sets crush flag).
-const floor_raiseFloor: c_int = 3;
+pub(crate) const floor_raiseFloor: c_int = 3;
 /// Raise floor to the next-highest surrounding floor.
-const floor_raiseFloorToNearest: c_int = 4;
+pub(crate) const floor_raiseFloorToNearest: c_int = 4;
 /// Raise floor by the height of the shortest lower texture on its linedefs.
 pub(crate) const floor_raiseToTexture: c_int = 5;
 /// Lower floor to the lowest surrounding floor and transfer texture/special from neighbor.
@@ -58,19 +58,19 @@ const floor_raiseFloor24: c_int = 7;
 /// Raise floor 24 units and copy texture/special from the triggering linedef's front sector.
 const floor_raiseFloor24AndChange: c_int = 8;
 /// Raise floor to lowest surrounding ceiling (with crush enabled).
-const floor_raiseFloorCrush: c_int = 9;
+pub(crate) const floor_raiseFloorCrush: c_int = 9;
 /// Raise floor at 4x speed to the next-highest surrounding floor.
-const floor_raiseFloorTurbo: c_int = 10;
+pub(crate) const floor_raiseFloorTurbo: c_int = 10;
 /// Raise floor for a donut special (transfers texture/special when done).
 const floor_donutRaise: c_int = 11;
 /// Raise floor 512 units.
-const floor_raiseFloor512: c_int = 12;
+pub(crate) const floor_raiseFloor512: c_int = 12;
 
 // stair_e enum values
 /// Build an 8-unit staircase at quarter speed (`FLOORSPEED / 4`).
-const stair_build8: c_int = 0;
+pub(crate) const stair_build8: c_int = 0;
 /// Build a 16-unit staircase at 4x speed (`FLOORSPEED * 4`).
-const stair_turbo16: c_int = 1;
+pub(crate) const stair_turbo16: c_int = 1;
 
 use crate::doom::c_ffi::LinedefFlag;
 

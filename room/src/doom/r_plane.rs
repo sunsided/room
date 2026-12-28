@@ -20,6 +20,7 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::r_main::{LIGHTLEVELS, LIGHTSEGSHIFT, LIGHTZSHIFT, MAXLIGHTZ};
 use std::ffi::{c_int, c_short, c_uchar};
 use std::ptr;
 
@@ -50,18 +51,6 @@ const MAXVISPLANES: usize = 128;
 /// Used as scratch space for sprite clipping arrays stored by
 /// [`R_StoreWallRange`] (in `r_segs`).  The C source comments this as `"?"`.
 const MAXOPENINGS: usize = SCREENWIDTH * 64;
-
-/// Number of distinct light levels used by the colormap tables.
-const LIGHTLEVELS: usize = 16;
-
-/// Shift applied to a sector's `lightlevel` to derive a colormap-table index.
-const LIGHTSEGSHIFT: u32 = 4;
-
-/// Number of distance-based light entries per light level in `zlight`.
-const MAXLIGHTZ: usize = 128;
-
-/// Shift applied to a world distance to derive an index into `zlight[n]`.
-const LIGHTZSHIFT: u32 = 20;
 
 /// Shift applied to a view angle to derive a sky-texture column index.
 ///

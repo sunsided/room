@@ -5,6 +5,10 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::d_player::{
+    it_bluecard, it_blueskull, it_redcard, it_redskull, it_yellowcard, it_yellowskull,
+};
+use crate::doom::p_floor::{result_crushed, result_pastdest};
 use crate::doom::sounds::Sfx;
 use std::ffi::{c_char, c_void};
 use std::os::raw::c_int;
@@ -31,43 +35,25 @@ pub(crate) const VDOORWAIT: c_int = 150;
 
 // vldoor_e enum values
 /// Normal raise-and-wait door: opens, waits `VDOORWAIT` tics, then closes.
-const vld_normal: c_int = 0;
+pub(crate) const vld_normal: c_int = 0;
 /// Door that closes immediately, waits 30 seconds, then opens permanently.
-const vld_close30ThenOpen: c_int = 1;
+pub(crate) const vld_close30ThenOpen: c_int = 1;
 /// Door that closes and stays closed (no re-open).
-const vld_close: c_int = 2;
+pub(crate) const vld_close: c_int = 2;
 /// Door that opens and stays open (no auto-close).
 pub(crate) const vld_open: c_int = 3;
 /// Door that starts waiting and raises after 5 minutes.
 const vld_raiseIn5Mins: c_int = 4;
 /// Fast normal door (blaze speed: `VDOORSPEED * 4`), waits then closes.
-const vld_blazeRaise: c_int = 5;
+pub(crate) const vld_blazeRaise: c_int = 5;
 /// Fast door that opens and stays open.
 pub(crate) const vld_blazeOpen: c_int = 6;
 /// Fast door that closes and stays closed.
-const vld_blazeClose: c_int = 7;
+pub(crate) const vld_blazeClose: c_int = 7;
 
 // result_e enum values
-/// `T_MovePlane` return: plane moved without reaching destination or crushing.
-const result_ok: c_int = 0;
-/// `T_MovePlane` return: plane was blocked by a thing (crushing).
-const result_crushed: c_int = 1;
-/// `T_MovePlane` return: plane reached its destination this tic.
-const result_pastdest: c_int = 2;
 
 // card indices
-/// Index into the player card array for the blue keycard.
-const it_bluecard: usize = 0;
-/// Index into the player card array for the yellow keycard.
-const it_yellowcard: usize = 1;
-/// Index into the player card array for the red keycard.
-const it_redcard: usize = 2;
-/// Index into the player card array for the blue skull key.
-const it_blueskull: usize = 3;
-/// Index into the player card array for the yellow skull key.
-const it_yellowskull: usize = 4;
-/// Index into the player card array for the red skull key.
-const it_redskull: usize = 5;
 
 /// Locked-object message: blue key required.
 const PD_BLUEO: *mut c_char = c"You need a blue key to activate this object"

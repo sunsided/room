@@ -159,21 +159,17 @@ const XHAIRCOLORS: c_int = GRAYS;
 ///
 /// The upper bytes encode `'a'` and `'m'`; the lower bytes identify the
 /// specific sub-message.  C origin: `AM_MSGHEADER` in am_map.c.
-const AM_MSGHEADER: c_int = (('a' as c_int) << 24) + (('m' as c_int) << 16);
+pub(crate) const AM_MSGHEADER: c_int = (('a' as c_int) << 24) + (('m' as c_int) << 16);
 
 /// Event data value sent to `ST_Responder` when the automap is opened.
 ///
 /// C origin: `AM_MSGENTERED` in am_map.c.
-const AM_MSGENTERED: c_int = AM_MSGHEADER | (('e' as c_int) << 8);
+pub(crate) const AM_MSGENTERED: c_int = AM_MSGHEADER | (('e' as c_int) << 8);
 
 /// Event data value sent to `ST_Responder` when the automap is closed.
 ///
 /// C origin: `AM_MSGEXITED` in am_map.c.
-const AM_MSGEXITED: c_int = AM_MSGHEADER | (('x' as c_int) << 8);
-
-// ---------------------------------------------------------------------------
-// C globals still provided by unported C modules
-// ---------------------------------------------------------------------------
+pub(crate) const AM_MSGEXITED: c_int = AM_MSGHEADER | (('x' as c_int) << 8);
 
 // ---------------------------------------------------------------------------
 // Internal types
@@ -2137,7 +2133,3 @@ pub unsafe extern "C" fn AM_Drawer() {
 
     V_MarkRect(f_x, f_y, f_w, f_h);
 }
-
-// ---------------------------------------------------------------------------
-// Link anchor — ensures symbols are not dropped by the linker.
-// ---------------------------------------------------------------------------

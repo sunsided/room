@@ -7,6 +7,7 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::p_floor::{result_crushed, result_pastdest};
 use crate::doom::sounds::Sfx;
 use std::ffi::c_void;
 use std::os::raw::c_int;
@@ -34,26 +35,20 @@ pub(crate) const CEILSPEED: fixed_t = FRACUNIT;
 pub const MAXCEILINGS: usize = 30;
 
 // result_e enum values returned by T_MovePlane.
-/// `T_MovePlane` result: the plane moved without incident.
-const result_ok: c_int = 0;
-/// `T_MovePlane` result: the plane crushed something while moving.
-const result_crushed: c_int = 1;
-/// `T_MovePlane` result: the plane reached its destination height.
-const result_pastdest: c_int = 2;
 
 // ceiling_e enum values — ceiling mover types.
 /// Lower ceiling until it reaches the floor height of the sector.
 const lowerToFloor: c_int = 0;
 /// Raise ceiling to the highest surrounding ceiling height.
-const raiseToHighest: c_int = 1;
+pub(crate) const raiseToHighest: c_int = 1;
 /// Lower ceiling to 8 units above the floor, crushing things in the way.
-const lowerAndCrush: c_int = 2;
+pub(crate) const lowerAndCrush: c_int = 2;
 /// Crusher that bounces between floor+8 and its original height; normal speed.
-const crushAndRaise: c_int = 3;
+pub(crate) const crushAndRaise: c_int = 3;
 /// Crusher that bounces at twice the normal speed.
-const fastCrushAndRaise: c_int = 4;
+pub(crate) const fastCrushAndRaise: c_int = 4;
 /// Like [`crushAndRaise`] but does not play the movement sound each tic.
-const silentCrushAndRaise: c_int = 5;
+pub(crate) const silentCrushAndRaise: c_int = 5;
 
 /// Per-sector thinker for an active ceiling mover.
 ///

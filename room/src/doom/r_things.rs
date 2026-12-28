@@ -7,6 +7,9 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::d_player::pw_invisibility;
+use crate::doom::r_main::{LIGHTLEVELS, LIGHTSCALESHIFT, LIGHTSEGSHIFT, MAXLIGHTSCALE};
+use crate::doom::r_segs::{SIL_BOTTOM, SIL_TOP};
 use crate::i_error;
 use std::ffi::{c_char, c_int, c_short, c_void, CStr};
 use std::ptr;
@@ -30,40 +33,14 @@ const SCREENWIDTH: usize = crate::doom::i_video::SCREENWIDTH as usize;
 /// Sprites beyond this limit are silently dropped into `overflowsprite`.
 const MAXVISSPRITES: usize = 128;
 
-/// Number of distinct light level bands used by the scale-light table.
-const LIGHTLEVELS: usize = 16;
-
-/// Right-shift applied to a sector's light level to obtain a band index.
-const LIGHTSEGSHIFT: u32 = 4;
-
-/// Maximum scale-light index; caps the luminosity lookup so the table is not
-/// over-indexed for very close sprites.
-const MAXLIGHTSCALE: usize = 48;
-
-/// Right-shift applied to a sprite's screen scale to produce a `scalelight` index.
-const LIGHTSCALESHIFT: u32 = 12;
-
 /// Bitmask that isolates the frame index bits from a state frame field.
 /// The upper bit (`FF_FULLBRIGHT`) is stripped so that only the 0-based
 /// animation frame number remains.
-const FF_FRAMEMASK: c_int = 0x7fff;
+pub(crate) const FF_FRAMEMASK: c_int = 0x7fff;
 
 /// Flag bit in a state frame field indicating the sprite should be drawn
 /// at full brightness regardless of sector lighting.
 const FF_FULLBRIGHT: c_int = 0x8000;
-
-/// Index into the player `powers` array for the partial-invisibility power-up.
-/// Used when deciding whether to draw the player weapon with a fuzz (shadow)
-/// column function.
-const pw_invisibility: usize = 2;
-
-/// Silhouette flag: the drawseg has a valid bottom silhouette that can clip
-/// sprites from below.
-const SIL_BOTTOM: c_int = 1;
-
-/// Silhouette flag: the drawseg has a valid top silhouette that can clip
-/// sprites from above.
-const SIL_TOP: c_int = 2;
 
 // ---------------------------------------------------------------------------
 // Types
@@ -1224,7 +1201,3 @@ pub unsafe extern "C" fn R_DrawMasked() {
         R_DrawPlayerSprites();
     }
 }
-
-// ---------------------------------------------------------------------------
-// Anchor
-// ---------------------------------------------------------------------------

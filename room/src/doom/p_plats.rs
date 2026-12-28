@@ -7,6 +7,7 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::p_floor::{result_crushed, result_pastdest};
 use crate::doom::sounds::Sfx;
 use std::ffi::c_void;
 use std::os::raw::c_int;
@@ -45,12 +46,6 @@ pub(crate) const PLATWAIT: c_int = 3;
 pub const MAXPLATS: usize = 30;
 
 // result_e enum values returned by T_MovePlane.
-/// `T_MovePlane` result: the floor moved without incident.
-const result_ok: c_int = 0;
-/// `T_MovePlane` result: the floor crushed something while moving.
-const result_crushed: c_int = 1;
-/// `T_MovePlane` result: the floor reached its destination height.
-const result_pastdest: c_int = 2;
 
 // plat_e enum values — current platform motion state.
 /// Platform is moving upward toward `high`.
@@ -64,17 +59,17 @@ const in_stasis: c_int = 3;
 
 // plattype_e enum values — platform behaviour types.
 /// Perpetually bounces between the lowest and highest surrounding floor heights.
-const perpetualRaise: c_int = 0;
+pub(crate) const perpetualRaise: c_int = 0;
 /// Lowers to the lowest surrounding floor, waits, then rises back and stops.
-const downWaitUpStay: c_int = 1;
+pub(crate) const downWaitUpStay: c_int = 1;
 /// Rises by `amount` units while matching the front sidedef's floor texture,
 /// then stops.
-const raiseAndChange: c_int = 2;
+pub(crate) const raiseAndChange: c_int = 2;
 /// Rises to the next higher surrounding floor while matching texture, then
 /// stops.
-const raiseToNearestAndChange: c_int = 3;
+pub(crate) const raiseToNearestAndChange: c_int = 3;
 /// Like [`downWaitUpStay`] but at twice the speed (`PLATSPEED * 8`).
-const blazeDWUS: c_int = 4;
+pub(crate) const blazeDWUS: c_int = 4;
 
 /// Per-sector thinker for an active platform mover.
 ///

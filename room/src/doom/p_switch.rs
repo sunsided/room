@@ -8,6 +8,14 @@
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
 use crate::doom::c_ffi::LinedefFlag;
+use crate::doom::p_doors::{
+    vld_blazeClose, vld_blazeOpen, vld_blazeRaise, vld_close, vld_normal, vld_open,
+};
+use crate::doom::p_floor::{
+    floor_lowerFloor, floor_lowerFloorToLowest, floor_raiseFloor, floor_raiseFloor512,
+    floor_raiseFloorCrush, floor_raiseFloorToNearest, floor_raiseFloorTurbo, floor_turboLower,
+    stair_build8, stair_turbo16,
+};
 use crate::doom::sounds::Sfx;
 use std::ffi::{c_char, c_int, c_void};
 use std::os::raw::c_short;
@@ -48,49 +56,7 @@ const bottom: c_int = 2;
 
 // vldoor_e values — door movement type passed to `EV_DoDoor` / `EV_VerticalDoor`.
 
-/// Normal door: opens then closes after a delay.
-const vld_normal: c_int = 0;
-
-/// Door closes immediately.
-const vld_close: c_int = 2;
-
-/// Door opens and stays open.
-const vld_open: c_int = 3;
-
-/// Blazing door: opens and closes at high speed.
-const vld_blazeRaise: c_int = 5;
-
-/// Blazing door: opens at high speed and stays open.
-const vld_blazeOpen: c_int = 6;
-
-/// Blazing door: closes at high speed.
-const vld_blazeClose: c_int = 7;
-
 // floor_e values — floor movement type passed to `EV_DoFloor`.
-
-/// Lower floor to the highest neighboring floor.
-const floor_lowerFloor: c_int = 0;
-
-/// Lower floor to the lowest neighboring floor.
-const floor_lowerFloorToLowest: c_int = 1;
-
-/// Lower floor quickly (turbo speed).
-const floor_turboLower: c_int = 2;
-
-/// Raise floor to the lowest neighboring ceiling.
-const floor_raiseFloor: c_int = 3;
-
-/// Raise floor to the nearest higher floor.
-const floor_raiseFloorToNearest: c_int = 4;
-
-/// Raise floor while crushing — stays at the raised height.
-const floor_raiseFloorCrush: c_int = 9;
-
-/// Raise floor at turbo speed.
-const floor_raiseFloorTurbo: c_int = 10;
-
-/// Raise floor exactly 512 map units.
-const floor_raiseFloor512: c_int = 12;
 
 // ceiling_e values — ceiling movement type passed to `EV_DoCeiling`.
 
@@ -115,12 +81,6 @@ const plat_raiseToNearestAndChange: c_int = 3;
 const plat_blazeDWUS: c_int = 4;
 
 // stair_e values — stair build type passed to `EV_BuildStairs`.
-
-/// Build stairs with 8-unit step height.
-const stair_build8: c_int = 0;
-
-/// Build stairs with 16-unit step height at turbo speed.
-const stair_turbo16: c_int = 1;
 
 // ---------------------------------------------------------------------------
 // Types
@@ -816,10 +776,6 @@ pub unsafe extern "C" fn P_UseSpecialLine(
 
     1 // true
 }
-
-// ---------------------------------------------------------------------------
-// Link anchor
-// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // Tests

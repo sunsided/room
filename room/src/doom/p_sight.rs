@@ -6,6 +6,7 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::r_bsp::NF_SUBSECTOR;
 use crate::i_error;
 use std::os::raw::c_int;
 
@@ -14,10 +15,6 @@ use crate::doom::m_fixed::{FixedDiv, FixedMul};
 use crate::doom::m_fixed::FRACBITS;
 
 use crate::doom::c_ffi::LinedefFlag;
-
-/// BSP node flag: child index has this bit set when the child is a subsector
-/// (leaf) rather than an internal node. Matches `NF_SUBSECTOR` in `p_local.h`.
-pub(crate) const NF_SUBSECTOR: u32 = 0x8000;
 
 /// A ray origin and direction in fixed-point map coordinates.
 ///

@@ -5,6 +5,8 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::d_mode::exe_ultimate;
+use crate::doom::d_player::{PST_LIVE, PST_REBORN};
 use crate::doom::sounds::Sfx;
 use crate::i_error;
 use std::ffi::c_void;
@@ -40,27 +42,18 @@ const MAXMOVE: c_int = 30 * FRACUNIT;
 /// Gravitational acceleration applied to falling objects each tic (1 fixed unit).
 const GRAVITY: c_int = FRACUNIT;
 /// Vertical speed at which floating monsters adjust their altitude each tic.
-const FLOATSPEED: c_int = FRACUNIT * 4;
+pub(crate) const FLOATSPEED: c_int = FRACUNIT * 4;
 /// Sentinel Z value meaning "place on the floor of the current sector".
-const ONFLOORZ: c_int = i32::MIN;
+pub(crate) const ONFLOORZ: c_int = i32::MIN;
 /// Sentinel Z value meaning "place on the ceiling of the current sector".
 const ONCEILINGZ: c_int = i32::MAX;
 /// Default eye height above the floor for a live player (41 fixed units).
-const VIEWHEIGHT: c_int = 41 * FRACUNIT;
+pub(crate) const VIEWHEIGHT: c_int = 41 * FRACUNIT;
 /// Maximum reach for melee contact checks (64 map units in fixed-point).
-const MELEERANGE: c_int = 64 * FRACUNIT;
+pub(crate) const MELEERANGE: c_int = 64 * FRACUNIT;
 
 /// Thing-flag option bit: the thing was placed in ambush mode in the map editor.
 const MTF_AMBUSH: c_int = 8;
-
-/// Player state: alive and playing.
-const PST_LIVE: c_int = 0;
-/// Player state: needs to respawn (set after death, cleared by `P_SpawnPlayer`).
-const PST_REBORN: c_int = 2;
-
-/// Game-version threshold at or above which the Lost Soul floor-bounce bug is
-/// corrected (corresponds to Ultimate Doom / `exe_ultimate`).
-const exe_ultimate: c_int = 6;
 
 use crate::doom::d_main::nomonsters;
 use crate::doom::doomstat::gameversion;

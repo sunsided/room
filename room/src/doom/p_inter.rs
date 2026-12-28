@@ -7,6 +7,14 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::d_mode::{commercial, exe_chex, sk_baby, sk_nightmare};
+use crate::doom::d_player::{
+    am_cell, am_clip, am_misl, am_noammo, am_shell, it_bluecard, it_blueskull, it_redcard,
+    it_redskull, it_yellowcard, it_yellowskull, pw_allmap, pw_infrared, pw_invisibility,
+    pw_invulnerability, pw_ironfeet, pw_strength, wp_bfg, wp_chaingun, wp_chainsaw, wp_fist,
+    wp_missile, wp_pistol, wp_plasma, wp_shotgun, wp_supershotgun, NUMAMMO,
+};
+use crate::doom::p_mobj::ONFLOORZ;
 use crate::doom::sounds::Sfx;
 use std::ffi::c_char;
 use std::os::raw::c_int;
@@ -30,27 +38,14 @@ use crate::i_error;
 /// causing a brief gold screen-flash. Matches `BONUSADD` in `p_inter.c`.
 pub(crate) const BONUSADD: c_int = 6;
 
-/// Number of distinct ammo types (clip, shell, cell, missile).
-pub(crate) const NUMAMMO: usize = 4;
-
 /// Maximum health for normal health items; over-100 bonuses use
 /// `DEH_DEFAULT_MAX_HEALTH` instead.
 const MAXHEALTH: c_int = 100;
-
-/// Special Z value meaning "place mobj at floor level of its sector".
-/// Stored as `i32::MIN` to match the C `ONFLOORZ` sentinel.
-const ONFLOORZ: c_int = i32::MIN;
 
 /// Initial `target.threshold` assigned when a monster acquires a new target.
 const BASETHRESHOLD: c_int = 100;
 
 // Skill levels
-
-/// Skill 0 — "I'm Too Young to Die" / baby mode. Damage is halved.
-const sk_baby: c_int = 0;
-
-/// Skill 4 — Nightmare. Ammo doublers apply and monsters are fast.
-const sk_nightmare: c_int = 4;
 
 // Power-up durations (TICRATE = 35 tics/second)
 
@@ -68,98 +63,13 @@ const IRONTICS: c_int = 60 * 35;
 
 // Weapon type indices (match `weapontype_t` in `info.h`)
 
-/// Fist — the starting melee weapon.
-const wp_fist: c_int = 0;
-
-/// Pistol — the starting ranged weapon.
-const wp_pistol: c_int = 1;
-
-/// Single-barrelled shotgun.
-const wp_shotgun: c_int = 2;
-
-/// Chaingun.
-const wp_chaingun: c_int = 3;
-
-/// Rocket launcher.
-const wp_missile: c_int = 4;
-
-/// Plasma gun.
-const wp_plasma: c_int = 5;
-
-/// BFG 9000.
-const wp_bfg: c_int = 6;
-
-/// Chainsaw.
-const wp_chainsaw: c_int = 7;
-
-/// Super shotgun (Doom II only).
-const wp_supershotgun: c_int = 8;
-
 // Ammo type indices (match `ammotype_t`)
-
-/// Sentinel value meaning "this weapon uses no ammo".
-const am_noammo: c_int = 5;
-
-/// Bullet clip ammo (pistol / chaingun).
-const am_clip: c_int = 0;
-
-/// Shell ammo (shotgun / super shotgun).
-const am_shell: c_int = 1;
-
-/// Energy cell ammo (plasma gun / BFG).
-const am_cell: c_int = 2;
-
-/// Rocket ammo.
-const am_misl: c_int = 3;
 
 // Card/key type indices (match `card_t`)
 
-/// Blue keycard index.
-const it_bluecard: c_int = 0;
-
-/// Yellow keycard index.
-const it_yellowcard: c_int = 1;
-
-/// Red keycard index.
-const it_redcard: c_int = 2;
-
-/// Blue skull key index.
-const it_blueskull: c_int = 3;
-
-/// Yellow skull key index.
-const it_yellowskull: c_int = 4;
-
-/// Red skull key index.
-const it_redskull: c_int = 5;
-
 // Power type indices (match `powertype_t`)
 
-/// Invulnerability sphere power-up slot.
-const pw_invulnerability: usize = 0;
-
-/// Berserk pack power-up slot (also boosts fist damage).
-const pw_strength: usize = 1;
-
-/// Partial-invisibility power-up slot.
-const pw_invisibility: usize = 2;
-
-/// Radiation-shielding suit power-up slot.
-const pw_ironfeet: usize = 3;
-
-/// Computer area map power-up slot (reveals the automap).
-const pw_allmap: usize = 4;
-
-/// Light-amplification visor power-up slot.
-const pw_infrared: usize = 5;
-
 // Game version / mode constants
-
-/// Chex Quest game-version code. Monsters drop no items in Chex Quest.
-const exe_chex: c_int = 9;
-
-/// Commercial game-mode code (Doom II / TNT / Plutonia). Required for
-/// MegaSphere pickup.
-const commercial: c_int = 2;
 
 // DEH defaults — used when FEATURE_DEHACKED is not compiled in.
 
@@ -569,12 +479,12 @@ fn p_give_armor(player: &mut PlayerT, armortype: c_int) -> c_int {
 /// `player` must be a valid, non-null pointer to a live `PlayerT`.
 #[no_mangle]
 pub unsafe extern "C" fn P_GiveCard(player: *mut PlayerT, card: c_int) {
-    p_give_card(&mut *player, card)
+    p_give_card(&mut *player, card as usize)
 }
 
 /// Rust-side body of [`P_GiveCard`]. See [`p_give_ammo`] for rationale.
-fn p_give_card(player: &mut PlayerT, card: c_int) {
-    let idx = card as usize;
+fn p_give_card(player: &mut PlayerT, card: usize) {
+    let idx = card;
     if player.cards[idx] != 0 {
         return;
     }
@@ -1273,10 +1183,6 @@ pub unsafe extern "C" fn P_DamageMobj(
         }
     }
 }
-
-// ---------------------------------------------------------------------------
-// Link anchor
-// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // Tests

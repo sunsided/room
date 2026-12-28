@@ -21,6 +21,9 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::d_player::MAXPLAYERS;
+use crate::doom::g_game::{ga_nothing, ga_worlddone, GS_FINALE};
+use crate::doom::r_things::FF_FRAMEMASK;
 use crate::doom::sounds::Sfx;
 use std::ffi::{c_char, c_int, c_short, c_uint};
 use std::ptr;
@@ -51,36 +54,10 @@ const TEXTSPEED: c_int = 3;
 /// C origin: `TEXTWAIT` in f_finale.c.
 const TEXTWAIT: c_int = 250;
 
-/// `gamestate` value that indicates the finale is active.
-///
-/// Mirrors `GS_FINALE` from `g_game.h`; kept local to avoid a circular
-/// dependency.
-const GS_FINALE: c_int = 2;
-
-/// `gameaction` value meaning "do nothing".
-///
-/// C origin: `ga_nothing` in `g_game.h`.
-const ga_nothing: c_int = 0;
-
-/// `gameaction` value that triggers loading the next level/world.
-///
-/// C origin: `ga_worlddone` in `g_game.h`.
-const ga_worlddone: c_int = 8;
-
 /// `event_t.type_` value for key-down events.
 ///
 /// C origin: `ev_keydown` in `d_event.h`.
 const ev_keydown: c_int = 0;
-
-/// Mask applied to a sprite-frame index to strip the full-bright flag.
-///
-/// C origin: `FF_FRAMEMASK` in f_finale.c.
-const FF_FRAMEMASK: c_int = 0x7fff;
-
-/// Maximum number of simultaneously active players.
-///
-/// C origin: `MAXPLAYERS` in `doomdef.h`.
-const MAXPLAYERS: usize = 4;
 
 // ---------------------------------------------------------------------------
 // Finale text strings (from d_englsh.h)
@@ -1294,10 +1271,6 @@ pub extern "C" fn F_Drawer() {
         }
     }
 }
-
-// ---------------------------------------------------------------------------
-// Link anchor
-// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // Tests

@@ -56,7 +56,7 @@ use crate::doom::z_zone::{Z_Free, Z_Malloc, PU_LEVEL};
 /// Maximum length (in bytes, including NUL) of the human-readable save-game
 /// description string written at the start of every save file.
 /// Corresponds to `SAVESTRINGSIZE` in the C source.
-const SAVESTRINGSIZE: usize = 24;
+pub(crate) const SAVESTRINGSIZE: usize = 24;
 
 // ---------------------------------------------------------------------------
 // Globals — now owned by Rust since p_saveg.c is ported.
@@ -2091,10 +2091,6 @@ pub unsafe extern "C" fn P_UnArchiveSpecials() {
         }
     }
 }
-
-// ---------------------------------------------------------------------------
-// Link anchor
-// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // Tests

@@ -16,6 +16,8 @@
 
 #![allow(non_upper_case_globals, non_snake_case)]
 
+use crate::doom::hu_stuff::HU_FONTSIZE;
+use crate::doom::p_saveg::SAVESTRINGSIZE;
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr;
 
@@ -50,18 +52,11 @@ const LINEHEIGHT: c_int = 16;
 const SKULLXOFF: c_int = -32;
 
 /// ASCII code of the first character in the HUD font (matches C `HU_FONTSTART`).
-const HU_FONTSTART: c_int = b'!' as c_int;
+const HU_FONTSTART: c_int = crate::doom::hu_stuff::HU_FONTSTART as c_int;
 /// ASCII code of the last character in the HUD font (matches C `HU_FONTEND`).
-const HU_FONTEND: c_int = b'_' as c_int;
-/// Number of glyphs in the HUD font (derived from `HU_FONTSTART`/`HU_FONTEND`).
-const HU_FONTSIZE: usize = (HU_FONTEND - HU_FONTSTART + 1) as usize;
+const HU_FONTEND: c_int = crate::doom::hu_stuff::HU_FONTEND as c_int;
 
 use crate::doom::i_video::{SCREENHEIGHT, SCREENWIDTH};
-
-/// Maximum number of characters in a save-game description string (matches C `SAVESTRINGSIZE`).
-const SAVESTRINGSIZE: usize = 24;
-/// Maximum number of simultaneous players; local alias for `d_player::MAXPLAYERS`.
-const MAXPLAYERS: usize = 4;
 
 /// Event type: key-down (matches C `ev_keydown`).
 const EV_KEYDOWN: c_int = 0;
@@ -75,13 +70,13 @@ const EV_JOYSTICK: c_int = 3;
 const EV_QUIT: c_int = 4;
 
 /// Key code for the Escape key (ASCII 27).
-const KEY_ESCAPE: c_int = 27;
+const KEY_ESCAPE: c_int = crate::doom::doomkeys::KEY_ESCAPE as c_int;
 /// Key code for the Enter/Return key (ASCII 13).
-const KEY_ENTER: c_int = 13;
+const KEY_ENTER: c_int = crate::doom::doomkeys::KEY_ENTER as c_int;
 /// Key code for the Backspace key (0x7f delete).
-const KEY_BACKSPACE: c_int = 0x7f;
+const KEY_BACKSPACE: c_int = crate::doom::doomkeys::KEY_BACKSPACE as c_int;
 /// Key code for the Pause key (matches C `KEY_PAUSE`).
-const KEY_PAUSE: c_int = 0xff;
+const KEY_PAUSE: c_int = crate::doom::doomkeys::KEY_PAUSE as c_int;
 /// Key code for Caps Lock (matches C `KEY_CAPSLOCK`).
 const KEY_CAPSLOCK: c_int = 0x80 + 0x3a;
 /// Key code for Num Lock (matches C `KEY_NUMLOCK`).

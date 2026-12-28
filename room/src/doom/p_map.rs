@@ -16,6 +16,12 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::info::{
+    MF_DROPOFF, MF_DROPPED, MF_FLOAT, MF_MISSILE, MF_NOBLOOD, MF_NOCLIP, MF_PICKUP, MF_SHOOTABLE,
+    MF_SKULLFLY, MF_SOLID, MF_SPECIAL, MF_TELEPORT, MT_BLOOD, MT_BRUISER, MT_CYBORG, MT_KNIGHT,
+    MT_PLAYER, MT_SPIDER,
+};
+use crate::doom::statenum::S_GIBS;
 use std::ffi::{c_int, c_uint, c_void};
 use std::ptr;
 
@@ -58,55 +64,10 @@ const MAXSPECIALCROSS_ORIGINAL: c_int = 8;
 ///
 /// Used to expand blockmap queries so that objects whose origin lies in an
 /// adjacent block but overlaps the query region are still found.
-const MAXRADIUS: c_int = 32 * FRACUNIT;
+pub(crate) const MAXRADIUS: c_int = 32 * FRACUNIT;
 
 /// Forward reach of the player's Use action, in map units (fixed-point).
 const USERANGE: c_int = 64 * FRACUNIT;
-
-/// Map-object flag: the thing is a special pickup item.
-const MF_SPECIAL: c_int = 1;
-/// Map-object flag: the thing blocks movement (solid).
-const MF_SOLID: c_int = 2;
-/// Map-object flag: the thing can be damaged by hitscan or projectile attacks.
-const MF_SHOOTABLE: c_int = 4;
-/// Map-object flag: the thing is not added to the sector thing list.
-const MF_NOSECTOR: c_int = 8;
-/// Map-object flag: the thing is not added to the blockmap.
-const MF_NOBLOCKMAP: c_int = 16;
-/// Map-object flag: the thing is a projectile (missile).
-const MF_MISSILE: c_int = 65536;
-/// Map-object flag: the thing can walk off ledges.
-const MF_DROPOFF: c_int = 1024;
-/// Map-object flag: the thing ignores clipping (no-clip cheat).
-const MF_NOCLIP: c_int = 4096;
-/// Map-object flag: the thing can fly vertically (floats in air).
-const MF_FLOAT: c_int = 16384;
-/// Map-object flag: the thing is mid-teleport and bypasses step/dropoff checks.
-const MF_TELEPORT: c_int = 32768;
-/// Map-object flag: a Lost Soul currently in charge-flight mode.
-const MF_SKULLFLY: c_int = 16777216;
-/// Map-object flag: the thing picks up items on contact.
-const MF_PICKUP: c_int = 2048;
-/// Map-object flag: the thing does not bleed when damaged (spawns puff instead).
-const MF_NOBLOOD: c_int = 524288;
-/// Map-object flag: the thing was dropped by a monster and should be removed when crushed.
-const MF_DROPPED: c_int = 131072;
-
-/// Thing-type index for the player.
-const MT_PLAYER: c_int = 0;
-/// Thing-type index for the Hell Knight.
-const MT_KNIGHT: c_int = 17;
-/// Thing-type index for the Baron of Hell.
-const MT_BRUISER: c_int = 15;
-/// Thing-type index for the Cyberdemon (immune to splash damage).
-const MT_CYBORG: c_int = 21;
-/// Thing-type index for the Spider Mastermind (immune to splash damage).
-const MT_SPIDER: c_int = 19;
-/// Thing-type index for the blood splat particle spawned during crushing.
-const MT_BLOOD: c_int = 38;
-
-/// State index for the "gibs" sprite, used when corpses are crushed.
-const S_GIBS: c_int = 895;
 
 /// Default value for the DEH species-infighting flag (disabled).
 ///

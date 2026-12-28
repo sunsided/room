@@ -6,6 +6,12 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::d_event::{BT_CHANGE, BT_SPECIAL, BT_USE, BT_WEAPONMASK, BT_WEAPONSHIFT};
+use crate::doom::d_player::{
+    pw_infrared, pw_invisibility, pw_invulnerability, pw_ironfeet, pw_strength, wp_bfg,
+    wp_chainsaw, wp_fist, wp_plasma, wp_shotgun, wp_supershotgun, PST_DEAD, PST_LIVE, PST_REBORN,
+};
+use crate::doom::p_mobj::VIEWHEIGHT;
 use std::ffi::c_int;
 
 use crate::doom::d_mode::{commercial, shareware};
@@ -21,89 +27,9 @@ use crate::doom::tables::{finecosine, finesine, ANG180, ANG90, ANGLETOFINESHIFT,
 /// Matches `MAXBOB` in `p_user.c`.
 const MAXBOB: c_int = 0x100000;
 
-/// Default player eye height above the floor in fixed-point units (41 map
-/// units). Matches `VIEWHEIGHT` in `p_local.h`.
-const VIEWHEIGHT: fixed_t = 41 * FRACUNIT;
-
 /// 5 degrees expressed as a binary angle (BAM). Used in `P_DeathThink` to
 /// rotate the dead player's camera toward the killer.
 const ANG5: u32 = ANG90 / 18;
-
-// ---------------------------------------------------------------------------
-// Button constants (from d_event.h)
-// ---------------------------------------------------------------------------
-
-/// Button flag: this `ticcmd` carries a special (menu/cheat) event rather
-/// than a normal game button. When set, all other button bits are ignored.
-const BT_SPECIAL: u8 = 128;
-
-/// Button flag: the player wants to switch weapons.
-const BT_CHANGE: u8 = 4;
-
-/// Bitmask that extracts the requested weapon index from `buttons` when
-/// `BT_CHANGE` is set. Three bits wide (weapons 0-7), shifted by `BT_WEAPONSHIFT`.
-const BT_WEAPONMASK: u8 = 8 + 16 + 32;
-
-/// Number of bits to right-shift `buttons & BT_WEAPONMASK` to obtain the
-/// raw weapon index.
-const BT_WEAPONSHIFT: u8 = 3;
-
-/// Button flag: the player pressed the Use/Open key.
-const BT_USE: u8 = 2;
-
-/// Button flag: the player is holding the attack button.
-const BT_ATTACK: u8 = 1;
-
-// ---------------------------------------------------------------------------
-// Weapon type indices (from doomdef.h / info.h)
-// ---------------------------------------------------------------------------
-
-/// Fist weapon index.
-const wp_fist: c_int = 0;
-/// Pistol weapon index.
-const wp_pistol: c_int = 1;
-/// Single-barrel shotgun weapon index.
-const wp_shotgun: c_int = 2;
-/// Chaingun weapon index.
-const wp_chaingun: c_int = 3;
-/// Rocket launcher weapon index.
-const wp_missile: c_int = 4;
-/// Plasma rifle weapon index.
-const wp_plasma: c_int = 5;
-/// BFG 9000 weapon index.
-const wp_bfg: c_int = 6;
-/// Chainsaw weapon index.
-const wp_chainsaw: c_int = 7;
-/// Super shotgun (double-barrel) weapon index. Commercial/Doom 2 only.
-const wp_supershotgun: c_int = 8;
-
-// ---------------------------------------------------------------------------
-// Power-up indices (from doomdef.h)
-// ---------------------------------------------------------------------------
-
-/// Index into `player.powers[]` for the invulnerability sphere.
-const pw_invulnerability: usize = 0;
-/// Index into `player.powers[]` for the berserk pack (strength).
-const pw_strength: usize = 1;
-/// Index into `player.powers[]` for the partial-invisibility sphere.
-const pw_invisibility: usize = 2;
-/// Index into `player.powers[]` for the radiation shielding suit (iron feet).
-const pw_ironfeet: usize = 3;
-/// Index into `player.powers[]` for the computer area map.
-const pw_allmap: usize = 4;
-/// Index into `player.powers[]` for the light-amplification visor (infrared).
-const pw_infrared: usize = 5;
-
-// ---------------------------------------------------------------------------
-// Player state constants (from d_player.h)
-// ---------------------------------------------------------------------------
-
-/// Player state: alive and playing.
-const PST_LIVE: c_int = 0;
-/// Player state: dead (playing the death sequence / death-camera).
-const PST_DEAD: c_int = 1;
-/// Player state: ready to be reborn (respawn requested).
-const PST_REBORN: c_int = 2;
 
 // ---------------------------------------------------------------------------
 // Colormap index
@@ -491,7 +417,9 @@ pub extern "C" fn P_PlayerThink(player: *mut PlayerT) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::doom::d_event::BT_ATTACK;
     use crate::doom::d_mode::{commercial, registered, retail, shareware};
+    use crate::doom::d_player::pw_allmap;
     use crate::doom::d_player::{PspdefT, NUMPOWERS};
     use crate::doom::tables::ANG270;
     use std::sync::Mutex;

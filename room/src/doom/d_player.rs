@@ -24,6 +24,73 @@
 use std::ffi::c_char;
 use std::os::raw::c_int;
 
+/// `PST_LIVE` - player is alive and active.
+pub(crate) const PST_LIVE: c_int = 0;
+/// Player state: dead (playing the death sequence / death-camera).
+pub(crate) const PST_DEAD: c_int = 1;
+/// Player state: needs to respawn (set after death, cleared by `P_SpawnPlayer`).
+pub(crate) const PST_REBORN: c_int = 2;
+
+/// Ammo-type index for the clip (bullets) ammo class.
+pub(crate) const am_clip: c_int = 0;
+/// Shell ammo (shotgun / super shotgun).
+pub(crate) const am_shell: c_int = 1;
+/// Ammo type index for cells (plasma / BFG).
+pub(crate) const am_cell: c_int = 2;
+/// Ammo type index for missiles (rockets).
+pub(crate) const am_misl: c_int = 3;
+/// Sentinel value: weapon uses no ammunition (fist, chainsaw).
+pub(crate) const am_noammo: c_int = 5;
+
+/// Index into the player card array for the blue keycard.
+pub(crate) const it_bluecard: usize = 0;
+/// Index into the player card array for the yellow keycard.
+pub(crate) const it_yellowcard: usize = 1;
+/// Index into the player card array for the red keycard.
+pub(crate) const it_redcard: usize = 2;
+/// Index into the player card array for the blue skull key.
+pub(crate) const it_blueskull: usize = 3;
+/// Index into the player card array for the yellow skull key.
+pub(crate) const it_yellowskull: usize = 4;
+/// Index into the player card array for the red skull key.
+pub(crate) const it_redskull: usize = 5;
+
+/// Index into `player.powers[]` for the invulnerability sphere.
+pub(crate) const pw_invulnerability: usize = 0;
+/// Power-up slot index for Berserk (strength); multiplies fist damage by 10.
+pub(crate) const pw_strength: usize = 1;
+/// Index into the player `powers` array for the partial-invisibility power-up.
+/// Used when deciding whether to draw the player weapon with a fuzz (shadow)
+/// column function.
+pub(crate) const pw_invisibility: usize = 2;
+/// Index of the Radiation Suit power in the powers array; grants immunity to slime damage.
+pub(crate) const pw_ironfeet: usize = 3;
+/// Index into `player.powers[]` for the computer area map.
+pub(crate) const pw_allmap: usize = 4;
+/// Index into `player.powers[]` for the light-amplification visor (infrared).
+pub(crate) const pw_infrared: usize = 5;
+
+/// Weapon slot index for the fist (melee, no ammo).
+pub(crate) const wp_fist: c_int = 0;
+/// Pistol — the starting ranged weapon.
+pub(crate) const wp_pistol: c_int = 1;
+/// Single-barrel shotgun weapon index.
+pub(crate) const wp_shotgun: c_int = 2;
+/// Weapon slot index for the chaingun.
+pub(crate) const wp_chaingun: c_int = 3;
+/// Weapon slot index for the rocket launcher.
+pub(crate) const wp_missile: c_int = 4;
+/// Weapon slot index for the plasma rifle.
+pub(crate) const wp_plasma: c_int = 5;
+/// Weapon slot index for the BFG 9000.
+pub(crate) const wp_bfg: c_int = 6;
+/// Weapon slot index for the chainsaw (no ammo).
+pub(crate) const wp_chainsaw: c_int = 7;
+/// Super shotgun (double-barrel) weapon index. Commercial/Doom 2 only.
+pub(crate) const wp_supershotgun: c_int = 8;
+/// `wp_nochange` sentinel - pending weapon means "keep current".
+pub(crate) const wp_nochange: c_int = 9;
+
 /// Number of power-up slots in `PlayerT::powers`.  Matches `NUMPOWERS` in `doomdef.h`.
 pub const NUMPOWERS: usize = 6;
 

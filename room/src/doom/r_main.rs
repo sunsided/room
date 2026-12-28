@@ -6,6 +6,7 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::r_bsp::NF_SUBSECTOR;
 use std::ffi::{c_int, c_short, c_uint};
 use std::ptr;
 
@@ -35,25 +36,25 @@ const SCREENWIDTH: usize = SCREENWIDTH_IV as usize;
 const SCREENHEIGHT: usize = SCREENHEIGHT_IV as usize;
 
 /// Number of distinct light levels used in the `scalelight` / `zlight` tables.
-const LIGHTLEVELS: usize = 16;
+pub(crate) const LIGHTLEVELS: usize = 16;
 
 /// Shift used to convert a wall scale value into a light-level index (unused in
 /// this module but exported for sibling renderer modules).
 #[allow(dead_code)]
-const LIGHTSEGSHIFT: u32 = 4;
+pub(crate) const LIGHTSEGSHIFT: u32 = 4;
 
 /// Maximum number of scale steps in the `scalelight` table (one entry per
 /// screen-pixel column-scale bucket).
-const MAXLIGHTSCALE: usize = 48;
+pub(crate) const MAXLIGHTSCALE: usize = 48;
 
 /// Shift applied to a column scale value before indexing `scalelight`.
-const LIGHTSCALESHIFT: u32 = 12;
+pub(crate) const LIGHTSCALESHIFT: u32 = 12;
 
 /// Maximum number of Z-distance steps in the `zlight` table.
-const MAXLIGHTZ: usize = 128;
+pub(crate) const MAXLIGHTZ: usize = 128;
 
 /// Shift applied to a Z-distance value before indexing `zlight`.
-const LIGHTZSHIFT: u32 = 20;
+pub(crate) const LIGHTZSHIFT: u32 = 20;
 
 /// Number of colormap entries (palette remapping tables); each is 256 bytes.
 const NUMCOLORMAPS: usize = 32;
@@ -963,10 +964,6 @@ pub unsafe extern "C" fn R_Init() {
 // R_PointInSubsector
 // ---------------------------------------------------------------------------
 
-/// Node flag indicating the child index refers to a subsector, not another
-/// node. Matches `NF_SUBSECTOR` in `r_local.h`.
-const NF_SUBSECTOR: u32 = 0x8000;
-
 /// Walk the BSP tree to find the subsector that contains the given map point.
 ///
 /// Starts at the root node (`numnodes - 1`) and descends by calling
@@ -1087,10 +1084,6 @@ pub unsafe extern "C" fn R_RenderPlayerView(player: *mut PlayerT) {
     R_DrawMasked();
     NetUpdate();
 }
-
-// ---------------------------------------------------------------------------
-// Anchor
-// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // Regression tests

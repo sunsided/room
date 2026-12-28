@@ -49,9 +49,6 @@ const NORM_PRIORITY: c_int = 64;
 /// Stereo separation value meaning "centred" (0 = full left, 255 = full right).
 const NORM_SEP: c_int = 128;
 
-/// Mirror of `MAXPLAYERS` from `doomdef.h`; used to index `players[]`.
-const MAXPLAYERS: usize = 4;
-
 /// Music device id for AdLib, as recognised by `snd_musicdevice` config.
 const SNDDEVICE_ADLIB: c_int = 2;
 /// Music device id for SoundBlaster, as recognised by `snd_musicdevice`.

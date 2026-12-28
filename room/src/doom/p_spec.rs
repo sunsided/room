@@ -19,6 +19,15 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::d_player::pw_ironfeet;
+use crate::doom::p_ceilng::{
+    crushAndRaise, fastCrushAndRaise, lowerAndCrush, raiseToHighest, silentCrushAndRaise,
+};
+use crate::doom::p_doors::{
+    vld_blazeClose, vld_blazeOpen, vld_blazeRaise, vld_close, vld_close30ThenOpen, vld_normal,
+    vld_open,
+};
+use crate::doom::p_plats::{blazeDWUS, downWaitUpStay, perpetualRaise, raiseToNearestAndChange};
 use crate::doom::sounds::Sfx;
 use std::ffi::{c_char, c_int, c_short, c_void};
 use std::ptr;
@@ -62,20 +71,6 @@ pub(crate) const MAXLINEANIMS: usize = 64;
 const MAX_ADJOINING_SECTORS: usize = 20;
 
 // vldoor_e — door direction/behaviour constants used by `EV_DoDoor`.
-/// Door opens and stays open. (`vld_open`)
-const vld_normal: c_int = 0;
-/// Door closes, waits 30 seconds, then opens again. (`vld_close30ThenOpen`)
-const vld_close30ThenOpen: c_int = 1;
-/// Door closes and stays closed. (`vld_close`)
-const vld_close: c_int = 2;
-/// Door opens normally (raise then wait then lower). (`vld_open` in C is 3 here mapped as `vld_normal=0`)
-const vld_open: c_int = 3;
-/// Blaze-speed raise-then-lower door. (`vld_blazeRaise`)
-const vld_blazeRaise: c_int = 5;
-/// Blaze-speed open door. (`vld_blazeOpen`)
-const vld_blazeOpen: c_int = 6;
-/// Blaze-speed close door. (`vld_blazeClose`)
-const vld_blazeClose: c_int = 7;
 
 // floor_e — floor movement type constants used by `EV_DoFloor`.
 /// Lower floor to next lowest neighbouring floor. (`lowerFloor`)
@@ -104,26 +99,8 @@ const raiseFloorTurbo: c_int = 10;
 const donutRaise: c_int = 11;
 
 // ceiling_e — ceiling movement type constants used by `EV_DoCeiling`.
-/// Raise ceiling to the highest neighbouring ceiling. (`raiseToHighest`)
-const raiseToHighest: c_int = 1;
-/// Lower ceiling while crushing. (`lowerAndCrush`)
-const lowerAndCrush: c_int = 2;
-/// Crush ceiling down then raise it repeatedly. (`crushAndRaise`)
-const crushAndRaise: c_int = 3;
-/// Fast crush-and-raise ceiling. (`fastCrushAndRaise`)
-const fastCrushAndRaise: c_int = 4;
-/// Silent crush-and-raise ceiling (no grinding sound). (`silentCrushAndRaise`)
-const silentCrushAndRaise: c_int = 5;
 
 // plattype_e — platform movement type constants used by `EV_DoPlat`.
-/// Platform goes down, waits, then rises back up. (`downWaitUpStay`)
-const downWaitUpStay: c_int = 1;
-/// Platform raises to the nearest floor height and changes texture. (`raiseToNearestAndChange`)
-const raiseToNearestAndChange: c_int = 3;
-/// Blaze-speed down-wait-up-stay platform. (`blazeDWUS`)
-const blazeDWUS: c_int = 4;
-/// Platform oscillates perpetually up and down. (`perpetualRaise`)
-const perpetualRaise: c_int = 0;
 
 // stair_e — stair-building step size constants used by `EV_BuildStairs`.
 /// Build stairs in 8-unit steps. (`build8`)
@@ -132,8 +109,6 @@ const build8: c_int = 0;
 const turbo16: c_int = 1;
 
 // powers — index into `player_t::powers[]`.
-/// Index of the Radiation Suit power in the powers array; grants immunity to slime damage.
-const pw_ironfeet: usize = 3;
 
 // ---------------------------------------------------------------------------
 // Types
@@ -1562,10 +1537,6 @@ pub unsafe extern "C" fn P_SpawnSpecials() {
         buttonlist[i] = std::mem::zeroed();
     }
 }
-
-// ---------------------------------------------------------------------------
-// Link anchor
-// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // Tests

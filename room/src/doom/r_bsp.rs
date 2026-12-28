@@ -19,14 +19,14 @@ use super::tables::{ANG90, ANGLETOFINESHIFT};
 // ---------------------------------------------------------------------------
 
 /// Maximum number of draw-segs that can be prepared in a single frame.
-const MAXDRAWSEGS: usize = 256;
+pub(crate) const MAXDRAWSEGS: usize = 256;
 
 /// Maximum number of solid clip-ranges tracked by the occlusion list.
 const MAXSEGS: usize = 32;
 
 /// Flag bit in a BSP child index indicating the child is a subsector leaf,
 /// not an interior node. Matches `NF_SUBSECTOR` in `doomdef.h`.
-const NF_SUBSECTOR: u32 = 0x8000;
+pub(crate) const NF_SUBSECTOR: u32 = 0x8000;
 
 // ---------------------------------------------------------------------------
 // Diagnostic probes for the "walls disappear / different room appears" bug
@@ -1234,7 +1234,3 @@ pub unsafe extern "C" fn R_RenderBSPNode(bspnum: c_int) {
         R_RenderBSPNode(bsp.children[(side ^ 1) as usize] as c_int);
     }
 }
-
-// ---------------------------------------------------------------------------
-// Anchor so linker doesn't discard
-// ---------------------------------------------------------------------------

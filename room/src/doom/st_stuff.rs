@@ -13,6 +13,7 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::am_map::{AM_MSGENTERED, AM_MSGEXITED, AM_MSGHEADER};
 use std::ffi::{c_char, c_int};
 use std::ptr;
 
@@ -50,13 +51,13 @@ use crate::types::Boolean;
 // ---------------------------------------------------------------------------
 
 /// Height of the status bar in screen pixels (matches C `ST_HEIGHT`).
-const ST_HEIGHT: c_int = 32;
+pub(crate) const ST_HEIGHT: c_int = 32;
 /// Width of the status bar in screen pixels (matches C `ST_WIDTH`).
 const ST_WIDTH: c_int = 320;
 /// Left edge of the status bar in screen coordinates (matches C `ST_X`).
 pub(crate) const ST_X: c_int = 0;
 /// Top edge of the status bar in screen coordinates (matches C `ST_Y`).
-const ST_Y: c_int = 200 - ST_HEIGHT;
+pub(crate) const ST_Y: c_int = 200 - ST_HEIGHT;
 
 /// X pixel position of the face widget background (matches C `ST_FX`).
 const ST_FX: c_int = 143;
@@ -203,13 +204,6 @@ const ST_MAXAMMO2Y: c_int = 191;
 const ST_MAXAMMO3X: c_int = 314;
 /// Y coordinate of rockets max-ammo display (matches C `ST_MAXAMMO3Y`).
 const ST_MAXAMMO3Y: c_int = 185;
-
-/// Header magic for automap messages sent via the event system (matches C `AM_MSGHEADER`).
-const AM_MSGHEADER: c_int = (('a' as c_int) << 24) + (('m' as c_int) << 16);
-/// Event data value signalling that the automap was opened (matches C `AM_MSGENTERED`).
-const AM_MSGENTERED: c_int = AM_MSGHEADER | (('e' as c_int) << 8);
-/// Event data value signalling that the automap was closed (matches C `AM_MSGEXITED`).
-const AM_MSGEXITED: c_int = AM_MSGHEADER | (('x' as c_int) << 8);
 
 /// Index of the first red-damage palette in `PLAYPAL` (matches C `STARTREDPALS`).
 pub(crate) const STARTREDPALS: c_int = 1;

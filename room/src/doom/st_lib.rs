@@ -22,19 +22,12 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::st_stuff::ST_Y;
 use std::os::raw::c_int;
 
 use crate::doom::v_video::patch_t;
 use crate::doom::z_zone::PU_STATIC;
 use crate::i_error;
-/// Height of the status bar in pixels.
-/// Mirrors `ST_HEIGHT` from `st_stuff.h`.
-const ST_HEIGHT: c_int = 32;
-
-/// Y coordinate of the top of the status bar (screen height minus bar height).
-/// All widget Y coordinates are expected to be at or below this value.
-/// Mirrors `ST_Y` from `st_stuff.h`.
-const ST_Y: c_int = 200 - ST_HEIGHT; // 168
 
 /// Byte-swap for little-endian (SHORT macro from i_swap.h).
 /// On x86_64 this is an identity cast.

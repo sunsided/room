@@ -12,6 +12,7 @@
 
 #![allow(non_snake_case)]
 
+use crate::doom::d_player;
 use crate::doom::p_inter;
 
 // ---------------------------------------------------------------------------
@@ -21,7 +22,7 @@ use crate::doom::p_inter;
 /// There are exactly 4 ammo types (am_clip, am_shell, am_cell, am_misl).
 #[test]
 fn numammo_is_4() {
-    assert_eq!(p_inter::NUMAMMO, 4);
+    assert_eq!(d_player::NUMAMMO, 4);
 }
 
 /// `BONUSADD = 6`: each pick-up adds 6 tics of screen-flash bonus.

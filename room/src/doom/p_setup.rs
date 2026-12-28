@@ -21,6 +21,8 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::p_map::MAXRADIUS;
+use crate::doom::z_zone::PU_PURGELEVEL;
 use std::ffi::{c_char, c_int, c_short, c_uint, c_ushort, c_void};
 use std::ptr;
 
@@ -32,7 +34,7 @@ use crate::doom::d_mode;
 use crate::doom::d_player::{consoleplayer, players, MAXPLAYERS};
 use crate::doom::info::sprnames;
 use crate::doom::m_bbox::{BBox, M_AddToBox, M_ClearBox};
-use crate::doom::m_fixed::{FRACBITS, FRACUNIT};
+use crate::doom::m_fixed::FRACBITS;
 use crate::doom::p_tick::{leveltime, P_InitThinkers};
 use crate::doom::z_zone::{PU_LEVEL, PU_STATIC};
 
@@ -46,15 +48,6 @@ use crate::doom::z_zone::{PU_LEVEL, PU_STATIC};
 fn SHORT(x: i16) -> i16 {
     i16::from_le(x)
 }
-
-// ---------------------------------------------------------------------------
-// Zone-memory tags
-// ---------------------------------------------------------------------------
-
-/// Zone-memory purge level used when freeing all level data between maps.
-/// Matches `PU_PURGELEVEL` in `z_zone.h`; all tags in `[PU_LEVEL,
-/// PU_PURGELEVEL)` are freed by `Z_FreeTags` at the start of `P_SetupLevel`.
-const PU_PURGELEVEL: c_int = 7;
 
 // ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
@@ -71,10 +64,6 @@ const ST_NEGATIVE: c_int = 3;
 // ---------------------------------------------------------------------------
 // Misc constants
 // ---------------------------------------------------------------------------
-
-/// Maximum radius added/subtracted when clamping sector bounding boxes to
-/// blockmap cells. 32 map units in fixed-point (32 << FRACBITS).
-const MAXRADIUS: c_int = 32 * FRACUNIT;
 
 /// Maximum number of deathmatch start positions in a level.
 /// Matches `MAX_DEATHMATCH_STARTS` in `p_setup.c`.
@@ -384,9 +373,9 @@ use crate::doom::i_system::I_GetMemoryValue;
 use crate::doom::m_argv::has_arg;
 use crate::doom::m_fixed::FixedDiv;
 use crate::doom::p_mobj::{iquehead, iquetail, P_SpawnMapThing};
-use crate::doom::p_sight::NF_SUBSECTOR;
 use crate::doom::p_spec::{P_InitPicAnims, P_SpawnSpecials};
 use crate::doom::p_switch::P_InitSwitchList;
+use crate::doom::r_bsp::NF_SUBSECTOR;
 use crate::doom::r_data::{R_FlatNumForName, R_PrecacheLevel, R_TextureNumForName};
 use crate::doom::r_things::R_InitSprites;
 use crate::doom::s_sound::S_Start;
