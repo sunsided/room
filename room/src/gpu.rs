@@ -393,6 +393,8 @@ impl GpuState {
                 multiview_mask: None,
             });
 
+            let [x, y, width, height] = picture_rect(self.config.width, self.config.height);
+            render_pass.set_viewport(x, y, width, height, 0.0, 1.0);
             render_pass.set_pipeline(&self.render_pipeline);
             render_pass.set_bind_group(0, &self.bind_group, &[]);
             // Draw 6 vertices (2 triangles) without a vertex buffer.
@@ -402,5 +404,35 @@ impl GpuState {
         self.queue.present(output);
 
         Ok(())
+    }
+}
+
+/// The largest centred area with the shape of the Doom picture, as
+/// `[x, y, width, height]`. The rest of the surface stays black.
+fn picture_rect(surface_width: u32, surface_height: u32) -> [f32; 4] {
+    let (surface_width, surface_height) = (surface_width as f32, surface_height as f32);
+    let (picture_width, picture_height) = (DOOMGENERIC_RESX as f32, DOOMGENERIC_RESY as f32);
+    let scale = (surface_width / picture_width).min(surface_height / picture_height);
+    // Rounding down keeps the area inside the surface, as wgpu requires.
+    let width = (picture_width * scale).floor().max(1.0);
+    let height = (picture_height * scale).floor().max(1.0);
+    [
+        ((surface_width - width) / 2.0).floor(),
+        ((surface_height - height) / 2.0).floor(),
+        width,
+        height,
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn picture_keeps_its_shape() {
+        assert_eq!(picture_rect(640, 400), [0.0, 0.0, 640.0, 400.0]);
+        assert_eq!(picture_rect(5120, 1440), [1408.0, 0.0, 2304.0, 1440.0]);
+        assert_eq!(picture_rect(1920, 1080), [96.0, 0.0, 1728.0, 1080.0]);
+        assert_eq!(picture_rect(1080, 1920), [0.0, 622.0, 1080.0, 675.0]);
     }
 }

@@ -89,7 +89,8 @@ cargo run --release -- -iwad /path/to/doom1.wad
 Any arguments after `--` are forwarded to the Doom engine unchanged. This
 also works with `task run -- -fullscreen`.
 
-Add `-fullscreen` to fill the screen; the picture is stretched to its shape.
+Add `-fullscreen` to play in fullscreen; the picture keeps its shape, with black
+bars where the screen is wider or taller.
 
 - **Keyboard:** the arrow keys move and turn. `W` and `S` also move forward and
   back; `A` and `D` or `,` and `.` step left and right. Holding Alt turns the
