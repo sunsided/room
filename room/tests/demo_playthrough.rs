@@ -716,7 +716,7 @@ fn capture_snapshot(tic: usize) -> Snapshot {
         killcount: p.killcount,
         itemcount: p.itemcount,
         secretcount: p.secretcount,
-        readyweapon: p.readyweapon,
+        readyweapon: p.readyweapon as c_int,
         ammo: p.ammo,
         mo_x,
         mo_y,

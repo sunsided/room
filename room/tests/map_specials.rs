@@ -9,8 +9,9 @@ use std::path::Path;
 
 use room::doom::c_ffi::{line_t, mobj_t, sector_t};
 use room::doom::d_event::event_t;
-use room::doom::d_player::TiccmdT;
-use room::doom::info::MT_TFOG;
+use room::doom::d_player::{PlayerState, TiccmdT, Weapon};
+use room::doom::g_game::GameState;
+use room::doom::info::MobjType;
 use room::doom::m_fixed::FRACUNIT;
 use room::doom::p_ceilng::{activeceilings, ceiling_t, EV_DoCeiling};
 use room::doom::p_floor::{floormove_t, EV_BuildStairs, EV_DoFloor};
@@ -156,9 +157,8 @@ unsafe fn crushing_floor_moves() {
 
 unsafe fn last_baron_lowers_the_floor() {
     load(8);
-    const MT_BRUISER: c_int = 15;
     let mut baron: room::doom::c_ffi::mobj_t = std::mem::zeroed();
-    baron.type_ = MT_BRUISER;
+    baron.type_ = MobjType::Bruiser;
     let cap = &raw mut p_tick::thinkercap;
     let mut thinker = (*cap).next;
     while thinker != cap {
@@ -167,7 +167,7 @@ unsafe fn last_baron_lowers_the_floor() {
         // mobj, so identify mobjs by their thinker function.
         if (*thinker).function.acp1.map(|f| f as usize)
             == Some(room::doom::p_mobj::P_MobjThinker as *const () as usize)
-            && (*mo).type_ == MT_BRUISER
+            && (*mo).type_ == MobjType::Bruiser
         {
             (*mo).health = 0;
         }
@@ -359,10 +359,9 @@ unsafe fn saves_restore_the_game(dir: &Path) {
 
 /// The DOS version quit when a save was larger than 180 KB.
 unsafe fn big_maps_can_be_saved(dir: &Path) {
-    const MT_MISC0: c_int = 43; // armor, which does nothing
     load(1);
     while mobjs().len() < 1200 {
-        room::doom::p_mobj::P_SpawnMobj(0, 0, 0, MT_MISC0);
+        room::doom::p_mobj::P_SpawnMobj(0, 0, 0, MobjType::Misc0); // armor, which does nothing
     }
     save_and_load(dir);
     assert!(std::fs::metadata(dir.join("doomsav0.dsg")).unwrap().len() > 0x2c000);
@@ -401,7 +400,11 @@ unsafe fn players_respawn_facing_any_direction() {
             .filter(|m| !before.contains(m))
             .map(|m| (*m).type_)
             .collect();
-        assert_eq!(new, [MT_TFOG], "respawning shows teleport fog");
+        assert_eq!(
+            new,
+            [MobjType::TeleportFog],
+            "respawning shows teleport fog"
+        );
     }
     load(1);
 }
@@ -411,11 +414,10 @@ unsafe fn players_can_leave_except_in_demos() {
     /// Run on the title screen, so that no level code looks at player 2 or
     /// picks up the message.
     unsafe fn title_tics() {
-        const GS_DEMOSCREEN: c_int = 3;
-        g_game::gamestate = GS_DEMOSCREEN;
+        g_game::gamestate = GameState::DemoScreen;
         d_main::advancedemo = 0;
         d_loop::TryRunTics();
-        assert_eq!(g_game::gamestate, GS_DEMOSCREEN);
+        assert_eq!(g_game::gamestate, GameState::DemoScreen);
     }
 
     // The slots belong to the recorded game while a demo plays.
@@ -423,7 +425,7 @@ unsafe fn players_can_leave_except_in_demos() {
     g_game::demo_p = demo.as_mut_ptr();
     g_game::demoplayback = 1;
     g_game::playeringame[1] = 1;
-    g_game::players[1].playerstate = 0; // alive, or the level would restart
+    g_game::players[1].playerstate = PlayerState::Live; // or the level would restart
     title_tics();
     assert_eq!(g_game::playeringame[1], 1);
 
@@ -439,7 +441,9 @@ unsafe fn missing_demo4_is_skipped() {
     let version = doomstat::gameversion;
     doomstat::gameversion = d_mode::exe_final;
     d_main::demosequence = 5;
+    g_game::players[0].playerstate = PlayerState::Reborn;
     d_main::D_DoAdvanceDemo();
+    assert_eq!(g_game::players[0].playerstate, PlayerState::Live);
     assert_eq!(d_main::demosequence, 0);
     doomstat::gameversion = version;
 }
@@ -533,6 +537,37 @@ unsafe fn automap_shows_the_level() {
     assert_eq!(am_map::automapactive, 0);
 }
 
+/// The next/previous weapon keys go through all owned weapons in order.
+unsafe fn weapon_keys_cycle_through_all_weapons() {
+    use Weapon::{Chaingun, Fist, Missile, Pistol, Shotgun};
+    load(1);
+    let (next, prev) = (b'n'.into(), b'p'.into());
+    m_controls::key_nextweapon = next;
+    m_controls::key_prevweapon = prev;
+    let player = &mut *(&raw mut g_game::players[0]);
+    player.weaponowned = [1, 1, 1, 1, 1, 0, 0, 0, 0];
+    let mut press = |code: c_int| {
+        key(code, true);
+        let mut cmd: TiccmdT = std::mem::zeroed();
+        g_game::G_BuildTiccmd(&mut cmd, 0);
+        player.readyweapon = Weapon::ALL[usize::from((cmd.buttons & 0b11_1000) >> 3)];
+        player.pendingweapon = None;
+        player.readyweapon
+    };
+    press(prev);
+    assert_eq!(
+        [next; 6].map(&mut press),
+        [Pistol, Shotgun, Chaingun, Missile, Fist, Pistol]
+    );
+    assert_eq!(
+        [prev; 5].map(&mut press),
+        [Fist, Missile, Chaingun, Shotgun, Pistol]
+    );
+    m_controls::key_nextweapon = 0;
+    m_controls::key_prevweapon = 0;
+    load(1);
+}
+
 unsafe fn turning_starts_slowly() {
     load(1);
     key(m_controls::key_left, true);
@@ -565,14 +600,13 @@ unsafe fn turbo_is_reported() {
 
 /// The level keeps the last 32 bodies of respawned players.
 unsafe fn old_bodies_disappear() {
-    const MT_MISC0: c_int = 43; // armor, which does nothing
     load(1);
     // The living player would block the start spot.
     room::doom::p_mobj::P_RemoveMobj(g_game::players[0].mo.cast());
     let mut start = room::doom::p_setup::playerstarts[0];
     let mut bodies = Vec::new();
     for _ in 0..40 {
-        let body = room::doom::p_mobj::P_SpawnMobj(0, 0, 0, MT_MISC0);
+        let body = room::doom::p_mobj::P_SpawnMobj(0, 0, 0, MobjType::Misc0); // armor, which does nothing
         g_game::players[0].mo = body.cast();
         bodies.push(body as usize);
         assert_eq!(g_game::G_CheckSpot(0, (&raw mut start).cast()), 1);
@@ -632,6 +666,7 @@ fn map_specials() {
         sector_sounds_come_from_the_middle();
         players_respawn_facing_any_direction();
         automap_shows_the_level();
+        weapon_keys_cycle_through_all_weapons();
         turning_starts_slowly();
         turbo_is_reported();
         old_bodies_disappear();

@@ -31,8 +31,6 @@ type angle_t = c_uint;
 type statenum_t = c_int;
 /// C `short` integer type alias.
 type c_short = i16;
-/// Map-object type identifier; mirrors C `mobjtype_t` (index into `mobjinfo` table).
-type mobjtype_t = c_int;
 /// Alias for `MobjInfo`; mirrors C `mobjinfo_t` typedef.
 type mobjinfo_t = MobjInfo;
 
@@ -52,12 +50,9 @@ use crate::doom::d_loop::gametic;
 use crate::doom::d_player::{players, PlayerT, PspdefT, MAXPLAYERS};
 use crate::doom::doomstat::{gamemode, gameversion};
 use crate::doom::info::{
-    mobjinfo, MobjInfo, MF_AMBUSH, MF_CORPSE, MF_FLOAT, MF_INFLOAT, MF_JUSTATTACKED, MF_JUSTHIT,
-    MF_SHADOW, MF_SHOOTABLE, MF_SKULLFLY, MF_SOLID, MT_ARACHPLAZ, MT_BABY, MT_BOSSTARGET,
-    MT_BRUISER, MT_BRUISERSHOT, MT_CYBORG, MT_FATSHOT, MT_FATSO, MT_FIRE, MT_HEAD, MT_HEADSHOT,
-    MT_KNIGHT, MT_PAIN, MT_ROCKET, MT_SERGEANT, MT_SHADOWS, MT_SKULL, MT_SMOKE, MT_SPAWNFIRE,
-    MT_SPAWNSHOT, MT_SPIDER, MT_TRACER, MT_TROOP, MT_TROOPSHOT, MT_UNDEAD, MT_VILE,
-    S_BRAINEXPLODE1, S_NULL, S_VILE_HEAL1,
+    mobjinfo, MobjInfo, MobjType, MF_AMBUSH, MF_CORPSE, MF_FLOAT, MF_INFLOAT, MF_JUSTATTACKED,
+    MF_JUSTHIT, MF_SHADOW, MF_SHOOTABLE, MF_SKULLFLY, MF_SOLID, S_BRAINEXPLODE1, S_NULL,
+    S_VILE_HEAL1,
 };
 use crate::doom::m_fixed::FRACUNIT;
 use crate::doom::m_fixed::{fixed_t, FixedMul};
@@ -251,8 +246,8 @@ pub unsafe extern "C" fn P_CheckMeleeRange(actor: *mut mobj_t) -> Boolean {
 /// (`MF_JUSTHIT`, clears the flag). Blocks attacks during `reactiontime` countdown.
 /// Distance is scaled to a 0-200 range and compared against a random threshold so
 /// closer targets are more reliably hit. Per-monster special cases:
-/// - Archvile (`MT_VILE`): blocked beyond 14*64 units.
-/// - Revenant (`MT_UNDEAD`): blocked below 196 units (prefers melee); range halved.
+/// - Archvile (`MobjType::Vile`): blocked beyond 14*64 units.
+/// - Revenant (`MobjType::Undead`): blocked below 196 units (prefers melee); range halved.
 /// - Cyberdemon, Spider Mastermind, Lost Soul: effective range halved and capped at 160
 ///   (Cyberdemon) or 200 (others).
 ///
@@ -283,25 +278,25 @@ pub unsafe extern "C" fn P_CheckMissileRange(actor: *mut mobj_t) -> Boolean {
         dist -= 128 as c_int * FRACUNIT;
     }
     dist >>= 16 as c_int;
-    if (*actor).type_ as c_uint == MT_VILE as c_int as c_uint && dist > 14 as c_int * 64 as c_int {
+    if (*actor).type_ == MobjType::Vile && dist > 14 as c_int * 64 as c_int {
         return Boolean::FALSE;
     }
-    if (*actor).type_ as c_uint == MT_UNDEAD as c_int as c_uint {
+    if (*actor).type_ == MobjType::Undead {
         if dist < 196 as c_int {
             return Boolean::FALSE;
         }
         dist >>= 1 as c_int;
     }
-    if (*actor).type_ as c_uint == MT_CYBORG as c_int as c_uint
-        || (*actor).type_ as c_uint == MT_SPIDER as c_int as c_uint
-        || (*actor).type_ as c_uint == MT_SKULL as c_int as c_uint
+    if (*actor).type_ == MobjType::Cyborg
+        || (*actor).type_ == MobjType::Spider
+        || (*actor).type_ == MobjType::Skull
     {
         dist >>= 1 as c_int;
     }
     if dist > 200 as c_int {
         dist = 200 as c_int as fixed_t;
     }
-    if (*actor).type_ as c_uint == MT_CYBORG as c_int as c_uint && dist > 160 as c_int {
+    if (*actor).type_ == MobjType::Cyborg && dist > 160 as c_int {
         dist = 160 as c_int as fixed_t;
     }
     if P_Random() < dist {
@@ -642,10 +637,7 @@ pub unsafe extern "C" fn A_KeenDie(mo: *mut mobj_t) {
             ))
         {
             mo2 = th as *mut mobj_t;
-            if mo2 != mo
-                && (*mo2).type_ as c_uint == (*mo).type_ as c_uint
-                && (*mo2).health > 0 as c_int
-            {
+            if mo2 != mo && (*mo2).type_ == (*mo).type_ && (*mo2).health > 0 as c_int {
                 return;
             }
         }
@@ -693,9 +685,7 @@ pub unsafe extern "C" fn A_Look(actor: *mut mobj_t) {
             Sfx::Bgsit1 | Sfx::Bgsit2 => Sfx::Bgsit1 as c_int + P_Random() % 2 as c_int,
             s => s as c_int,
         };
-        if (*actor).type_ as c_uint == MT_SPIDER as c_int as c_uint
-            || (*actor).type_ as c_uint == MT_CYBORG as c_int as c_uint
-        {
+        if (*actor).type_ == MobjType::Spider || (*actor).type_ == MobjType::Cyborg {
             S_StartSound(std::ptr::null_mut::<c_void>(), sound);
         } else {
             S_StartSound(actor as *mut c_void, sound);
@@ -956,7 +946,7 @@ pub unsafe extern "C" fn A_SpidRefire(actor: *mut mobj_t) {
         P_SetMobjState(actor, (*(*actor).info).seestate as statenum_t);
     }
 }
-/// Attack action for the Arachnotron: launches one `MT_ARACHPLAZ` plasma ball.
+/// Attack action for the Arachnotron: launches one `MobjType::ArachPlaz` plasma ball.
 ///
 /// # Safety
 ///
@@ -967,12 +957,12 @@ pub unsafe extern "C" fn A_BspiAttack(actor: *mut mobj_t) {
         return;
     }
     A_FaceTarget(actor);
-    P_SpawnMissile(actor, (*actor).target, MT_ARACHPLAZ);
+    P_SpawnMissile(actor, (*actor).target, MobjType::ArachPlaz);
 }
 /// Attack action for the Imp: claw swipe in melee range, fireball at distance.
 ///
 /// If in melee range plays `sfx_claw` and deals `(rnd%8+1)*3` damage (3-24).
-/// Otherwise launches a `MT_TROOPSHOT` fireball.
+/// Otherwise launches a `MobjType::TroopShot` fireball.
 ///
 /// # Safety
 ///
@@ -991,7 +981,7 @@ pub unsafe extern "C" fn A_TroopAttack(actor: *mut mobj_t) {
         P_DamageMobj((*actor).target, actor, actor, damage);
         return;
     }
-    P_SpawnMissile(actor, (*actor).target, MT_TROOPSHOT);
+    P_SpawnMissile(actor, (*actor).target, MobjType::TroopShot);
 }
 /// Attack action for the Demon (Sarg): melee-only bite dealing `(rnd%10+1)*4` damage (4-40).
 ///
@@ -1015,7 +1005,7 @@ pub unsafe extern "C" fn A_SargAttack(actor: *mut mobj_t) {
 }
 /// Attack action for the Cacodemon: bite in melee range, fireball at distance.
 ///
-/// Melee deals `(rnd%6+1)*10` damage (10-60). Ranged fires `MT_HEADSHOT`.
+/// Melee deals `(rnd%6+1)*10` damage (10-60). Ranged fires `MobjType::HeadShot`.
 ///
 /// # Safety
 ///
@@ -1033,9 +1023,9 @@ pub unsafe extern "C" fn A_HeadAttack(actor: *mut mobj_t) {
         P_DamageMobj((*actor).target, actor, actor, damage);
         return;
     }
-    P_SpawnMissile(actor, (*actor).target, MT_HEADSHOT);
+    P_SpawnMissile(actor, (*actor).target, MobjType::HeadShot);
 }
-/// Attack action for the Cyberdemon: launches one `MT_ROCKET`.
+/// Attack action for the Cyberdemon: launches one `MobjType::Rocket`.
 ///
 /// # Safety
 ///
@@ -1046,12 +1036,12 @@ pub unsafe extern "C" fn A_CyberAttack(actor: *mut mobj_t) {
         return;
     }
     A_FaceTarget(actor);
-    P_SpawnMissile(actor, (*actor).target, MT_ROCKET);
+    P_SpawnMissile(actor, (*actor).target, MobjType::Rocket);
 }
 /// Attack action for the Baron of Hell / Hell Knight: claw in melee, plasma ball at distance.
 ///
 /// Melee plays `sfx_claw` and deals `(rnd%8+1)*10` damage (10-80). Ranged fires
-/// `MT_BRUISERSHOT`.
+/// `MobjType::BruiserShot`.
 ///
 /// # Safety
 ///
@@ -1069,9 +1059,9 @@ pub unsafe extern "C" fn A_BruisAttack(actor: *mut mobj_t) {
         P_DamageMobj((*actor).target, actor, actor, damage);
         return;
     }
-    P_SpawnMissile(actor, (*actor).target, MT_BRUISERSHOT);
+    P_SpawnMissile(actor, (*actor).target, MobjType::BruiserShot);
 }
-/// Attack action for the Revenant: launches a homing `MT_TRACER` missile.
+/// Attack action for the Revenant: launches a homing `MobjType::Tracer` missile.
 ///
 /// Temporarily raises the actor's Z by 16 units so the missile spawns at shoulder
 /// height. After spawning, advances the missile one tic forward and stores the
@@ -1087,7 +1077,7 @@ pub unsafe extern "C" fn A_SkelMissile(actor: *mut mobj_t) {
     }
     A_FaceTarget(actor);
     (*actor).z += 16 as c_int * FRACUNIT;
-    let mo: *mut mobj_t = P_SpawnMissile(actor, (*actor).target, MT_TRACER);
+    let mo: *mut mobj_t = P_SpawnMissile(actor, (*actor).target, MobjType::Tracer);
     (*actor).z -= 16 as c_int * FRACUNIT;
     (*mo).x += (*mo).momx;
     (*mo).y += (*mo).momy;
@@ -1100,7 +1090,7 @@ pub static mut TRACEANGLE: c_int = 0xc000000 as c_int;
 /// Per-tic homing update for the Revenant's tracer missile.
 ///
 /// Only executes on tics where `gametic & 3 == 0` (every fourth tic). Each active tic:
-/// 1. Spawns a smoke puff at the current position and a `MT_SMOKE` particle behind it.
+/// 1. Spawns a smoke puff at the current position and a `MobjType::Smoke` particle behind it.
 /// 2. Steers the missile angle toward `tracer` by at most `TRACEANGLE` per tic, snapping
 ///    exactly when the correction would overshoot.
 /// 3. Recomputes `momx`/`momy` from the new angle and the missile's `info->speed`.
@@ -1125,7 +1115,7 @@ pub unsafe extern "C" fn A_Tracer(actor: *mut mobj_t) {
         (*actor).x - (*actor).momx,
         (*actor).y - (*actor).momy,
         (*actor).z,
-        MT_SMOKE,
+        MobjType::Smoke,
     );
     (*th).momz = FRACUNIT as fixed_t;
     (*th).tics -= P_Random() & 3 as c_int;
@@ -1220,7 +1210,7 @@ pub static mut viletryy: fixed_t = 0;
 /// Blockmap iterator callback: tests whether `thing` is a raiseable corpse near the Archvile.
 ///
 /// Returns `TRUE` (keep iterating) unless `thing` is a fully-settled corpse (`MF_CORPSE`,
-/// `tics == -1`) with a valid `raisestate`, within `thing->radius + MT_VILE->radius` of
+/// `tics == -1`) with a valid `raisestate`, within the sum of its radius and that of `MobjType::Vile` of
 /// (`viletryx`, `viletryy`), and with enough headroom to stand at full height. If all
 /// conditions are met, stores `thing` in `corpsehit` and returns `FALSE` to stop iteration.
 ///
@@ -1239,7 +1229,7 @@ pub unsafe extern "C" fn PIT_VileCheck(thing: *mut mobj_t) -> Boolean {
     if (*(*thing).info).raisestate == S_NULL as c_int {
         return Boolean::TRUE;
     }
-    let maxdist: c_int = (*(*thing).info).radius + mobjinfo[MT_VILE as c_int as usize].radius;
+    let maxdist: c_int = (*(*thing).info).radius + mobjinfo[MobjType::Vile as usize].radius;
     if ((*thing).x as c_int - viletryx as c_int).abs() > maxdist
         || ((*thing).y as c_int - viletryy as c_int).abs() > maxdist
     {
@@ -1389,7 +1379,7 @@ pub unsafe extern "C" fn A_Fire(actor: *mut mobj_t) {
     (*actor).z = (*dest).z;
     P_SetThingPosition(actor);
 }
-/// Archvile attack setup: spawns the `MT_FIRE` hellfire object at the target's location.
+/// Archvile attack setup: spawns the `MobjType::Fire` hellfire object at the target's location.
 ///
 /// Links the fire into the Archvile/target triangle: `actor->tracer = fire`,
 /// `fire->target = actor`, `fire->tracer = actor->target`, then calls `A_Fire` to
@@ -1414,7 +1404,7 @@ pub unsafe extern "C" fn A_VileTarget(actor: *mut mobj_t) {
         (*(*actor).target).x,
         (*(*actor).target).x,
         (*(*actor).target).z,
-        MT_FIRE,
+        MobjType::Fire,
     );
     (*actor).tracer = fog;
     (*fog).target = actor;
@@ -1464,7 +1454,7 @@ pub unsafe extern "C" fn A_FatRaise(actor: *mut mobj_t) {
     A_FaceTarget(actor);
     S_StartSound(actor as *mut c_void, Sfx::Manatk as c_int);
 }
-/// Mancubus attack phase 1: two `MT_FATSHOT` fireballs spread to the right.
+/// Mancubus attack phase 1: two `MobjType::FatShot` fireballs spread to the right.
 ///
 /// Rotates the actor's angle by `+FATSPREAD` (ANG90/8), fires one shot directly,
 /// then fires a second shot additionally rotated by `+FATSPREAD` with velocity
@@ -1478,8 +1468,8 @@ pub unsafe extern "C" fn A_FatAttack1(actor: *mut mobj_t) {
     A_FaceTarget(actor);
     (*actor).angle = (*actor).angle.wrapping_add(FATSPREAD as angle_t);
     let target: *mut mobj_t = P_SubstNullMobj((*actor).target);
-    P_SpawnMissile(actor, target, MT_FATSHOT);
-    let mo: *mut mobj_t = P_SpawnMissile(actor, target, MT_FATSHOT);
+    P_SpawnMissile(actor, target, MobjType::FatShot);
+    let mo: *mut mobj_t = P_SpawnMissile(actor, target, MobjType::FatShot);
     (*mo).angle = (*mo).angle.wrapping_add(FATSPREAD as angle_t);
     let an: c_int = ((*mo).angle >> ANGLETOFINESHIFT) as c_int;
     (*mo).momx = FixedMul(
@@ -1488,7 +1478,7 @@ pub unsafe extern "C" fn A_FatAttack1(actor: *mut mobj_t) {
     );
     (*mo).momy = FixedMul((*(*mo).info).speed as fixed_t, finesine[an as usize]);
 }
-/// Mancubus attack phase 2: two `MT_FATSHOT` fireballs spread to the left.
+/// Mancubus attack phase 2: two `MobjType::FatShot` fireballs spread to the left.
 ///
 /// Rotates the actor's angle by `-FATSPREAD`, fires one shot directly, then fires a
 /// second shot additionally rotated by `-2*FATSPREAD` with velocity recomputed.
@@ -1501,8 +1491,8 @@ pub unsafe extern "C" fn A_FatAttack2(actor: *mut mobj_t) {
     A_FaceTarget(actor);
     (*actor).angle = (*actor).angle.wrapping_sub(FATSPREAD as angle_t);
     let target: *mut mobj_t = P_SubstNullMobj((*actor).target);
-    P_SpawnMissile(actor, target, MT_FATSHOT);
-    let mo: *mut mobj_t = P_SpawnMissile(actor, target, MT_FATSHOT);
+    P_SpawnMissile(actor, target, MobjType::FatShot);
+    let mo: *mut mobj_t = P_SpawnMissile(actor, target, MobjType::FatShot);
     (*mo).angle = (*mo)
         .angle
         .wrapping_sub((FATSPREAD * 2 as c_int) as angle_t);
@@ -1513,7 +1503,7 @@ pub unsafe extern "C" fn A_FatAttack2(actor: *mut mobj_t) {
     );
     (*mo).momy = FixedMul((*(*mo).info).speed as fixed_t, finesine[an as usize]);
 }
-/// Mancubus attack phase 3: two `MT_FATSHOT` fireballs spread symmetrically ±FATSPREAD/2.
+/// Mancubus attack phase 3: two `MobjType::FatShot` fireballs spread symmetrically ±FATSPREAD/2.
 ///
 /// Fires one shot rotated `-FATSPREAD/2` and a second at `+FATSPREAD/2`; velocities are
 /// recomputed for each so they actually travel in the spread directions.
@@ -1529,7 +1519,7 @@ pub unsafe extern "C" fn A_FatAttack3(actor: *mut mobj_t) {
 
     A_FaceTarget(actor);
     let target: *mut mobj_t = P_SubstNullMobj((*actor).target);
-    mo = P_SpawnMissile(actor, target, MT_FATSHOT);
+    mo = P_SpawnMissile(actor, target, MobjType::FatShot);
     (*mo).angle = (*mo)
         .angle
         .wrapping_sub((FATSPREAD / 2 as c_int) as angle_t);
@@ -1539,7 +1529,7 @@ pub unsafe extern "C" fn A_FatAttack3(actor: *mut mobj_t) {
         *finecosine.0.add(an as usize),
     );
     (*mo).momy = FixedMul((*(*mo).info).speed as fixed_t, finesine[an as usize]);
-    mo = P_SpawnMissile(actor, target, MT_FATSHOT);
+    mo = P_SpawnMissile(actor, target, MobjType::FatShot);
     (*mo).angle = (*mo)
         .angle
         .wrapping_add((FATSPREAD / 2 as c_int) as angle_t);
@@ -1582,9 +1572,9 @@ pub unsafe extern "C" fn A_SkullAttack(actor: *mut mobj_t) {
         - (*actor).z as c_int)
         / dist) as fixed_t;
 }
-/// Spawns a Lost Soul (`MT_SKULL`) at `angle` from `actor` and launches it at the target.
+/// Spawns a Lost Soul (`MobjType::Skull`) at `angle` from `actor` and launches it at the target.
 ///
-/// Counts all live `MT_SKULL` thinkers; if more than 20 already exist, does nothing.
+/// Counts all live `MobjType::Skull` thinkers; if more than 20 already exist, does nothing.
 /// Computes the spawn point `prestep` units ahead (4 + 1.5 * combined radii) to avoid
 /// spawning inside the Pain Elemental. If the skull cannot move at its spawn point
 /// (`P_TryMove` fails), it is instantly killed with 10000 damage instead. On success,
@@ -1609,7 +1599,7 @@ pub unsafe extern "C" fn A_PainShootSkull(actor: *mut mobj_t, angle: angle_t) {
             >(Some(
                 P_MobjThinker as unsafe extern "C" fn(*mut mobj_t) -> (),
             ))
-            && (*(currentthinker as *mut mobj_t)).type_ as c_uint == MT_SKULL as c_int as c_uint
+            && (*(currentthinker as *mut mobj_t)).type_ == MobjType::Skull
         {
             count += 1;
         }
@@ -1620,12 +1610,12 @@ pub unsafe extern "C" fn A_PainShootSkull(actor: *mut mobj_t, angle: angle_t) {
     }
     let an: angle_t = angle >> ANGLETOFINESHIFT;
     let prestep: c_int = 4 as c_int * FRACUNIT
-        + 3 as c_int * ((*(*actor).info).radius + mobjinfo[MT_SKULL as c_int as usize].radius)
+        + 3 as c_int * ((*(*actor).info).radius + mobjinfo[MobjType::Skull as usize].radius)
             / 2 as c_int;
     let x: fixed_t = (*actor).x + FixedMul(prestep as fixed_t, *finecosine.0.add(an as usize));
     let y: fixed_t = (*actor).y + FixedMul(prestep as fixed_t, finesine[an as usize]);
     let z: fixed_t = ((*actor).z as c_int + 8 as c_int * FRACUNIT) as fixed_t;
-    let newmobj: *mut mobj_t = P_SpawnMobj(x, y, z, MT_SKULL);
+    let newmobj: *mut mobj_t = P_SpawnMobj(x, y, z, MobjType::Skull);
     if P_TryMove(newmobj, (*newmobj).x, (*newmobj).y) == 0 {
         P_DamageMobj(newmobj, actor, actor, 10000 as c_int);
         return;
@@ -1678,9 +1668,7 @@ pub unsafe extern "C" fn A_Scream(actor: *mut mobj_t) {
         Sfx::Bgdth1 | Sfx::Bgdth2 => Sfx::Bgdth1 as c_int + P_Random() % 2 as c_int,
         s => s as c_int,
     };
-    if (*actor).type_ as c_uint == MT_SPIDER as c_int as c_uint
-        || (*actor).type_ as c_uint == MT_CYBORG as c_int as c_uint
-    {
+    if (*actor).type_ == MobjType::Spider || (*actor).type_ == MobjType::Cyborg {
         S_StartSound(std::ptr::null_mut::<c_void>(), sound);
     } else {
         S_StartSound(actor as *mut c_void, sound);
@@ -1741,23 +1729,23 @@ pub unsafe extern "C" fn A_Explode(thingy: *mut mobj_t) {
 /// # Safety
 ///
 /// Reads `gameversion`, `gameepisode`, and `gamemap` globals which must be initialised.
-unsafe extern "C" fn CheckBossEnd(motype: mobjtype_t) -> Boolean {
+unsafe extern "C" fn CheckBossEnd(motype: MobjType) -> Boolean {
     if (gameversion as c_uint) < exe_ultimate as c_int as c_uint {
         if gamemap != 8 as c_int {
             return Boolean::FALSE;
         }
-        if motype == MT_BRUISER && gameepisode != 1 as c_int {
+        if motype == MobjType::Bruiser && gameepisode != 1 as c_int {
             return Boolean::FALSE;
         }
         Boolean::TRUE
     } else {
         match gameepisode {
-            1 => Boolean::from(gamemap == 8 as c_int && motype == MT_BRUISER),
-            2 => Boolean::from(gamemap == 8 as c_int && motype == MT_CYBORG),
-            3 => Boolean::from(gamemap == 8 as c_int && motype == MT_SPIDER),
+            1 => Boolean::from(gamemap == 8 as c_int && motype == MobjType::Bruiser),
+            2 => Boolean::from(gamemap == 8 as c_int && motype == MobjType::Cyborg),
+            3 => Boolean::from(gamemap == 8 as c_int && motype == MobjType::Spider),
             4 => Boolean::from(
-                gamemap == 6 as c_int && motype == MT_CYBORG
-                    || gamemap == 8 as c_int && motype == MT_SPIDER,
+                gamemap == 6 as c_int && motype == MobjType::Cyborg
+                    || gamemap == 8 as c_int && motype == MobjType::Spider,
             ),
             _ => Boolean::from(gamemap == 8 as c_int),
         }
@@ -1803,9 +1791,7 @@ pub unsafe extern "C" fn A_BossDeath(mo: *mut mobj_t) {
         if gamemap != 7 as c_int {
             return;
         }
-        if (*mo).type_ as c_uint != MT_FATSO as c_int as c_uint
-            && (*mo).type_ as c_uint != MT_BABY as c_int as c_uint
-        {
+        if (*mo).type_ != MobjType::Fatso && (*mo).type_ != MobjType::Baby {
             return;
         }
     } else if CheckBossEnd((*mo).type_).is_false() {
@@ -1832,10 +1818,7 @@ pub unsafe extern "C" fn A_BossDeath(mo: *mut mobj_t) {
             ))
         {
             mo2 = th as *mut mobj_t;
-            if mo2 != mo
-                && (*mo2).type_ as c_uint == (*mo).type_ as c_uint
-                && (*mo2).health > 0 as c_int
-            {
+            if mo2 != mo && (*mo2).type_ == (*mo).type_ && (*mo2).health > 0 as c_int {
                 return;
             }
         }
@@ -1843,12 +1826,12 @@ pub unsafe extern "C" fn A_BossDeath(mo: *mut mobj_t) {
     }
     if gamemode as c_uint == commercial as c_int as c_uint {
         if gamemap == 7 as c_int {
-            if (*mo).type_ as c_uint == MT_FATSO as c_int as c_uint {
+            if (*mo).type_ == MobjType::Fatso {
                 junk.tag = 666 as c_short;
                 EV_DoFloor(&mut junk as *mut line_t, lowerFloorToLowest);
                 return;
             }
-            if (*mo).type_ as c_uint == MT_BABY as c_int as c_uint {
+            if (*mo).type_ == MobjType::Baby {
                 junk.tag = 667 as c_short;
                 EV_DoFloor(&mut junk as *mut line_t, raiseToTexture);
                 return;
@@ -1937,7 +1920,7 @@ pub unsafe extern "C" fn A_CloseShotgun2(player: *mut PlayerT, psp: *mut PspdefT
     S_StartSound((*player).mo as *mut c_void, Sfx::Dbcls as c_int);
     A_ReFire(player, psp);
 }
-/// Array of `MT_BOSSTARGET` map objects (Icon of Sin target spots) populated by `A_BrainAwake`.
+/// Array of `MobjType::BossTarget` map objects (Icon of Sin target spots) populated by `A_BrainAwake`.
 /// The brain cycles through these to choose spawn destinations. Has C linkage.
 #[no_mangle]
 pub static mut braintargets: [*mut mobj_t; 32] = [std::ptr::null_mut::<mobj_t>(); 32];
@@ -1948,7 +1931,7 @@ pub static mut numbraintargets: c_int = 0;
 /// Has C linkage.
 #[no_mangle]
 pub static mut braintargeton: c_int = 0 as c_int;
-/// Icon of Sin wake-up: scans the thinker list for `MT_BOSSTARGET` spots and plays `sfx_bossit`.
+/// Icon of Sin wake-up: scans the thinker list for `MobjType::BossTarget` spots and plays `sfx_bossit`.
 ///
 /// Populates `braintargets` and resets `numbraintargets`/`braintargeton` to 0.
 /// The target spots are placed by the level designer in the map; the brain cycles
@@ -1976,7 +1959,7 @@ pub unsafe extern "C" fn A_BrainAwake(_mo: *mut mobj_t) {
             ))
         {
             m = thinker as *mut mobj_t;
-            if (*m).type_ as c_uint == MT_BOSSTARGET as c_int as c_uint {
+            if (*m).type_ == MobjType::BossTarget {
                 braintargets[numbraintargets as usize] = m;
                 numbraintargets += 1;
             }
@@ -1996,7 +1979,7 @@ pub unsafe extern "C" fn A_BrainPain(_mo: *mut mobj_t) {
 }
 /// Icon of Sin death scream: spawns a row of exploding rockets across the brain's width.
 ///
-/// Spawns `MT_ROCKET` objects every 8 units from `mo->x - 196` to `mo->x + 320`,
+/// Spawns `MobjType::Rocket` objects every 8 units from `mo->x - 196` to `mo->x + 320`,
 /// each at a random height and with a random upward `momz`. Each rocket is immediately
 /// set to `S_BRAINEXPLODE1` with a randomised tic count for visual variety.
 /// Plays `sfx_bosdth` at full volume to conclude.
@@ -2018,7 +2001,7 @@ pub unsafe extern "C" fn A_BrainScream(mo: *mut mobj_t) {
     while x < (*mo).x as c_int + 320 as c_int * FRACUNIT {
         y = (*mo).y as c_int - 320 as c_int * FRACUNIT;
         z = 128 as c_int + P_Random() * 2 as c_int * FRACUNIT;
-        th = P_SpawnMobj(x as fixed_t, y as fixed_t, z as fixed_t, MT_ROCKET);
+        th = P_SpawnMobj(x as fixed_t, y as fixed_t, z as fixed_t, MobjType::Rocket);
         (*th).momz = (P_Random() * 512 as c_int) as fixed_t;
         P_SetMobjState(th, S_BRAINEXPLODE1);
         (*th).tics -= P_Random() & 7 as c_int;
@@ -2029,7 +2012,7 @@ pub unsafe extern "C" fn A_BrainScream(mo: *mut mobj_t) {
     }
     S_StartSound(std::ptr::null_mut::<c_void>(), Sfx::Bosdth as c_int);
 }
-/// Individual brain explosion particle: spawns one `MT_ROCKET` at a random horizontal offset.
+/// Individual brain explosion particle: spawns one `MobjType::Rocket` at a random horizontal offset.
 ///
 /// Called repeatedly by the `S_BRAINEXPLODE` state chain. Each invocation spawns a rocket
 /// with random X offset (±`P_Random*2048`) at the same Y as `mo`, at a random height
@@ -2044,7 +2027,7 @@ pub unsafe extern "C" fn A_BrainExplode(mo: *mut mobj_t) {
     let x: c_int = (*mo).x as c_int + (P_Random() - P_Random()) * 2048 as c_int;
     let y: c_int = (*mo).y as c_int;
     let z: c_int = 128 as c_int + P_Random() * 2 as c_int * FRACUNIT;
-    let th: *mut mobj_t = P_SpawnMobj(x as fixed_t, y as fixed_t, z as fixed_t, MT_ROCKET);
+    let th: *mut mobj_t = P_SpawnMobj(x as fixed_t, y as fixed_t, z as fixed_t, MobjType::Rocket);
     (*th).momz = (P_Random() * 512 as c_int) as fixed_t;
     P_SetMobjState(th, S_BRAINEXPLODE1);
     (*th).tics -= P_Random() & 7 as c_int;
@@ -2061,7 +2044,7 @@ pub unsafe extern "C" fn A_BrainExplode(mo: *mut mobj_t) {
 pub unsafe extern "C" fn A_BrainDie(_mo: *mut mobj_t) {
     G_ExitLevel();
 }
-/// Icon of Sin attack: launches a monster cube (`MT_SPAWNSHOT`) toward the next target spot.
+/// Icon of Sin attack: launches a monster cube (`MobjType::SpawnShot`) toward the next target spot.
 ///
 /// Alternates with a static `easy` flag so on easy skill every other attack is skipped.
 /// Picks `braintargets[braintargeton]` as the destination and advances `braintargeton`
@@ -2081,7 +2064,7 @@ pub unsafe extern "C" fn A_BrainSpit(mo: *mut mobj_t) {
     }
     let targ: *mut mobj_t = braintargets[braintargeton as usize];
     braintargeton = (braintargeton + 1 as c_int) % numbraintargets;
-    let newmobj: *mut mobj_t = P_SpawnMissile(mo, targ, MT_SPAWNSHOT);
+    let newmobj: *mut mobj_t = P_SpawnMissile(mo, targ, MobjType::SpawnShot);
     (*newmobj).target = targ;
     (*newmobj).reactiontime = ((*targ).y as c_int - (*mo).y as c_int)
         / (*newmobj).momy as c_int
@@ -2101,7 +2084,7 @@ pub unsafe extern "C" fn A_SpawnSound(mo: *mut mobj_t) {
 /// Monster cube arrival: materializes a random monster at the target spot when `reactiontime` hits 0.
 ///
 /// Decrements `reactiontime` each tic; returns immediately while still > 0. On arrival:
-/// 1. Spawns a `MT_SPAWNFIRE` teleport fog with `sfx_telept` at the target's location.
+/// 1. Spawns a `MobjType::SpawnFire` teleport fog with `sfx_telept` at the target's location.
 /// 2. Picks a random monster type via weighted probability table (Imp 50/256 through
 ///    Baron of Hell for top range).
 /// 3. Spawns the monster, calls `P_LookForPlayers` to awaken it.
@@ -2114,38 +2097,38 @@ pub unsafe extern "C" fn A_SpawnSound(mo: *mut mobj_t) {
 /// `mobj_t` (the boss target spot). Called from C via state-machine action pointer.
 #[no_mangle]
 pub unsafe extern "C" fn A_SpawnFly(mo: *mut mobj_t) {
-    let type_0: mobjtype_t;
+    let type_0: MobjType;
 
     (*mo).reactiontime -= 1;
     if (*mo).reactiontime != 0 {
         return;
     }
     let targ: *mut mobj_t = P_SubstNullMobj((*mo).target);
-    let fog: *mut mobj_t = P_SpawnMobj((*targ).x, (*targ).y, (*targ).z, MT_SPAWNFIRE);
+    let fog: *mut mobj_t = P_SpawnMobj((*targ).x, (*targ).y, (*targ).z, MobjType::SpawnFire);
     S_StartSound(fog as *mut c_void, Sfx::Telept as c_int);
     let r: c_int = P_Random();
     if r < 50 as c_int {
-        type_0 = MT_TROOP;
+        type_0 = MobjType::Troop;
     } else if r < 90 as c_int {
-        type_0 = MT_SERGEANT;
+        type_0 = MobjType::Sergeant;
     } else if r < 120 as c_int {
-        type_0 = MT_SHADOWS;
+        type_0 = MobjType::Shadows;
     } else if r < 130 as c_int {
-        type_0 = MT_PAIN;
+        type_0 = MobjType::Pain;
     } else if r < 160 as c_int {
-        type_0 = MT_HEAD;
+        type_0 = MobjType::Head;
     } else if r < 162 as c_int {
-        type_0 = MT_VILE;
+        type_0 = MobjType::Vile;
     } else if r < 172 as c_int {
-        type_0 = MT_UNDEAD;
+        type_0 = MobjType::Undead;
     } else if r < 192 as c_int {
-        type_0 = MT_BABY;
+        type_0 = MobjType::Baby;
     } else if r < 222 as c_int {
-        type_0 = MT_FATSO;
+        type_0 = MobjType::Fatso;
     } else if r < 246 as c_int {
-        type_0 = MT_KNIGHT;
+        type_0 = MobjType::Knight;
     } else {
-        type_0 = MT_BRUISER;
+        type_0 = MobjType::Bruiser;
     }
     let newmobj: *mut mobj_t = P_SpawnMobj((*targ).x, (*targ).y, (*targ).z, type_0);
     if P_LookForPlayers(newmobj, Boolean::TRUE).is_truthy() {

@@ -26,23 +26,24 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::d_player::{PlayerState, Weapon};
 use crate::i_error;
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr;
 
-use crate::doom::c_ffi::side_t;
-use crate::doom::c_ffi::{line_t, sector_t};
+use crate::doom::c_ffi::sector_t;
 use crate::doom::c_ffi::{SAVEGAME_EOF, VERSIONSIZE};
 use crate::doom::d_player::{
     players, PlayerT, PspdefT, TiccmdT, MAXPLAYERS, NUMAMMO, NUMCARDS, NUMPOWERS, NUMPSPRITES,
     NUMWEAPONS,
 };
-use crate::doom::info::{mobjinfo, states, MobjInfo, State, NUMMOBJTYPES, NUMSTATES};
+use crate::doom::info::{mobjinfo, states, MobjInfo, MobjType, State, NUMMOBJTYPES, NUMSTATES};
 use crate::doom::p_ceilng::{ceiling_t, P_AddActiveCeiling, T_MoveCeiling, MAXCEILINGS};
 use crate::doom::p_doors::{vldoor_t, T_VerticalDoor};
 use crate::doom::p_floor::{floormove_t, T_MoveFloor};
 use crate::doom::p_lights::{glow_t, lightflash_t, strobe_t, T_Glow, T_LightFlash, T_StrobeFlash};
 use crate::doom::p_plats::{plat_t, P_AddActivePlat, T_PlatRaise};
+use crate::doom::p_setup::{lines, numlines, numsectors, sectors, sides};
 use crate::doom::p_tick::{
     actionf_t, leveltime, thinker_t, thinkercap, P_AddThinker, P_InitThinkers,
 };
@@ -98,17 +99,6 @@ extern "C" {
     /// Returns the vanilla Doom version code (e.g. 109) used in the save
     /// header version string.
     fn G_VanillaVersionCode() -> c_int;
-
-    /// Global array of all map sectors; indexed by sector number.
-    static mut sectors: *mut sector_t;
-    /// Global array of all map linedefs; indexed by linedef number.
-    static mut lines: *mut line_t;
-    /// Global array of all map sidedefs; indexed by sidedef number.
-    static mut sides: *mut side_t;
-    /// Count of entries in `sectors`.
-    static mut numsectors: c_int;
-    /// Count of entries in `lines`.
-    static mut numlines: c_int;
 
     /// Path to the save-game directory (NUL-terminated C string); assigned
     /// from the command-line or platform default by `g_game.c`.
@@ -514,7 +504,7 @@ unsafe fn saveg_read_mobj_t(mobj: *mut c_void) {
     (*mo).validcount = saveg_read32() as c_int;
 
     // type
-    (*mo).type_ = saveg_read_enum() as c_int;
+    (*mo).type_ = MobjType::ALL[saveg_check_index(saveg_read_enum() as u32, NUMMOBJTYPES)];
 
     // info (raw pointer)
     (*mo).info = saveg_read32() as *mut MobjInfo;
@@ -777,7 +767,8 @@ unsafe fn saveg_read_player_t(pl: *mut PlayerT) {
     s.mo = saveg_read32() as *mut crate::doom::c_ffi::mobj_t;
 
     // playerstate
-    s.playerstate = saveg_read_enum() as c_int;
+    s.playerstate =
+        PlayerState::ALL[saveg_check_index(saveg_read_enum() as u32, PlayerState::ALL.len())];
 
     // cmd
     saveg_read_ticcmd_t(&mut s.cmd);
@@ -812,8 +803,9 @@ unsafe fn saveg_read_player_t(pl: *mut PlayerT) {
     }
 
     // readyweapon, pendingweapon
-    s.readyweapon = saveg_read_enum() as c_int;
-    s.pendingweapon = saveg_read_enum() as c_int;
+    s.readyweapon = Weapon::ALL[saveg_check_index(saveg_read_enum() as u32, NUMWEAPONS)];
+    // Any other number means "no change".
+    s.pendingweapon = Weapon::from_index(saveg_read_enum() as usize);
 
     // weaponowned[NUMWEAPONS]
     for i in 0..NUMWEAPONS {
@@ -897,7 +889,7 @@ unsafe fn saveg_write_player_t(pl: *const PlayerT) {
         saveg_write32(s.frags[i] as u32);
     }
     saveg_write_enum(s.readyweapon as u32);
-    saveg_write_enum(s.pendingweapon as u32);
+    saveg_write_enum(s.pendingweapon.map_or(NUMWEAPONS as u32, |w| w as u32));
     for i in 0..NUMWEAPONS {
         saveg_write32(s.weaponowned[i] as u32);
     }
@@ -1777,8 +1769,7 @@ pub unsafe extern "C" fn P_UnArchiveThinkers() {
                 P_SetThingPosition(mobj);
 
                 // rebuild info from mobjinfo
-                (*mo).info = &mut mobjinfo[saveg_check_index((*mo).type_ as u32, NUMMOBJTYPES)]
-                    as *mut MobjInfo;
+                (*mo).info = &mut mobjinfo[(*mo).type_ as usize] as *mut MobjInfo;
 
                 // rebuild floorz/ceilingz from subsector
                 let subsec = (*mo).subsector;

@@ -10,9 +10,9 @@
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
 use crate::doom::d_mode::sk_medium;
-use crate::doom::g_game::{
-    ga_loadgame, ga_nothing, ga_playdemo, GS_DEMOSCREEN, GS_FINALE, GS_INTERMISSION, GS_LEVEL,
-};
+use crate::doom::d_player::PlayerState;
+use crate::doom::g_game::{GameAction, GameState};
+
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr;
 
@@ -47,9 +47,7 @@ const HUSTR_KEYRED: c_char = b'r' as c_char;
 // ---------------------------------------------------------------------------
 
 /// C-compatible game state discriminant (`gamestate_t`).
-type gamestate_t = c_int;
 /// C-compatible pending game action discriminant (`gameaction_t`).
-type gameaction_t = c_int;
 /// C-compatible skill level discriminant (`skill_t`).
 type skill_t = c_int;
 /// Single byte, matching the C `byte` typedef.
@@ -145,9 +143,9 @@ pub static mut pagetic: c_int = 0;
 #[no_mangle]
 pub static mut pagename: *mut c_char = ptr::null_mut();
 
-/// Wipe gamestate for transition effects. -1 forces a wipe on next draw.
+/// Wipe gamestate for transition effects. `None` forces a wipe on next draw.
 #[no_mangle]
-pub static mut wipegamestate: c_int = GS_DEMOSCREEN;
+pub static mut wipegamestate: Option<GameState> = Some(GameState::DemoScreen);
 
 // D_Display static local state — these must persist across frames.
 /// Cached `viewactive` value from the previous frame.
@@ -159,7 +157,7 @@ static mut D_DISP_INHELPSCREENS: c_int = 0;
 /// Non-zero when the view fills the full screen (no status bar visible).
 static mut D_DISP_FULLSCREEN: c_int = 0;
 /// Game state from the previous frame; -1 forces border and palette redraws.
-static mut D_DISP_OLD_GAMESTATE: c_int = -1;
+static mut D_DISP_OLD_GAMESTATE: Option<GameState> = None;
 /// Remaining frames for which the view border must be redrawn.
 static mut D_DISP_BORDERDRAWCOUNT: c_int = 0;
 
@@ -571,18 +569,18 @@ pub extern "C" fn D_Display() {
         // Change the view size if needed
         if setsizeneeded.is_truthy() {
             R_ExecuteSetViewSize();
-            D_DISP_OLD_GAMESTATE = -1; // force background redraw
+            D_DISP_OLD_GAMESTATE = None; // force background redraw
             D_DISP_BORDERDRAWCOUNT = 3;
         }
 
         // Save the current screen if about to wipe
-        let wipe = gamestate != wipegamestate;
+        let wipe = Some(gamestate) != wipegamestate;
         if wipe {
             wipe_StartScreen(0, 0, SCREENWIDTH, SCREENHEIGHT);
         }
 
         // Buffered drawing based on game state
-        if gamestate == GS_LEVEL {
+        if gamestate == GameState::Level {
             if gametic == 0 {
                 // Skip level rendering
             } else {
@@ -598,11 +596,11 @@ pub extern "C" fn D_Display() {
                 ST_Drawer(Boolean::from(viewheight == 200), Boolean::from(redrawsbar));
                 D_DISP_FULLSCREEN = (viewheight == 200) as c_int;
             }
-        } else if gamestate == GS_INTERMISSION {
+        } else if gamestate == GameState::Intermission {
             WI_Drawer();
-        } else if gamestate == GS_FINALE {
+        } else if gamestate == GameState::Finale {
             F_Drawer();
-        } else if gamestate == GS_DEMOSCREEN {
+        } else if gamestate == GameState::DemoScreen {
             D_PageDrawer();
         }
 
@@ -610,30 +608,30 @@ pub extern "C" fn D_Display() {
         I_UpdateNoBlit();
 
         // Draw the view directly
-        if gamestate == GS_LEVEL && automapactive == 0 && gametic != 0 {
+        if gamestate == GameState::Level && automapactive == 0 && gametic != 0 {
             let dp = displayplayer as usize;
             if dp < MAXPLAYERS {
                 R_RenderPlayerView(std::ptr::addr_of_mut!(players[dp]));
             }
         }
         // Also drawn over the automap (map title and messages).
-        if gamestate == GS_LEVEL && gametic != 0 {
+        if gamestate == GameState::Level && gametic != 0 {
             HU_Drawer();
         }
 
         // Set palette on state change (non-level states)
-        if gamestate != GS_LEVEL && gamestate != D_DISP_OLD_GAMESTATE {
+        if gamestate != GameState::Level && Some(gamestate) != D_DISP_OLD_GAMESTATE {
             I_SetPalette(W_CacheLumpName(c"PLAYPAL".as_ptr(), PU_CACHE) as *mut byte);
         }
 
         // See if the border needs to be initially drawn
-        if gamestate == GS_LEVEL && D_DISP_OLD_GAMESTATE != GS_LEVEL {
+        if gamestate == GameState::Level && D_DISP_OLD_GAMESTATE != Some(GameState::Level) {
             D_DISP_VIEWACTIVE = 0;
             R_FillBackScreen();
         }
 
         // See if the border needs to be updated
-        if gamestate == GS_LEVEL && automapactive == 0 && scaledviewwidth != 320 {
+        if gamestate == GameState::Level && automapactive == 0 && scaledviewwidth != 320 {
             if menuactive != 0 || D_DISP_MENUACTIVE != 0 || D_DISP_VIEWACTIVE == 0 {
                 D_DISP_BORDERDRAWCOUNT = 3;
             }
@@ -652,8 +650,8 @@ pub extern "C" fn D_Display() {
         D_DISP_MENUACTIVE = menuactive;
         D_DISP_VIEWACTIVE = viewactive;
         D_DISP_INHELPSCREENS = inhelpscreens;
-        D_DISP_OLD_GAMESTATE = gamestate;
-        wipegamestate = gamestate;
+        D_DISP_OLD_GAMESTATE = Some(gamestate);
+        wipegamestate = Some(gamestate);
 
         // Draw pause pic
         if paused != 0 {
@@ -813,7 +811,9 @@ extern "C" fn D_GrabMouseCallback() -> Boolean {
         // Only grab mouse when playing levels (but not demos)
         let demoplayback_val: c_int = demoplayback;
         let advancedemo_val: c_int = advancedemo;
-        Boolean::from(gamestate == GS_LEVEL && demoplayback_val == 0 && advancedemo_val == 0)
+        Boolean::from(
+            gamestate == GameState::Level && demoplayback_val == 0 && advancedemo_val == 0,
+        )
     }
 }
 
@@ -858,7 +858,7 @@ pub extern "C" fn D_DoomLoop() {
     unsafe {
         if bfgedition != 0 {
             let is_recording = demorecording;
-            let is_playdemo = gameaction == ga_playdemo;
+            let is_playdemo = gameaction == GameAction::PlayDemo;
             if is_recording != 0 || is_playdemo || netgame != 0 {
                 eprintln!(
                     " WARNING: You are playing using one of the Doom Classic\n\
@@ -895,7 +895,7 @@ pub extern "C" fn D_DoomLoop() {
         D_StartGameLoop();
 
         if testcontrols != 0 {
-            wipegamestate = gamestate;
+            wipegamestate = Some(gamestate);
         }
 
         doomgeneric_Tick();
@@ -937,16 +937,15 @@ pub extern "C" fn D_AdvanceDemo() {
 #[no_mangle]
 pub extern "C" fn D_DoAdvanceDemo() {
     unsafe {
-        // Set player state to live (PST_LIVE = 1)
         let cp = consoleplayer;
         if cp >= 0 && (cp as usize) < MAXPLAYERS {
-            players[cp as usize].playerstate = 1;
+            players[cp as usize].playerstate = PlayerState::Live; // not reborn
         }
 
         advancedemo = 0;
         usergame = 0;
         paused = 0;
-        gameaction = ga_nothing;
+        gameaction = GameAction::Nothing;
 
         // Ultimate and Final Doom play a fourth demo. TNT and Plutonia do not
         // contain it, and the original game crashes there; skip it instead.
@@ -962,7 +961,7 @@ pub extern "C" fn D_DoAdvanceDemo() {
                 } else {
                     pagetic = 170;
                 }
-                gamestate = GS_DEMOSCREEN;
+                gamestate = GameState::DemoScreen;
                 pagename = c"TITLEPIC".as_ptr().cast_mut();
                 if gamemode == d_mode::commercial {
                     S_StartMusic(Mus::Dm2ttl as c_int);
@@ -975,14 +974,14 @@ pub extern "C" fn D_DoAdvanceDemo() {
             }
             2 => {
                 pagetic = 200;
-                gamestate = GS_DEMOSCREEN;
+                gamestate = GameState::DemoScreen;
                 pagename = c"CREDIT".as_ptr().cast_mut();
             }
             3 => {
                 G_DeferedPlayDemo(c"demo2".as_ptr());
             }
             4 => {
-                gamestate = GS_DEMOSCREEN;
+                gamestate = GameState::DemoScreen;
                 if gamemode == d_mode::commercial {
                     pagetic = TICRATE * 11;
                     pagename = c"TITLEPIC".as_ptr().cast_mut();
@@ -1020,7 +1019,7 @@ pub extern "C" fn D_DoAdvanceDemo() {
 #[no_mangle]
 pub extern "C" fn D_StartTitle() {
     unsafe {
-        gameaction = ga_nothing;
+        gameaction = GameAction::Nothing;
         demosequence = -1;
         D_AdvanceDemo();
     }
@@ -1618,7 +1617,7 @@ pub extern "C" fn D_DoomMain() {
         }
 
         // Start new game or title screen
-        if gameaction != ga_loadgame {
+        if gameaction != GameAction::LoadGame {
             if autostart != 0 || netgame != 0 {
                 G_InitNew(startskill, startepisode, startmap);
             } else {
@@ -1657,11 +1656,11 @@ mod tests {
         }
     }
 
-    /// Verify `wipegamestate` starts at `GS_DEMOSCREEN` so the first frame always wipes.
+    /// Verify `wipegamestate` starts at `GameState::DemoScreen` so the first frame always wipes.
     #[test]
     fn wipegamestate_default() {
         unsafe {
-            assert_eq!(wipegamestate, GS_DEMOSCREEN);
+            assert_eq!(wipegamestate, Some(GameState::DemoScreen));
         }
     }
 

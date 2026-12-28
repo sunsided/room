@@ -2089,7 +2089,7 @@ pub unsafe extern "C" fn WI_unloadData() {
 /// Draw the intermission screen for the current frame.
 ///
 /// Dispatches to the appropriate draw function based on `state` and `deathmatch`/`netgame` flags.
-/// Called by `D_Display` in `d_main.c` every frame while `gamestate == GS_INTERMISSION`.
+/// Called by `D_Display` in `d_main.c` every frame while `gamestate == GameState::Intermission`.
 ///
 /// # Safety
 ///

@@ -8,12 +8,7 @@
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
 use crate::doom::d_mode::{commercial, exe_chex, sk_baby, sk_nightmare};
-use crate::doom::d_player::{
-    am_cell, am_clip, am_misl, am_noammo, am_shell, it_bluecard, it_blueskull, it_redcard,
-    it_redskull, it_yellowcard, it_yellowskull, pw_allmap, pw_infrared, pw_invisibility,
-    pw_invulnerability, pw_ironfeet, pw_strength, wp_bfg, wp_chaingun, wp_chainsaw, wp_fist,
-    wp_missile, wp_pistol, wp_plasma, wp_shotgun, wp_supershotgun, NUMAMMO,
-};
+use crate::doom::d_player::{Ammo, Card, PlayerState, Power, Weapon, NUMAMMO};
 use crate::doom::p_mobj::ONFLOORZ;
 use crate::doom::sounds::Sfx;
 use std::ffi::c_char;
@@ -229,7 +224,7 @@ use crate::doom::s_sound::S_StartSound;
 // ---------------------------------------------------------------------------
 
 /// Maximum ammo capacity for each ammo type when the player has no backpack.
-/// Indexed by `am_clip`, `am_shell`, `am_cell`, `am_misl` (0-3).
+/// Indexed by `Ammo::Clip`, `Ammo::Shell`, `Ammo::Cell`, `Ammo::Missile` (0-3).
 /// Matches `maxammo[]` in `p_inter.c`.
 #[no_mangle]
 pub static mut maxammo: [c_int; NUMAMMO] = [200, 50, 300, 50];
@@ -252,7 +247,7 @@ pub static mut clipammo: [c_int; NUMAMMO] = [10, 4, 20, 1];
 /// levels `sk_baby` and `sk_nightmare` the final count is doubled.
 ///
 /// Returns `1` if any ammo was actually added; `0` if the player was
-/// already at maximum or the ammo type is `am_noammo`.  As a side-effect,
+/// already at maximum.  As a side-effect,
 /// if the player had zero ammo of this type before the pickup, a more
 /// appropriate weapon may be queued as `pendingweapon`.
 ///
@@ -262,20 +257,14 @@ pub static mut clipammo: [c_int; NUMAMMO] = [10, 4, 20, 1];
 /// Global mutable statics `maxammo`, `clipammo`, `gameskill` must only be
 /// accessed from the game-logic thread.
 #[no_mangle]
-pub unsafe extern "C" fn P_GiveAmmo(player: *mut PlayerT, ammo: c_int, num: c_int) -> c_int {
+pub unsafe extern "C" fn P_GiveAmmo(player: *mut PlayerT, ammo: Ammo, num: c_int) -> c_int {
     p_give_ammo(&mut *player, ammo, num)
 }
 
 /// Rust-side body of [`P_GiveAmmo`]. Takes `&mut PlayerT` so callers can
 /// pass an existing borrow without re-deriving a second `&mut` from the
 /// same raw pointer (which would violate aliasing rules).
-unsafe fn p_give_ammo(player: &mut PlayerT, ammo: c_int, mut num: c_int) -> c_int {
-    if ammo == am_noammo {
-        return 0;
-    }
-    if ammo > NUMAMMO as c_int {
-        i_error!("P_GiveAmmo: bad type");
-    }
+unsafe fn p_give_ammo(player: &mut PlayerT, ammo: Ammo, mut num: c_int) -> c_int {
     let idx = ammo as usize;
     if player.ammo[idx] == player.maxammo[idx] {
         return 0;
@@ -297,29 +286,30 @@ unsafe fn p_give_ammo(player: &mut PlayerT, ammo: c_int, mut num: c_int) -> c_in
         return 1;
     }
     match ammo {
-        am_clip if player.readyweapon == wp_fist => {
-            if player.weaponowned[wp_chaingun as usize] != 0 {
-                player.pendingweapon = wp_chaingun;
+        Ammo::Clip if player.readyweapon == Weapon::Fist => {
+            if player.weaponowned[Weapon::Chaingun as usize] != 0 {
+                player.pendingweapon = Some(Weapon::Chaingun);
             } else {
-                player.pendingweapon = wp_pistol;
+                player.pendingweapon = Some(Weapon::Pistol);
             }
         }
-        am_shell
-            if (player.readyweapon == wp_fist || player.readyweapon == wp_pistol)
-                && player.weaponowned[wp_shotgun as usize] != 0 =>
+        Ammo::Shell
+            if (player.readyweapon == Weapon::Fist || player.readyweapon == Weapon::Pistol)
+                && player.weaponowned[Weapon::Shotgun as usize] != 0 =>
         {
-            player.pendingweapon = wp_shotgun;
+            player.pendingweapon = Some(Weapon::Shotgun);
         }
-        am_cell
-            if (player.readyweapon == wp_fist || player.readyweapon == wp_pistol)
-                && player.weaponowned[wp_plasma as usize] != 0 =>
+        Ammo::Cell
+            if (player.readyweapon == Weapon::Fist || player.readyweapon == Weapon::Pistol)
+                && player.weaponowned[Weapon::Plasma as usize] != 0 =>
         {
-            player.pendingweapon = wp_plasma;
+            player.pendingweapon = Some(Weapon::Plasma);
         }
-        am_misl
-            if player.readyweapon == wp_fist && player.weaponowned[wp_missile as usize] != 0 =>
+        Ammo::Missile
+            if player.readyweapon == Weapon::Fist
+                && player.weaponowned[Weapon::Missile as usize] != 0 =>
         {
-            player.pendingweapon = wp_missile;
+            player.pendingweapon = Some(Weapon::Missile);
         }
         _ => {}
     }
@@ -348,7 +338,7 @@ unsafe fn p_give_ammo(player: &mut PlayerT, ammo: c_int, mut num: c_int) -> c_in
 #[no_mangle]
 pub unsafe extern "C" fn P_GiveWeapon(
     player: *mut PlayerT,
-    weapon: c_int,
+    weapon: Weapon,
     dropped: c_int,
 ) -> c_int {
     p_give_weapon(&mut *player, weapon, dropped)
@@ -357,7 +347,7 @@ pub unsafe extern "C" fn P_GiveWeapon(
 /// Rust-side body of [`P_GiveWeapon`]. Takes `&mut PlayerT` so callers can
 /// pass an existing borrow; avoids re-deriving a second `&mut` from the
 /// same raw pointer.
-unsafe fn p_give_weapon(player: &mut PlayerT, weapon: c_int, dropped: c_int) -> c_int {
+unsafe fn p_give_weapon(player: &mut PlayerT, weapon: Weapon, dropped: c_int) -> c_int {
     let widx = weapon as usize;
     let ammo_kind = weaponinfo[widx].ammo;
     if netgame != 0 && deathmatch != 2 && dropped == 0 {
@@ -366,12 +356,10 @@ unsafe fn p_give_weapon(player: &mut PlayerT, weapon: c_int, dropped: c_int) -> 
         }
         player.bonuscount += BONUSADD;
         player.weaponowned[widx] = 1;
-        if deathmatch != 0 {
-            p_give_ammo(player, ammo_kind, 5);
-        } else {
-            p_give_ammo(player, ammo_kind, 2);
+        if let Some(ammo) = ammo_kind {
+            p_give_ammo(player, ammo, if deathmatch != 0 { 5 } else { 2 });
         }
-        player.pendingweapon = weapon;
+        player.pendingweapon = Some(weapon);
         let player_ptr = player as *mut PlayerT;
         if std::ptr::eq(
             player_ptr,
@@ -381,14 +369,9 @@ unsafe fn p_give_weapon(player: &mut PlayerT, weapon: c_int, dropped: c_int) -> 
         }
         return 0;
     }
-    let gaveammo: c_int = if ammo_kind != am_noammo {
-        if dropped != 0 {
-            p_give_ammo(player, ammo_kind, 1)
-        } else {
-            p_give_ammo(player, ammo_kind, 2)
-        }
-    } else {
-        0
+    let gaveammo = match ammo_kind {
+        Some(ammo) => p_give_ammo(player, ammo, if dropped != 0 { 1 } else { 2 }),
+        None => 0,
     };
     let gaveweapon: c_int;
     if player.weaponowned[widx] != 0 {
@@ -396,7 +379,7 @@ unsafe fn p_give_weapon(player: &mut PlayerT, weapon: c_int, dropped: c_int) -> 
     } else {
         gaveweapon = 1;
         player.weaponowned[widx] = 1;
-        player.pendingweapon = weapon;
+        player.pendingweapon = Some(weapon);
     }
     (gaveweapon != 0 || gaveammo != 0) as c_int
 }
@@ -478,13 +461,13 @@ fn p_give_armor(player: &mut PlayerT, armortype: c_int) -> c_int {
 ///
 /// `player` must be a valid, non-null pointer to a live `PlayerT`.
 #[no_mangle]
-pub unsafe extern "C" fn P_GiveCard(player: *mut PlayerT, card: c_int) {
-    p_give_card(&mut *player, card as usize)
+pub unsafe extern "C" fn P_GiveCard(player: *mut PlayerT, card: Card) {
+    p_give_card(&mut *player, card)
 }
 
 /// Rust-side body of [`P_GiveCard`]. See [`p_give_ammo`] for rationale.
-fn p_give_card(player: &mut PlayerT, card: usize) {
-    let idx = card;
+fn p_give_card(player: &mut PlayerT, card: Card) {
+    let idx = card as usize;
     if player.cards[idx] != 0 {
         return;
     }
@@ -508,42 +491,34 @@ fn p_give_card(player: &mut PlayerT, card: usize) {
 /// # Safety
 ///
 /// `player` must be a valid, non-null pointer to a live `PlayerT`, and for
-/// `pw_invisibility`, `player.mo` must also be valid.
+/// `Power::Invisibility`, `player.mo` must also be valid.
 #[no_mangle]
-pub unsafe extern "C" fn P_GivePower(player: *mut PlayerT, power: c_int) -> c_int {
+pub unsafe extern "C" fn P_GivePower(player: *mut PlayerT, power: Power) -> c_int {
     p_give_power(&mut *player, power)
 }
 
 /// Rust-side body of [`P_GivePower`]. See [`p_give_ammo`] for rationale.
-unsafe fn p_give_power(player: &mut PlayerT, power: c_int) -> c_int {
-    let power = power as usize;
-    if power == pw_invulnerability {
-        player.powers[power] = INVULNTICS;
-        return 1;
-    }
-    if power == pw_invisibility {
-        player.powers[power] = INVISTICS;
-        let mo = &mut *player.mo;
-        mo.flags |= MF_SHADOW;
-        return 1;
-    }
-    if power == pw_infrared {
-        player.powers[power] = INFRATICS;
-        return 1;
-    }
-    if power == pw_ironfeet {
-        player.powers[power] = IRONTICS;
-        return 1;
-    }
-    if power == pw_strength {
-        p_give_body(player, 100);
-        player.powers[power] = 1;
-        return 1;
-    }
-    if player.powers[power] != 0 {
-        return 0;
-    }
-    player.powers[power] = 1;
+unsafe fn p_give_power(player: &mut PlayerT, power: Power) -> c_int {
+    let tics = match power {
+        Power::Invulnerability => INVULNTICS,
+        Power::Invisibility => {
+            (*player.mo).flags |= MF_SHADOW;
+            INVISTICS
+        }
+        Power::Infrared => INFRATICS,
+        Power::IronFeet => IRONTICS,
+        Power::Strength => {
+            p_give_body(player, 100);
+            1
+        }
+        Power::AllMap => {
+            if player.powers[power as usize] != 0 {
+                return 0;
+            }
+            1
+        }
+    };
+    player.powers[power as usize] = tics;
     1
 }
 
@@ -670,55 +645,55 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
         }
         // cards
         SPR_BKEY => {
-            if player.cards[it_bluecard as usize] == 0 {
+            if player.cards[Card::BlueCard as usize] == 0 {
                 player.message = GOTBLUECARD;
             }
-            p_give_card(player, it_bluecard);
+            p_give_card(player, Card::BlueCard);
             if netgame != 0 {
                 return;
             }
         }
         SPR_YKEY => {
-            if player.cards[it_yellowcard as usize] == 0 {
+            if player.cards[Card::YellowCard as usize] == 0 {
                 player.message = GOTYELWCARD;
             }
-            p_give_card(player, it_yellowcard);
+            p_give_card(player, Card::YellowCard);
             if netgame != 0 {
                 return;
             }
         }
         SPR_RKEY => {
-            if player.cards[it_redcard as usize] == 0 {
+            if player.cards[Card::RedCard as usize] == 0 {
                 player.message = GOTREDCARD;
             }
-            p_give_card(player, it_redcard);
+            p_give_card(player, Card::RedCard);
             if netgame != 0 {
                 return;
             }
         }
         SPR_BSKU => {
-            if player.cards[it_blueskull as usize] == 0 {
+            if player.cards[Card::BlueSkull as usize] == 0 {
                 player.message = GOTBLUESKUL;
             }
-            p_give_card(player, it_blueskull);
+            p_give_card(player, Card::BlueSkull);
             if netgame != 0 {
                 return;
             }
         }
         SPR_YSKU => {
-            if player.cards[it_yellowskull as usize] == 0 {
+            if player.cards[Card::YellowSkull as usize] == 0 {
                 player.message = GOTYELWSKUL;
             }
-            p_give_card(player, it_yellowskull);
+            p_give_card(player, Card::YellowSkull);
             if netgame != 0 {
                 return;
             }
         }
         SPR_RSKU => {
-            if player.cards[it_redskull as usize] == 0 {
+            if player.cards[Card::RedSkull as usize] == 0 {
                 player.message = GOTREDSKULL;
             }
-            p_give_card(player, it_redskull);
+            p_give_card(player, Card::RedSkull);
             if netgame != 0 {
                 return;
             }
@@ -742,45 +717,45 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
         }
         // power ups
         SPR_PINV => {
-            if p_give_power(player, pw_invulnerability as c_int) == 0 {
+            if p_give_power(player, Power::Invulnerability) == 0 {
                 return;
             }
             player.message = GOTINVUL;
             sound = Sfx::Getpow as c_int;
         }
         SPR_PSTR => {
-            if p_give_power(player, pw_strength as c_int) == 0 {
+            if p_give_power(player, Power::Strength) == 0 {
                 return;
             }
             player.message = GOTBERSERK;
-            if player.readyweapon != wp_fist {
-                player.pendingweapon = wp_fist;
+            if player.readyweapon != Weapon::Fist {
+                player.pendingweapon = Some(Weapon::Fist);
             }
             sound = Sfx::Getpow as c_int;
         }
         SPR_PINS => {
-            if p_give_power(player, pw_invisibility as c_int) == 0 {
+            if p_give_power(player, Power::Invisibility) == 0 {
                 return;
             }
             player.message = GOTINVIS;
             sound = Sfx::Getpow as c_int;
         }
         SPR_SUIT => {
-            if p_give_power(player, pw_ironfeet as c_int) == 0 {
+            if p_give_power(player, Power::IronFeet) == 0 {
                 return;
             }
             player.message = GOTSUIT;
             sound = Sfx::Getpow as c_int;
         }
         SPR_PMAP => {
-            if p_give_power(player, pw_allmap as c_int) == 0 {
+            if p_give_power(player, Power::AllMap) == 0 {
                 return;
             }
             player.message = GOTMAP;
             sound = Sfx::Getpow as c_int;
         }
         SPR_PVIS => {
-            if p_give_power(player, pw_infrared as c_int) == 0 {
+            if p_give_power(player, Power::Infrared) == 0 {
                 return;
             }
             player.message = GOTVISOR;
@@ -793,49 +768,49 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
             } else {
                 1
             };
-            if p_give_ammo(player, am_clip, amount) == 0 {
+            if p_give_ammo(player, Ammo::Clip, amount) == 0 {
                 return;
             }
             player.message = GOTCLIP;
         }
         SPR_AMMO => {
-            if p_give_ammo(player, am_clip, 5) == 0 {
+            if p_give_ammo(player, Ammo::Clip, 5) == 0 {
                 return;
             }
             player.message = GOTCLIPBOX;
         }
         SPR_ROCK => {
-            if p_give_ammo(player, am_misl, 1) == 0 {
+            if p_give_ammo(player, Ammo::Missile, 1) == 0 {
                 return;
             }
             player.message = GOTROCKET;
         }
         SPR_BROK => {
-            if p_give_ammo(player, am_misl, 5) == 0 {
+            if p_give_ammo(player, Ammo::Missile, 5) == 0 {
                 return;
             }
             player.message = GOTROCKBOX;
         }
         SPR_CELL => {
-            if p_give_ammo(player, am_cell, 1) == 0 {
+            if p_give_ammo(player, Ammo::Cell, 1) == 0 {
                 return;
             }
             player.message = GOTCELL;
         }
         SPR_CELP => {
-            if p_give_ammo(player, am_cell, 5) == 0 {
+            if p_give_ammo(player, Ammo::Cell, 5) == 0 {
                 return;
             }
             player.message = GOTCELLBOX;
         }
         SPR_SHEL => {
-            if p_give_ammo(player, am_shell, 1) == 0 {
+            if p_give_ammo(player, Ammo::Shell, 1) == 0 {
                 return;
             }
             player.message = GOTSHELLS;
         }
         SPR_SBOX => {
-            if p_give_ammo(player, am_shell, 5) == 0 {
+            if p_give_ammo(player, Ammo::Shell, 5) == 0 {
                 return;
             }
             player.message = GOTSHELLBOX;
@@ -847,14 +822,14 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
                 }
                 player.backpack = 1;
             }
-            for i in 0..NUMAMMO {
-                p_give_ammo(player, i as c_int, 1);
+            for &ammo in Ammo::ALL {
+                p_give_ammo(player, ammo, 1);
             }
             player.message = GOTBACKPACK;
         }
         // weapons
         SPR_BFUG => {
-            if p_give_weapon(player, wp_bfg, 0) == 0 {
+            if p_give_weapon(player, Weapon::Bfg, 0) == 0 {
                 return;
             }
             player.message = GOTBFG9000;
@@ -863,7 +838,7 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
         SPR_MGUN => {
             if p_give_weapon(
                 player,
-                wp_chaingun,
+                Weapon::Chaingun,
                 ((special_flags & MF_DROPPED) != 0) as c_int,
             ) == 0
             {
@@ -873,21 +848,21 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
             sound = Sfx::Wpnup as c_int;
         }
         SPR_CSAW => {
-            if p_give_weapon(player, wp_chainsaw, 0) == 0 {
+            if p_give_weapon(player, Weapon::Chainsaw, 0) == 0 {
                 return;
             }
             player.message = GOTCHAINSAW;
             sound = Sfx::Wpnup as c_int;
         }
         SPR_LAUN => {
-            if p_give_weapon(player, wp_missile, 0) == 0 {
+            if p_give_weapon(player, Weapon::Missile, 0) == 0 {
                 return;
             }
             player.message = GOTLAUNCHER;
             sound = Sfx::Wpnup as c_int;
         }
         SPR_PLAS => {
-            if p_give_weapon(player, wp_plasma, 0) == 0 {
+            if p_give_weapon(player, Weapon::Plasma, 0) == 0 {
                 return;
             }
             player.message = GOTPLASMA;
@@ -896,7 +871,7 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
         SPR_SHOT => {
             if p_give_weapon(
                 player,
-                wp_shotgun,
+                Weapon::Shotgun,
                 ((special_flags & MF_DROPPED) != 0) as c_int,
             ) == 0
             {
@@ -908,7 +883,7 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
         SPR_SGN2 => {
             if p_give_weapon(
                 player,
-                wp_supershotgun,
+                Weapon::SuperShotgun,
                 ((special_flags & MF_DROPPED) != 0) as c_int,
             ) == 0
             {
@@ -950,11 +925,11 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
 /// updated.  If `source` is null in a single-player game, `players[0]`
 /// still gets the kill credit (e.g. barrel chain-kills).
 ///
-/// Weapon drops: `MT_WOLFSS` / `MT_POSSESSED` drop `MT_CLIP`;
-/// `MT_SHOTGUY` drops `MT_SHOTGUN`; `MT_CHAINGUY` drops `MT_CHAINGUN`.
+/// Weapon drops: `MobjType::WolfSs` / `MobjType::Possessed` drop `MobjType::Clip`;
+/// `MobjType::ShotGuy` drops `MobjType::Shotgun`; `MobjType::ChainGuy` drops `MobjType::Chaingun`.
 /// No items are dropped in Chex Quest.
 ///
-/// If `target` is a player, the player enters `PST_DEAD`, the automap is
+/// If `target` is a player, the player enters `PlayerState::Dead`, the automap is
 /// stopped for the console player, and `P_DropWeapon` is called.
 ///
 /// # Safety
@@ -966,7 +941,7 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
 pub unsafe extern "C" fn P_KillMobj(source: *mut mobj_t, target: *mut mobj_t) {
     let info = (*target).info;
     (*target).flags &= !(MF_SHOOTABLE | MF_FLOAT | MF_SKULLFLY);
-    if (*target).type_ != MT_SKULL {
+    if (*target).type_ != MobjType::Skull {
         (*target).flags &= !MF_NOGRAVITY;
     }
     (*target).flags |= MF_CORPSE | MF_DROPOFF;
@@ -993,7 +968,7 @@ pub unsafe extern "C" fn P_KillMobj(source: *mut mobj_t, target: *mut mobj_t) {
             (*target_player).frags[idx] += 1;
         }
         (*target).flags &= !MF_SOLID;
-        (*target_player).playerstate = 1; // PST_DEAD
+        (*target_player).playerstate = PlayerState::Dead;
         P_DropWeapon(target_player);
         if std::ptr::eq(
             target_player,
@@ -1018,10 +993,10 @@ pub unsafe extern "C" fn P_KillMobj(source: *mut mobj_t, target: *mut mobj_t) {
         return;
     }
 
-    let item: c_int = match (*target).type_ {
-        MT_WOLFSS | MT_POSSESSED => MT_CLIP,
-        MT_SHOTGUY => MT_SHOTGUN,
-        MT_CHAINGUY => MT_CHAINGUN,
+    let item = match (*target).type_ {
+        MobjType::WolfSs | MobjType::Possessed => MobjType::Clip,
+        MobjType::ShotGuy => MobjType::Shotgun,
+        MobjType::ChainGuy => MobjType::Chaingun,
         _ => return,
     };
 
@@ -1090,7 +1065,7 @@ pub unsafe extern "C" fn P_DamageMobj(
         && ((*target).flags & MF_NOCLIP) == 0
         && (source.is_null()
             || (*source).player.is_null()
-            || (*(*source).player).readyweapon != wp_chainsaw)
+            || (*(*source).player).readyweapon != Weapon::Chainsaw)
     {
         let mut ang = R_PointToAngle2((*inflictor).x, (*inflictor).y, (*target).x, (*target).y);
         let info = (*target).info;
@@ -1118,7 +1093,8 @@ pub unsafe extern "C" fn P_DamageMobj(
         }
 
         if damage < 1000
-            && (((*player).cheats & CF_GODMODE) != 0 || (*player).powers[pw_invulnerability] != 0)
+            && (((*player).cheats & CF_GODMODE) != 0
+                || (*player).powers[Power::Invulnerability as usize] != 0)
         {
             return;
         }
@@ -1169,10 +1145,10 @@ pub unsafe extern "C" fn P_DamageMobj(
 
     (*target).reactiontime = 0;
 
-    if ((*target).threshold == 0 || (*target).type_ == MT_VILE)
+    if ((*target).threshold == 0 || (*target).type_ == MobjType::Vile)
         && !source.is_null()
         && source != target
-        && (*source).type_ != MT_VILE
+        && (*source).type_ != MobjType::Vile
     {
         (*target).target = source;
         (*target).threshold = BASETHRESHOLD;
@@ -1228,7 +1204,6 @@ mod tests {
         assert_eq!(INVISTICS, 2100);
         assert_eq!(INFRATICS, 4200);
         assert_eq!(IRONTICS, 2100);
-        assert_eq!(am_noammo, 5);
         assert_eq!(MF_DROPPED, 0x00020000);
         assert_eq!(MF_COUNTITEM, 0x00800000);
         assert_eq!(MF_SHOOTABLE, 4);

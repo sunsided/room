@@ -17,9 +17,8 @@
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
 use crate::doom::info::{
-    MF_DROPOFF, MF_DROPPED, MF_FLOAT, MF_MISSILE, MF_NOBLOOD, MF_NOCLIP, MF_PICKUP, MF_SHOOTABLE,
-    MF_SKULLFLY, MF_SOLID, MF_SPECIAL, MF_TELEPORT, MT_BLOOD, MT_BRUISER, MT_CYBORG, MT_KNIGHT,
-    MT_PLAYER, MT_SPIDER,
+    MobjType, MF_DROPOFF, MF_DROPPED, MF_FLOAT, MF_MISSILE, MF_NOBLOOD, MF_NOCLIP, MF_PICKUP,
+    MF_SHOOTABLE, MF_SKULLFLY, MF_SOLID, MF_SPECIAL, MF_TELEPORT,
 };
 use crate::doom::statenum::S_GIBS;
 use std::ffi::{c_int, c_uint, c_void};
@@ -387,13 +386,13 @@ pub unsafe extern "C" fn PIT_CheckThing(thing: *mut mobj_t) -> c_uint {
             let target_type = (*target).type_;
             let thing_type = thing.type_;
             if target_type == thing_type
-                || (target_type == MT_KNIGHT && thing_type == MT_BRUISER)
-                || (target_type == MT_BRUISER && thing_type == MT_KNIGHT)
+                || (target_type == MobjType::Knight && thing_type == MobjType::Bruiser)
+                || (target_type == MobjType::Bruiser && thing_type == MobjType::Knight)
             {
                 if std::ptr::eq(thing, target) {
                     return 1;
                 }
-                if thing_type != MT_PLAYER && DEH_DEFAULT_SPECIES_INFIGHTING == 0 {
+                if thing_type != MobjType::Player && DEH_DEFAULT_SPECIES_INFIGHTING == 0 {
                     return 0;
                 }
             }
@@ -1250,7 +1249,7 @@ pub unsafe extern "C" fn PIT_RadiusAttack(thing: *mut mobj_t) -> c_uint {
     if thing.flags & MF_SHOOTABLE == 0 {
         return 1;
     }
-    if thing.type_ == MT_CYBORG || thing.type_ == MT_SPIDER {
+    if thing.type_ == MobjType::Cyborg || thing.type_ == MobjType::Spider {
         return 1;
     }
     let dx = (thing.x - (*bombspot).x).wrapping_abs();
@@ -1367,7 +1366,12 @@ pub unsafe extern "C" fn PIT_ChangeSector(thing: *mut mobj_t) -> c_uint {
             ptr::null_mut(),
             10,
         );
-        let mo = P_SpawnMobj(thing.x, thing.y, thing.z + thing.height / 2, MT_BLOOD);
+        let mo = P_SpawnMobj(
+            thing.x,
+            thing.y,
+            thing.z + thing.height / 2,
+            MobjType::Blood,
+        );
         (*mo).momx = (P_Random() - P_Random()) << 12;
         (*mo).momy = (P_Random() - P_Random()) << 12;
     }

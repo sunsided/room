@@ -330,14 +330,14 @@ fn s_sarg_pain2_matches_c() {
     assert_eq!(rust_val, c_val, "S_SARG_PAIN2: Rust={rust_val} C={c_val}");
 }
 
-/// MT_BRUISERSHOT, MT_HEADSHOT, MT_TROOPSHOT enum values must match C.
+/// MobjType::BruiserShot, MobjType::HeadShot, MobjType::TroopShot enum values must match C.
 #[test]
 fn mt_fast_monster_types_match_c() {
     unsafe {
         let (rb, rh, rt) = (
-            crate::doom::info::MT_BRUISERSHOT,
-            crate::doom::info::MT_HEADSHOT,
-            crate::doom::info::MT_TROOPSHOT,
+            crate::doom::info::MobjType::BruiserShot as i32,
+            crate::doom::info::MobjType::HeadShot as i32,
+            crate::doom::info::MobjType::TroopShot as i32,
         );
         let (cb, ch, ct) = (
             doomgeneric_sys::room_test_get_mt_bruisershot(),

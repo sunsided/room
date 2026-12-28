@@ -20,6 +20,7 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::d_player::Power;
 use std::ffi::{c_char, c_int};
 use std::os::raw::c_uint;
 use std::ptr;
@@ -1813,7 +1814,7 @@ unsafe fn AM_drawGrid(color: c_int) {
 ///   - Floor-height difference: `FDWALLCOLORS` (brown).
 ///   - Ceiling-height difference: `CDWALLCOLORS` (yellow).
 ///   - Otherwise cheating: `TSWALLCOLORS` (gray).
-/// - Computer-area-map powerup (`powers[4]` / `pw_allmap`): gray (no
+/// - Computer-area-map powerup (`Power::AllMap`): gray (no
 ///   `DONTDRAW` lines).
 ///
 /// C origin: `AM_drawWalls` in am_map.c.
@@ -1862,8 +1863,7 @@ unsafe fn AM_drawWalls() {
                     AM_drawMline(&raw mut l, TSWALLCOLORS + lightlev);
                 }
             }
-        } else if (*plr).powers[4] != 0 {
-            // pw_allmap
+        } else if (*plr).powers[Power::AllMap as usize] != 0 {
             if (flags & LinedefFlag::DONTDRAW as c_int) == 0 {
                 AM_drawMline(&raw mut l, GRAYS + 3);
             }
@@ -2010,8 +2010,7 @@ unsafe fn AM_drawPlayers() {
             continue;
         }
 
-        if (*p).powers[2] != 0 {
-            // pw_invisibility
+        if (*p).powers[Power::Invisibility as usize] != 0 {
             color = 246;
         } else {
             color = their_colors[their_color as usize];

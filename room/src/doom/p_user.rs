@@ -7,10 +7,8 @@
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
 use crate::doom::d_event::{BT_CHANGE, BT_SPECIAL, BT_USE, BT_WEAPONMASK, BT_WEAPONSHIFT};
-use crate::doom::d_player::{
-    pw_infrared, pw_invisibility, pw_invulnerability, pw_ironfeet, pw_strength, wp_bfg,
-    wp_chainsaw, wp_fist, wp_plasma, wp_shotgun, wp_supershotgun, PST_DEAD, PST_LIVE, PST_REBORN,
-};
+use crate::doom::d_player::{PlayerState, Power, Weapon};
+
 use crate::doom::p_mobj::VIEWHEIGHT;
 use std::ffi::c_int;
 
@@ -112,7 +110,7 @@ pub extern "C" fn P_CalcHeight(player: *mut PlayerT) {
         let bob: fixed_t = FixedMul((*player).bob / 2, finesine[angle as usize]);
 
         // Move viewheight
-        if (*player).playerstate == PST_LIVE {
+        if (*player).playerstate == PlayerState::Live {
             (*player).viewheight += (*player).deltaviewheight;
 
             if (*player).viewheight > VIEWHEIGHT {
@@ -190,7 +188,7 @@ pub extern "C" fn P_MovePlayer(player: *mut PlayerT) {
 ///
 /// Drops `viewheight` to floor level, calls `P_CalcHeight`, and slowly
 /// rotates the camera toward the attacker (if one exists). Pressing the Use
-/// key transitions the player to `PST_REBORN`.
+/// key transitions the player to `PlayerState::Reborn`.
 ///
 /// Corresponds to `P_DeathThink` in `p_user.c`.
 ///
@@ -242,7 +240,7 @@ pub extern "C" fn P_DeathThink(player: *mut PlayerT) {
         }
 
         if (*player).cmd.buttons & BT_USE != 0 {
-            (*player).playerstate = PST_REBORN;
+            (*player).playerstate = PlayerState::Reborn;
         }
     }
 }
@@ -274,7 +272,6 @@ pub extern "C" fn P_DeathThink(player: *mut PlayerT) {
 pub extern "C" fn P_PlayerThink(player: *mut PlayerT) {
     unsafe {
         let mo = (*player).mo;
-        let mut newweapon: c_int;
 
         // Fixme: do this in the cheat code
         if (*player).cheats & CF_NOCLIP != 0 {
@@ -292,7 +289,7 @@ pub extern "C" fn P_PlayerThink(player: *mut PlayerT) {
             (*mo).flags &= !MF_JUSTATTACKED;
         }
 
-        if (*player).playerstate == PST_DEAD {
+        if (*player).playerstate == PlayerState::Dead {
             P_DeathThink(player);
             return;
         }
@@ -319,28 +316,32 @@ pub extern "C" fn P_PlayerThink(player: *mut PlayerT) {
             // The actual changing of the weapon is done
             // when the weapon psprite can do it
             // (read: not in the middle of an attack).
-            newweapon = (cmd.buttons as c_int & BT_WEAPONMASK as c_int) >> BT_WEAPONSHIFT;
+            let mut newweapon =
+                Weapon::ALL[usize::from((cmd.buttons & BT_WEAPONMASK) >> BT_WEAPONSHIFT)];
 
-            if newweapon == wp_fist
-                && (*player).weaponowned[wp_chainsaw as usize] != 0
-                && !((*player).readyweapon == wp_chainsaw && (*player).powers[pw_strength] != 0)
+            if newweapon == Weapon::Fist
+                && (*player).weaponowned[Weapon::Chainsaw as usize] != 0
+                && !((*player).readyweapon == Weapon::Chainsaw
+                    && (*player).powers[Power::Strength as usize] != 0)
             {
-                newweapon = wp_chainsaw;
+                newweapon = Weapon::Chainsaw;
             }
 
             if gamemode == commercial
-                && newweapon == wp_shotgun
-                && (*player).weaponowned[wp_supershotgun as usize] != 0
-                && (*player).readyweapon != wp_supershotgun
+                && newweapon == Weapon::Shotgun
+                && (*player).weaponowned[Weapon::SuperShotgun as usize] != 0
+                && (*player).readyweapon != Weapon::SuperShotgun
             {
-                newweapon = wp_supershotgun;
+                newweapon = Weapon::SuperShotgun;
             }
 
             if (*player).weaponowned[newweapon as usize] != 0 && newweapon != (*player).readyweapon
             {
                 // Do not go to plasma or BFG in shareware, even if cheated.
-                if (newweapon != wp_plasma && newweapon != wp_bfg) || gamemode != shareware {
-                    (*player).pendingweapon = newweapon;
+                if (newweapon != Weapon::Plasma && newweapon != Weapon::Bfg)
+                    || gamemode != shareware
+                {
+                    (*player).pendingweapon = Some(newweapon);
                 }
             }
         }
@@ -360,27 +361,27 @@ pub extern "C" fn P_PlayerThink(player: *mut PlayerT) {
 
         // Counters, time dependent power ups.
         // Strength counts up to diminish fade.
-        if (*player).powers[pw_strength] != 0 {
-            (*player).powers[pw_strength] += 1;
+        if (*player).powers[Power::Strength as usize] != 0 {
+            (*player).powers[Power::Strength as usize] += 1;
         }
 
-        if (*player).powers[pw_invulnerability] != 0 {
-            (*player).powers[pw_invulnerability] -= 1;
+        if (*player).powers[Power::Invulnerability as usize] != 0 {
+            (*player).powers[Power::Invulnerability as usize] -= 1;
         }
 
-        if (*player).powers[pw_invisibility] != 0 {
-            (*player).powers[pw_invisibility] -= 1;
-            if (*player).powers[pw_invisibility] == 0 {
+        if (*player).powers[Power::Invisibility as usize] != 0 {
+            (*player).powers[Power::Invisibility as usize] -= 1;
+            if (*player).powers[Power::Invisibility as usize] == 0 {
                 (*mo).flags &= !MF_SHADOW;
             }
         }
 
-        if (*player).powers[pw_infrared] != 0 {
-            (*player).powers[pw_infrared] -= 1;
+        if (*player).powers[Power::Infrared as usize] != 0 {
+            (*player).powers[Power::Infrared as usize] -= 1;
         }
 
-        if (*player).powers[pw_ironfeet] != 0 {
-            (*player).powers[pw_ironfeet] -= 1;
+        if (*player).powers[Power::IronFeet as usize] != 0 {
+            (*player).powers[Power::IronFeet as usize] -= 1;
         }
 
         if (*player).damagecount != 0 {
@@ -392,16 +393,18 @@ pub extern "C" fn P_PlayerThink(player: *mut PlayerT) {
         }
 
         // Handling colormaps.
-        if (*player).powers[pw_invulnerability] != 0 {
-            if (*player).powers[pw_invulnerability] > 4 * 32
-                || ((*player).powers[pw_invulnerability] & 8) != 0
+        if (*player).powers[Power::Invulnerability as usize] != 0 {
+            if (*player).powers[Power::Invulnerability as usize] > 4 * 32
+                || ((*player).powers[Power::Invulnerability as usize] & 8) != 0
             {
                 (*player).fixedcolormap = INVERSECOLORMAP;
             } else {
                 (*player).fixedcolormap = 0;
             }
-        } else if (*player).powers[pw_infrared] != 0 {
-            if (*player).powers[pw_infrared] > 4 * 32 || ((*player).powers[pw_infrared] & 8) != 0 {
+        } else if (*player).powers[Power::Infrared as usize] != 0 {
+            if (*player).powers[Power::Infrared as usize] > 4 * 32
+                || ((*player).powers[Power::Infrared as usize] & 8) != 0
+            {
                 // Almost full bright
                 (*player).fixedcolormap = 1;
             } else {
@@ -418,7 +421,7 @@ mod tests {
     use super::*;
     use crate::doom::d_event::BT_ATTACK;
     use crate::doom::d_mode::{commercial, registered, retail, shareware};
-    use crate::doom::d_player::pw_allmap;
+
     use crate::doom::d_player::{PspdefT, NUMPOWERS};
     use crate::doom::tables::ANG270;
     use std::sync::Mutex;
@@ -468,23 +471,23 @@ mod tests {
         assert_eq!(ANG270, 0xc0000000);
 
         // Verify player state enum values match d_player.h
-        assert_eq!(PST_LIVE, 0);
-        assert_eq!(PST_DEAD, 1);
-        assert_eq!(PST_REBORN, 2);
+        assert_eq!(PlayerState::Live as c_int, 0);
+        assert_eq!(PlayerState::Dead as c_int, 1);
+        assert_eq!(PlayerState::Reborn as c_int, 2);
 
         // Verify mobj flags match p_mobj.h
         assert_eq!(MF_NOCLIP, 0x1000);
         assert_eq!(MF_JUSTATTACKED, 128);
         assert_eq!(MF_SHADOW, 0x40000);
 
-        // Verify power indices match doomdef.h (pw_allmap sits between
-        // pw_ironfeet and pw_infrared; NUMPOWERS is 6).
-        assert_eq!(pw_invulnerability, 0);
-        assert_eq!(pw_strength, 1);
-        assert_eq!(pw_invisibility, 2);
-        assert_eq!(pw_ironfeet, 3);
-        assert_eq!(pw_allmap, 4);
-        assert_eq!(pw_infrared, 5);
+        // Verify power indices match doomdef.h (Power::AllMap sits between
+        // Power::IronFeet and Power::Infrared; NUMPOWERS is 6).
+        assert_eq!(Power::Invulnerability as c_int, 0);
+        assert_eq!(Power::Strength as c_int, 1);
+        assert_eq!(Power::Invisibility as c_int, 2);
+        assert_eq!(Power::IronFeet as c_int, 3);
+        assert_eq!(Power::AllMap as c_int, 4);
+        assert_eq!(Power::Infrared as c_int, 5);
         assert_eq!(NUMPOWERS, 6);
     }
 }

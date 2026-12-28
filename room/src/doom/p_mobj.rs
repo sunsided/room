@@ -6,7 +6,8 @@
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
 use crate::doom::d_mode::exe_ultimate;
-use crate::doom::d_player::{PST_LIVE, PST_REBORN};
+use crate::doom::d_player::PlayerState;
+
 use crate::doom::sounds::Sfx;
 use crate::i_error;
 use std::ffi::c_void;
@@ -399,12 +400,12 @@ pub unsafe extern "C" fn P_NightmareRespawn(mobj: *mut mobj_t) {
         mobj.x,
         mobj.y,
         (*(*mobj.subsector).sector).floorheight,
-        MT_TFOG,
+        MobjType::TeleportFog,
     );
     S_StartSound(mo as *mut c_void, Sfx::Telept as c_int);
 
     let ss = R_PointInSubsector(x, y);
-    mo = P_SpawnMobj(x, y, (*(*ss).sector).floorheight, MT_TFOG);
+    mo = P_SpawnMobj(x, y, (*(*ss).sector).floorheight, MobjType::TeleportFog);
     S_StartSound(mo as *mut c_void, Sfx::Telept as c_int);
 
     let mthing = &mobj.spawnpoint;
@@ -492,7 +493,7 @@ pub unsafe extern "C" fn P_MobjThinker(mobj: *mut mobj_t) {
 /// Must be called only while a level is active (zone memory must be
 /// initialised).  `type_` must be a valid `mobjtype_t` index.
 #[no_mangle]
-pub unsafe extern "C" fn P_SpawnMobj(x: c_int, y: c_int, z: c_int, type_: c_int) -> *mut mobj_t {
+pub unsafe extern "C" fn P_SpawnMobj(x: c_int, y: c_int, z: c_int, type_: MobjType) -> *mut mobj_t {
     let mobj = Z_Malloc(
         std::mem::size_of::<mobj_t>() as c_int,
         PU_LEVEL,
@@ -563,8 +564,8 @@ pub unsafe extern "C" fn P_RemoveMobj(mobj: *mut mobj_t) {
     let mobj = &mut *mobj;
     if mobj.flags & MF_SPECIAL != 0
         && mobj.flags & MF_DROPPED == 0
-        && mobj.type_ != MT_INV
-        && mobj.type_ != MT_INS
+        && mobj.type_ != MobjType::Inv
+        && mobj.type_ != MobjType::Ins
     {
         itemrespawnque[iquehead as usize] = mobj.spawnpoint;
         itemrespawntime[iquehead as usize] = leveltime;
@@ -605,24 +606,26 @@ pub unsafe extern "C" fn P_RespawnSpecials() {
     let y = (mthing.y as c_int) << FRACBITS;
 
     let ss = R_PointInSubsector(x, y);
-    let mut mo = P_SpawnMobj(x, y, (*(*ss).sector).floorheight, MT_IFOG);
+    let mut mo = P_SpawnMobj(x, y, (*(*ss).sector).floorheight, MobjType::ItemFog);
     S_StartSound(mo as *mut c_void, Sfx::Itmbk as c_int);
 
-    let mut i = 0;
-    while i < NUMMOBJTYPES {
-        if mthing.r#type as c_int == info::mobjinfo[i].doomednum {
-            break;
-        }
-        i += 1;
-    }
+    // Only a damaged savegame can hold an unknown number here.
+    let Some(type_) = info::mobj_type_of_thing(mthing.r#type.into()) else {
+        i_error!(
+            "P_RespawnSpecials: Unknown type {} at ({}, {})",
+            mthing.r#type as c_int,
+            mthing.x as c_int,
+            mthing.y as c_int
+        );
+    };
 
-    let z = if info::mobjinfo[i].flags & MF_SPAWNCEILING != 0 {
+    let z = if info::mobjinfo[type_ as usize].flags & MF_SPAWNCEILING != 0 {
         ONCEILINGZ
     } else {
         ONFLOORZ
     };
 
-    mo = P_SpawnMobj(x, y, z, i as c_int);
+    mo = P_SpawnMobj(x, y, z, type_);
     (*mo).spawnpoint = *mthing;
     (*mo).angle = ANG45.wrapping_mul((mthing.angle as u32) / 45);
 
@@ -651,14 +654,14 @@ pub unsafe extern "C" fn P_SpawnPlayer(mthing: *mut mapthing_t) {
 
     let p = &mut players[(mthing.r#type - 1) as usize] as *mut PlayerT;
 
-    if (*p).playerstate == PST_REBORN {
+    if (*p).playerstate == PlayerState::Reborn {
         G_PlayerReborn(mthing.r#type as c_int - 1);
     }
 
     let x = (mthing.x as c_int) << FRACBITS;
     let y = (mthing.y as c_int) << FRACBITS;
     let z = ONFLOORZ;
-    let mobj = P_SpawnMobj(x, y, z, MT_PLAYER);
+    let mobj = P_SpawnMobj(x, y, z, MobjType::Player);
 
     if mthing.r#type > 1 {
         (*mobj).flags |= ((mthing.r#type - 1) as c_int) << MF_TRANSSHIFT;
@@ -669,7 +672,7 @@ pub unsafe extern "C" fn P_SpawnPlayer(mthing: *mut mapthing_t) {
     (*mobj).health = (*p).health;
 
     (*p).mo = mobj;
-    (*p).playerstate = PST_LIVE;
+    (*p).playerstate = PlayerState::Live;
     (*p).refire = 0;
     (*p).message = ptr::null_mut();
     (*p).damagecount = 0;
@@ -706,7 +709,6 @@ pub unsafe extern "C" fn P_SpawnPlayer(mthing: *mut mapthing_t) {
 #[no_mangle]
 pub unsafe extern "C" fn P_SpawnMapThing(mthing: *mut mapthing_t) {
     let mthing = &mut *mthing;
-    let mut i: usize;
 
     if mthing.r#type as c_int == 11 {
         if deathmatch_p < std::ptr::addr_of_mut!(deathmatchstarts[0]).add(10) {
@@ -747,41 +749,34 @@ pub unsafe extern "C" fn P_SpawnMapThing(mthing: *mut mapthing_t) {
         return;
     }
 
-    i = 0;
-    while i < NUMMOBJTYPES {
-        if mthing.r#type as c_int == info::mobjinfo[i].doomednum {
-            break;
-        }
-        i += 1;
-    }
-
-    if i == NUMMOBJTYPES {
+    let Some(type_) = info::mobj_type_of_thing(mthing.r#type.into()) else {
         i_error!(
             "P_SpawnMapThing: Unknown type {} at ({}, {})",
             mthing.r#type as c_int,
             mthing.x as c_int,
             mthing.y as c_int
         );
-    }
+    };
+    let flags = info::mobjinfo[type_ as usize].flags;
 
-    if deathmatch != 0 && info::mobjinfo[i].flags & MF_NOTDMATCH != 0 {
+    if deathmatch != 0 && flags & MF_NOTDMATCH != 0 {
         return;
     }
 
-    if nomonsters != 0 && (i == MT_SKULL as usize || info::mobjinfo[i].flags & MF_COUNTKILL != 0) {
+    if nomonsters != 0 && (type_ == MobjType::Skull || flags & MF_COUNTKILL != 0) {
         return;
     }
 
     let x = (mthing.x as c_int) << FRACBITS;
     let y = (mthing.y as c_int) << FRACBITS;
 
-    let z = if info::mobjinfo[i].flags & MF_SPAWNCEILING != 0 {
+    let z = if flags & MF_SPAWNCEILING != 0 {
         ONCEILINGZ
     } else {
         ONFLOORZ
     };
 
-    let mobj = P_SpawnMobj(x, y, z, i as c_int);
+    let mobj = P_SpawnMobj(x, y, z, type_);
     (*mobj).spawnpoint = *mthing;
 
     if (*mobj).tics > 0 {
@@ -810,7 +805,7 @@ pub unsafe extern "C" fn P_SpawnMapThing(mthing: *mut mapthing_t) {
 #[no_mangle]
 pub unsafe extern "C" fn P_SpawnPuff(x: c_int, y: c_int, z: c_int) {
     let z = z + ((P_Random() - P_Random()) << 10);
-    let th = P_SpawnMobj(x, y, z, MT_PUFF);
+    let th = P_SpawnMobj(x, y, z, MobjType::Puff);
     (*th).momz = FRACUNIT;
     (*th).tics -= P_Random() & 3;
     if (*th).tics < 1 {
@@ -824,7 +819,7 @@ pub unsafe extern "C" fn P_SpawnPuff(x: c_int, y: c_int, z: c_int) {
 /// Spawn a blood-splat visual effect at (`x`, `y`, `z`).
 ///
 /// The initial state is chosen based on `damage`: heavy hits use the default
-/// `MT_BLOOD` spawn state, medium hits start at `S_BLOOD2`, and weak hits
+/// `MobjType::Blood` spawn state, medium hits start at `S_BLOOD2`, and weak hits
 /// start at `S_BLOOD3` (smaller splat).
 ///
 /// # Safety
@@ -833,7 +828,7 @@ pub unsafe extern "C" fn P_SpawnPuff(x: c_int, y: c_int, z: c_int) {
 #[no_mangle]
 pub unsafe extern "C" fn P_SpawnBlood(x: c_int, y: c_int, z: c_int, damage: c_int) {
     let z = z + ((P_Random() - P_Random()) << 10);
-    let th = P_SpawnMobj(x, y, z, MT_BLOOD);
+    let th = P_SpawnMobj(x, y, z, MobjType::Blood);
     (*th).momz = FRACUNIT * 2;
     (*th).tics -= P_Random() & 3;
     if (*th).tics < 1 {
@@ -910,7 +905,7 @@ pub unsafe extern "C" fn P_SubstNullMobj(mobj: *mut mobj_t) -> *mut mobj_t {
 pub unsafe extern "C" fn P_SpawnMissile(
     source: *mut mobj_t,
     dest: *mut mobj_t,
-    type_: c_int,
+    type_: MobjType,
 ) -> *mut mobj_t {
     let source = &*source;
     let dest = &*dest;
@@ -948,7 +943,7 @@ pub unsafe extern "C" fn P_SpawnMissile(
 /// `source` must be a valid, non-null pointer to a player `mobj_t`.
 /// `type_` must be a valid `mobjtype_t` index with `MF_MISSILE` in its flags.
 #[no_mangle]
-pub unsafe extern "C" fn P_SpawnPlayerMissile(source: *mut mobj_t, type_: c_int) {
+pub unsafe extern "C" fn P_SpawnPlayerMissile(source: *mut mobj_t, type_: MobjType) {
     let source = &mut *source;
     let mut an = source.angle;
     let mut slope = P_AimLineAttack(source as *mut _, an, 16 * 64 * FRACUNIT);

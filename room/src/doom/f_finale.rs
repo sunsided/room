@@ -23,7 +23,8 @@
 
 use crate::doom::c_ffi::spritedef_t;
 use crate::doom::d_player::MAXPLAYERS;
-use crate::doom::g_game::{ga_nothing, ga_worlddone, GS_FINALE};
+use crate::doom::g_game::{GameAction, GameState};
+
 use crate::doom::r_things::FF_FRAMEMASK;
 use crate::doom::sounds::Sfx;
 use std::ffi::{c_char, c_int, c_uint};
@@ -212,7 +213,7 @@ struct CastInfo {
     /// NUL-terminated display name shown at the bottom of the cast screen.
     pub name: *mut c_char,
     /// `mobjtype_t` index into `mobjinfo[]`; selects sprite and state machine.
-    pub type_: c_int,
+    pub type_: MobjType,
 }
 
 // ---------------------------------------------------------------------------
@@ -450,75 +451,75 @@ const TEXTSCREENS: [TextScreen; 22] = [
 const CASTORDER: [CastInfo; 18] = [
     CastInfo {
         name: CC_ZOMBIE,
-        type_: MT_POSSESSED,
+        type_: MobjType::Possessed,
     },
     CastInfo {
         name: CC_SHOTGUN,
-        type_: MT_SHOTGUY,
+        type_: MobjType::ShotGuy,
     },
     CastInfo {
         name: CC_HEAVY,
-        type_: MT_CHAINGUY,
+        type_: MobjType::ChainGuy,
     },
     CastInfo {
         name: CC_IMP,
-        type_: MT_TROOP,
+        type_: MobjType::Troop,
     },
     CastInfo {
         name: CC_DEMON,
-        type_: MT_SERGEANT,
+        type_: MobjType::Sergeant,
     },
     CastInfo {
         name: CC_LOST,
-        type_: MT_SKULL,
+        type_: MobjType::Skull,
     },
     CastInfo {
         name: CC_CACO,
-        type_: MT_HEAD,
+        type_: MobjType::Head,
     },
     CastInfo {
         name: CC_HELL,
-        type_: MT_KNIGHT,
+        type_: MobjType::Knight,
     },
     CastInfo {
         name: CC_BARON,
-        type_: MT_BRUISER,
+        type_: MobjType::Bruiser,
     },
     CastInfo {
         name: CC_ARACH,
-        type_: MT_BABY,
+        type_: MobjType::Baby,
     },
     CastInfo {
         name: CC_PAIN,
-        type_: MT_PAIN,
+        type_: MobjType::Pain,
     },
     CastInfo {
         name: CC_REVEN,
-        type_: MT_UNDEAD,
+        type_: MobjType::Undead,
     },
     CastInfo {
         name: CC_MANCU,
-        type_: MT_FATSO,
+        type_: MobjType::Fatso,
     },
     CastInfo {
         name: CC_ARCH,
-        type_: MT_VILE,
+        type_: MobjType::Vile,
     },
     CastInfo {
         name: CC_SPIDER,
-        type_: MT_SPIDER,
+        type_: MobjType::Spider,
     },
     CastInfo {
         name: CC_CYBER,
-        type_: MT_CYBORG,
+        type_: MobjType::Cyborg,
     },
     CastInfo {
         name: CC_HERO,
-        type_: MT_PLAYER,
+        type_: MobjType::Player,
     },
     CastInfo {
         name: ptr::null_mut(),
-        type_: 0,
+        type_: MobjType::Player,
     },
 ];
 
@@ -609,14 +610,14 @@ static mut FINALE_COUNT: c_uint = 0;
 /// `finaletext`/`finaleflat` point to the selected screen data (or null if
 /// none matched).
 ///
-/// Called from C code in `g_game.c` when `gameaction == ga_completed` and the
+/// Called from C code in `g_game.c` when `gameaction == GameAction::Completed` and the
 /// appropriate episode/map conditions are met.  C origin: `F_StartFinale` in
 /// f_finale.c.
 #[no_mangle]
 pub extern "C" fn F_StartFinale() {
     unsafe {
-        gameaction = ga_nothing;
-        gamestate = GS_FINALE;
+        gameaction = GameAction::Nothing;
+        gamestate = GameState::Finale;
         viewactive = 0;
         automapactive = 0;
 
@@ -683,7 +684,7 @@ pub extern "C" fn F_Responder(event: *mut event_t) -> c_int {
 ///
 /// In commercial mode (`gamemode == commercial`), checks whether any player
 /// has pressed a button to skip; on map 30 this starts the cast roll, otherwise
-/// it triggers `ga_worlddone`.  Increments `FINALE_COUNT`; delegates to
+/// it triggers `GameAction::WorldDone`.  Increments `FINALE_COUNT`; delegates to
 /// [`F_CastTicker`] during the Cast stage.  In non-commercial mode, advances
 /// from Text to ArtScreen when the text has been fully displayed and the wait
 /// period has expired (triggering a wipe and, for episode 3, the bunny music).
@@ -700,7 +701,7 @@ pub extern "C" fn F_Ticker() {
                     if gamemap == 30 {
                         F_StartCast();
                     } else {
-                        gameaction = ga_worlddone;
+                        gameaction = GameAction::WorldDone;
                     }
                     break;
                 }
@@ -723,7 +724,7 @@ pub extern "C" fn F_Ticker() {
             if FINALE_COUNT > (len as c_uint) * (TEXTSPEED as c_uint) + (TEXTWAIT as c_uint) {
                 FINALE_COUNT = 0;
                 FINALE_STAGE = FinaleStage::ArtScreen;
-                wipegamestate = -1;
+                wipegamestate = None;
                 if gameepisode == 3 {
                     S_StartMusic(Mus::Bunny as c_int);
                 }
@@ -806,7 +807,7 @@ pub extern "C" fn F_TextWrite() {
 
 /// Start the Doom II cast-of-characters roll.
 ///
-/// Triggers a wipe (`wipegamestate = -1`), resets the cast index to 0,
+/// Triggers a wipe (`wipegamestate = None`), resets the cast index to 0,
 /// initialises the first monster's see-state animation, and starts the
 /// "evil" music track.
 ///
@@ -815,7 +816,7 @@ pub extern "C" fn F_TextWrite() {
 #[no_mangle]
 pub extern "C" fn F_StartCast() {
     unsafe {
-        wipegamestate = -1;
+        wipegamestate = None;
         castnum = 0;
         let st = &(*std::ptr::addr_of!(crate::doom::info::mobjinfo[0])
             .add(CASTORDER[0].type_ as usize))
@@ -1237,7 +1238,7 @@ pub extern "C" fn F_ArtScreenDrawer() {
 
 /// Dispatch to the appropriate draw function based on the current finale stage.
 ///
-/// Called from C code in `g_game.c` every frame while `gamestate == GS_FINALE`.
+/// Called from C code in `g_game.c` every frame while `gamestate == GameState::Finale`.
 /// C origin: `F_Drawer` in f_finale.c.
 #[no_mangle]
 pub extern "C" fn F_Drawer() {
