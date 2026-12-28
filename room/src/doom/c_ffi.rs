@@ -12,6 +12,7 @@ use super::d_player::PlayerT;
 pub use super::i_video::SCREENWIDTH;
 use super::info::{MobjInfo, MobjType, State};
 pub use super::m_fixed::{FRACBITS, FRACUNIT};
+use super::p_enemy::Direction;
 use super::p_tick::thinker_t;
 
 // ---------------------------------------------------------------------------
@@ -199,7 +200,7 @@ pub struct mobj_t {
     pub state: *mut State,
     pub flags: c_int,
     pub health: c_int,
-    pub movedir: c_int,
+    pub movedir: Option<Direction>,
     pub movecount: c_int,
     pub target: *mut mobj_t,
     pub reactiontime: c_int,

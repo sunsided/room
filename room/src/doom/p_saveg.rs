@@ -42,6 +42,7 @@ use crate::doom::p_ceilng::{
     ceiling_t, CeilingKind, P_AddActiveCeiling, T_MoveCeiling, MAXCEILINGS,
 };
 use crate::doom::p_doors::{vldoor_t, DoorKind, T_VerticalDoor};
+use crate::doom::p_enemy::Direction;
 use crate::doom::p_floor::{floormove_t, FloorKind, T_MoveFloor};
 use crate::doom::p_lights::{glow_t, lightflash_t, strobe_t, T_Glow, T_LightFlash, T_StrobeFlash};
 use crate::doom::p_plats::{plat_t, P_AddActivePlat, PlatKind, PlatStatus, T_PlatRaise};
@@ -530,7 +531,10 @@ unsafe fn saveg_read_mobj_t(mobj: *mut c_void) {
     (*mo).health = saveg_read32() as c_int;
 
     // movedir, movecount
-    (*mo).movedir = saveg_read32() as c_int;
+    (*mo).movedir = match saveg_read32() {
+        8 => None,
+        dir => Some(Direction::ALL[saveg_check_index(dir, Direction::ALL.len())]),
+    };
     (*mo).movecount = saveg_read32() as c_int;
 
     // target (raw pointer)
@@ -645,7 +649,7 @@ unsafe fn saveg_write_mobj_t(mobj: *const c_void) {
     saveg_write32((*mo).health as u32);
 
     // movedir, movecount
-    saveg_write32((*mo).movedir as u32);
+    saveg_write32((*mo).movedir.map_or(8, |dir| dir as u32));
     saveg_write32((*mo).movecount as u32);
 
     // target
