@@ -686,6 +686,9 @@ pub extern "C" fn D_Display() {
             if dp < MAXPLAYERS {
                 R_RenderPlayerView(std::ptr::addr_of_mut!(players[dp]));
             }
+        }
+        // Also drawn over the automap (map title and messages).
+        if gamestate == GS_LEVEL && gametic != 0 {
             HU_Drawer();
         }
 

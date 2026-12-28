@@ -941,8 +941,10 @@ extern "C" fn M_DrawSound() {
     }
 }
 
-/// No-op activation callback for the Sound Volume menu item (navigation handled elsewhere).
-extern "C" fn M_Sound(_choice: c_int) {}
+/// Open the Sound Volume menu.
+extern "C" fn M_Sound(_choice: c_int) {
+    M_SetupNextMenu(&raw mut SoundDef);
+}
 
 /// Adjust the SFX volume slider; `choice` 0 decrements, 1 increments (range 0-15).
 extern "C" fn M_SfxVol(choice: c_int) {
@@ -1130,8 +1132,10 @@ extern "C" fn M_DrawOptions() {
     }
 }
 
-/// No-op activation callback for the Options menu item (navigation handled by `M_Responder`).
-extern "C" fn M_Options(_choice: c_int) {}
+/// Open the Options menu.
+extern "C" fn M_Options(_choice: c_int) {
+    M_SetupNextMenu(&raw mut OptionsDef);
+}
 
 /// Toggle the `showMessages` setting and display a confirmation HUD message.
 extern "C" fn M_ChangeMessages(_choice: c_int) {
@@ -1146,7 +1150,7 @@ extern "C" fn M_ChangeMessages(_choice: c_int) {
     }
 }
 
-/// Confirmation callback for "End Game"; clears menus if the player confirms.
+/// Confirmation callback for "End Game"; returns to the title screen if the player confirms.
 extern "C" fn M_EndGameResponse(key: c_int) {
     use super::m_controls::key_menu_confirm;
     unsafe {
@@ -1156,6 +1160,7 @@ extern "C" fn M_EndGameResponse(key: c_int) {
         (*currentMenu).lastOn = itemOn;
     }
     M_ClearMenus();
+    super::d_main::D_StartTitle();
 }
 
 /// Prompt the player to confirm ending the current game (suppressed if not in-game or in a network game).
@@ -1185,8 +1190,10 @@ extern "C" fn M_EndGame(_choice: c_int) {
     }
 }
 
-/// No-op placeholder for the "Read This" main-menu item (navigation is in `M_Responder`).
-extern "C" fn M_ReadThis(_choice: c_int) {}
+/// Open the first "Read This" help screen.
+extern "C" fn M_ReadThis(_choice: c_int) {
+    M_SetupNextMenu(&raw mut ReadDef1);
+}
 
 /// Handle "done" from the first help screen: advance to page 2 or finish, depending on game version.
 extern "C" fn M_ReadThis2(_choice: c_int) {
@@ -1199,8 +1206,10 @@ extern "C" fn M_ReadThis2(_choice: c_int) {
     }
 }
 
-/// No-op: closing the last help screen returns to the previous menu via `M_Responder`'s back key.
-extern "C" fn M_FinishReadThis(_choice: c_int) {}
+/// Close the last help screen and return to the main menu.
+extern "C" fn M_FinishReadThis(_choice: c_int) {
+    M_SetupNextMenu(&raw mut MainDef);
+}
 
 /// Sound effects played on quit confirmation for Doom episode games (cycled by `gametic`).
 static mut quitsounds: [c_int; 8] = [

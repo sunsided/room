@@ -35,6 +35,9 @@ pub fn to_doom_key(code: KeyCode) -> Option<u8> {
         KeyCode::ShiftLeft | KeyCode::ShiftRight => KEY_RSHIFT,
         // Alt → strafe
         KeyCode::AltLeft | KeyCode::AltRight => KEY_LALT,
+        // Comma / period → step left / right
+        KeyCode::Comma => KEY_STRAFE_L,
+        KeyCode::Period => KEY_STRAFE_R,
         KeyCode::F1 => KEY_F1,
         KeyCode::F2 => KEY_F2,
         KeyCode::F3 => KEY_F3,
