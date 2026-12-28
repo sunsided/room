@@ -1120,8 +1120,8 @@ pub extern "C" fn P_GroupLines() {
             // Set the degenmobj_t to the middle of the bounding box.
             let soundorg_x = (bbox[BBox::RIGHT] + bbox[BBox::LEFT]) / 2;
             let soundorg_y = (bbox[BBox::TOP] + bbox[BBox::BOTTOM]) / 2;
-            // sector->soundorg is a 40-byte degenmobj_t; first two fields are x,y.
-            let soundorg_ptr = (*sector).soundorg.as_mut_ptr() as *mut c_int;
+            // `soundorg` is a `degenmobj_t`: `x` and `y` follow the 24 bytes of `thinker`.
+            let soundorg_ptr = (*sector).soundorg.as_mut_ptr().add(24) as *mut c_int;
             *soundorg_ptr = soundorg_x;
             *soundorg_ptr.add(1) = soundorg_y;
 

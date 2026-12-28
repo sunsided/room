@@ -369,6 +369,27 @@ unsafe fn big_maps_can_be_saved(dir: &Path) {
     assert_eq!(mobjs().len(), 1200);
 }
 
+/// Doors and lifts sound from the middle of their sector.
+unsafe fn sector_sounds_come_from_the_middle() {
+    use room::doom::p_setup::{numsectors, sectors};
+    load(1);
+    for i in 0..numsectors as usize {
+        let sector = &*sectors.add(i);
+        let (mut min, mut max) = ((i32::MAX, i32::MAX), (i32::MIN, i32::MIN));
+        for j in 0..sector.linecount as usize {
+            let line = (*sector.lines.add(j)).cast::<line_t>();
+            for v in [*(*line).v1, *(*line).v2] {
+                min = (min.0.min(v.x), min.1.min(v.y));
+                max = (max.0.max(v.x), max.1.max(v.y));
+            }
+        }
+        // `x` and `y` follow the 24 bytes of `thinker`.
+        let sound = (&raw const sector.soundorg).cast::<i32>();
+        let sound = (*sound.add(6), *sound.add(7));
+        assert_eq!(sound, ((min.0 + max.0) / 2, (min.1 + max.1) / 2), "{i}");
+    }
+}
+
 /// `-solo-net` checks the start spot when the player respawns.
 unsafe fn players_respawn_facing_any_direction() {
     load(1);
@@ -610,6 +631,7 @@ fn map_specials() {
         saves_restore_the_game(&saves);
         big_maps_can_be_saved(&saves);
         failed_save_keeps_the_old_one(&saves);
+        sector_sounds_come_from_the_middle();
         players_respawn_facing_any_direction();
         automap_shows_the_level();
         turning_starts_slowly();
