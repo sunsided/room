@@ -260,7 +260,7 @@ impl ApplicationHandler for App {
 /// event-loop failure the process exits with status `1`.
 fn main() {
     #[cfg(feature = "dhat-heap")]
-    let _profiler = dhat::Profiler::new_heap();
+    let profiler = dhat::Profiler::new_heap();
 
     // Initialise the logger.  Set `RUST_LOG=debug` for verbose output.
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
@@ -276,5 +276,14 @@ fn main() {
     if let Err(e) = event_loop.run_app(&mut app) {
         log::error!("Event loop error: {e}");
         std::process::exit(1);
+    }
+
+    // `I_Quit` ends the process, so write the heap profile before it.
+    #[cfg(feature = "dhat-heap")]
+    drop(profiler);
+
+    // Closing the window must run the engine's exit handlers too.
+    if app.doom_initialized {
+        room::doom::i_system::I_Quit();
     }
 }

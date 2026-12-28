@@ -898,7 +898,6 @@ extern "C" fn M_DrawReadThis1() {
             }
             _ => {
                 i_error!("Unhandled game version");
-                return;
             }
         }
 
@@ -1504,7 +1503,6 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
                     && (ev.data1 == key_menu_activate || ev.data1 == key_menu_quit))
             {
                 I_Quit();
-                return Boolean::TRUE;
             }
             return Boolean::FALSE;
         }

@@ -365,9 +365,9 @@ extern "C" {
 use crate::doom::g_game::{
     deathmatch, demoplayback, demorecording, displayplayer, forwardmove, gameaction, gamestate,
     netgame, nodrawers, paused, sidemove, singledemo, testcontrols, testcontrols_mousespeed,
-    usergame, vanilla_demo_limit, vanilla_savegame_limit, viewactive, G_BeginRecording,
-    G_DeferedPlayDemo, G_InitNew, G_LoadGame, G_RecordDemo, G_Responder, G_TimeDemo,
-    G_VanillaVersionCode,
+    timelimit, usergame, vanilla_demo_limit, vanilla_savegame_limit, viewactive, G_BeginRecording,
+    G_CheckDemoStatus, G_DeferedPlayDemo, G_InitNew, G_LoadGame, G_RecordDemo, G_Responder,
+    G_TimeDemo, G_VanillaVersionCode,
 };
 
 // am_map.rs
@@ -1512,6 +1512,13 @@ extern "C" fn D_Endoom() {
 // D_DoomMain
 // ---------------------------------------------------------------------------
 
+/// Exit handler: finish a running demo recording or timing run.
+extern "C" fn check_demo_status_at_exit() {
+    unsafe {
+        G_CheckDemoStatus();
+    }
+}
+
 /// Main entry point — initializes all subsystems.
 #[no_mangle]
 pub extern "C" fn D_DoomMain() {
@@ -1651,7 +1658,8 @@ pub extern "C" fn D_DoomMain() {
             println!("Playing demo {}.", c_str_to_str(file.as_ptr()));
         }
 
-        // Note: G_CheckDemoStatus atexit registration is handled via the game flow.
+        // Writes a demo that is still being recorded.
+        I_AtExit(check_demo_status_at_exit, Boolean::TRUE);
 
         W_GenerateHashTable();
 
