@@ -18,7 +18,7 @@
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
 use crate::doom::i_input::{I_GetEvent, I_InitInput};
-use crate::doom::m_argv::{myargv, M_CheckParmWithArgs};
+use crate::doom::m_argv::arg_value;
 use crate::doom::tables::gammatable;
 use crate::doom::z_zone::{Z_Free, Z_Malloc};
 use crate::i_error;
@@ -278,12 +278,9 @@ pub unsafe extern "C" fn I_InitGraphics() {
     s_Fb.transp.offset = 24;
 
     // Check for -gfxmode arg
-    let gfxmodeparm = M_CheckParmWithArgs(c"-gfxmode".as_ptr().cast_mut(), 1);
-    if gfxmodeparm != 0 {
-        let mode = *myargv.add((gfxmodeparm + 1) as usize);
-        if !mode.is_null() {
-            let mode_str = std::ffi::CStr::from_ptr(mode);
-            if mode_str.to_bytes() == b"rgba8888" {
+    if let Some(mode) = arg_value("-gfxmode") {
+        match mode.to_bytes() {
+            b"rgba8888" => {
                 s_Fb.bits_per_pixel = 32;
                 s_Fb.blue.length = 8;
                 s_Fb.green.length = 8;
@@ -293,7 +290,8 @@ pub unsafe extern "C" fn I_InitGraphics() {
                 s_Fb.green.offset = 8;
                 s_Fb.red.offset = 16;
                 s_Fb.transp.offset = 24;
-            } else if mode_str.to_bytes() == b"rgb565" {
+            }
+            b"rgb565" => {
                 s_Fb.bits_per_pixel = 16;
                 s_Fb.blue.length = 5;
                 s_Fb.green.length = 6;
@@ -303,29 +301,14 @@ pub unsafe extern "C" fn I_InitGraphics() {
                 s_Fb.green.offset = 5;
                 s_Fb.red.offset = 0;
                 s_Fb.transp.offset = 16;
-            } else {
-                i_error!(
-                    "Unknown gfxmode value: {}\n",
-                    std::ffi::CStr::from_ptr(mode).to_string_lossy()
-                );
             }
+            _ => i_error!("Unknown gfxmode value: {}\n", mode.to_string_lossy()),
         }
     }
 
     // Auto-scaling factor
-    let scale_parm = M_CheckParmWithArgs(c"-scaling".as_ptr().cast_mut(), 1);
-    if scale_parm != 0 {
-        let val = *myargv.add((scale_parm + 1) as usize);
-        if !val.is_null() {
-            // Simple atoi-like conversion
-            let mut n: c_int = 0;
-            let mut p = val;
-            while *p >= b'0' as c_char && *p <= b'9' as c_char {
-                n = n * 10 + (*p as c_int - b'0' as c_int);
-                p = p.add(1);
-            }
-            fb_scaling = n;
-        }
+    if let Some(value) = arg_value("-scaling") {
+        fb_scaling = libc::atoi(value.as_ptr());
     } else {
         fb_scaling = (s_Fb.xres / SCREENWIDTH as u32) as c_int;
         let y_scale = (s_Fb.yres / SCREENHEIGHT as u32) as c_int;

@@ -108,7 +108,7 @@ extern "C" {
     fn malloc(n: usize) -> *mut c_void;
 }
 
-use crate::doom::m_argv::{myargv, M_CheckParmWithArgs};
+use crate::doom::m_argv::arg_value;
 use crate::doom::m_misc::{M_MakeDirectory, M_StringJoinA};
 
 /// Global configuration directory (mirrors C `char *configdir`).
@@ -726,9 +726,8 @@ pub extern "C" fn M_SaveDefaultsAlternate(main: *mut c_char, extra: *mut c_char)
 #[no_mangle]
 pub extern "C" fn M_LoadDefaults() {
     unsafe {
-        let i = M_CheckParmWithArgs(c"-config".as_ptr().cast_mut(), 1);
-        if i != 0 {
-            doom_defaults.filename = *myargv.offset((i + 1) as isize);
+        if let Some(name) = arg_value("-config") {
+            doom_defaults.filename = name.as_ptr().cast_mut();
             printf(c"\tdefault file: %s\n".as_ptr(), doom_defaults.filename);
         } else {
             let strs: [*const c_char; 3] = [configdir, default_main_config, std::ptr::null()];
@@ -738,9 +737,8 @@ pub extern "C" fn M_LoadDefaults() {
 
         printf(c"saving config in %s\n".as_ptr(), doom_defaults.filename);
 
-        let i = M_CheckParmWithArgs(c"-extraconfig".as_ptr().cast_mut(), 1);
-        if i != 0 {
-            extra_defaults.filename = *myargv.offset((i + 1) as isize);
+        if let Some(name) = arg_value("-extraconfig") {
+            extra_defaults.filename = name.as_ptr().cast_mut();
             printf(
                 c"        extra configuration file: %s\n".as_ptr(),
                 extra_defaults.filename,

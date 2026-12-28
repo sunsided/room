@@ -390,7 +390,7 @@ use crate::doom::g_game::{
     G_DeathMatchSpawnPlayer,
 };
 use crate::doom::i_system::I_GetMemoryValue;
-use crate::doom::m_argv::M_CheckParm;
+use crate::doom::m_argv::has_arg;
 use crate::doom::m_fixed::FixedDiv;
 use crate::doom::p_mobj::{iquehead, iquetail, P_SpawnMapThing};
 use crate::doom::p_sight::NF_SUBSECTOR;
@@ -1222,7 +1222,7 @@ unsafe fn PadRejectArray(array: *mut u8, len: usize) {
             std::mem::size_of_val(&rejectpad)
         );
 
-        let padvalue = if M_CheckParm(c"-reject_pad_with_ff".as_ptr() as *mut c_char) != 0 {
+        let padvalue = if has_arg("-reject_pad_with_ff") {
             0xff
         } else {
             0xf00

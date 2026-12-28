@@ -124,7 +124,7 @@ const DEH_DEFAULT_SPECIES_INFIGHTING: c_int = 0;
 // ---------------------------------------------------------------------------
 
 use crate::doom::g_game::gamemap;
-use crate::doom::m_argv::{myargv, M_CheckParmWithArgs};
+use crate::doom::m_argv::arg_value;
 use crate::doom::m_misc::M_StrToInt;
 use crate::doom::p_inter::{P_DamageMobj, P_TouchSpecialThing};
 use crate::doom::p_mobj::{
@@ -1503,12 +1503,8 @@ pub unsafe extern "C" fn P_ChangeSector(sector: *mut sector_t, crunch: c_int) ->
 unsafe fn SpechitOverrun(ld: *mut line_t) {
     static mut baseaddr: c_uint = 0;
     if baseaddr == 0 {
-        let p = M_CheckParmWithArgs(c"-spechit".as_ptr().cast_mut(), 1);
-        if p > 0 {
-            M_StrToInt(
-                *myargv.add((p + 1) as usize),
-                &raw mut baseaddr as *mut c_int,
-            );
+        if let Some(value) = arg_value("-spechit") {
+            M_StrToInt(value.as_ptr(), &raw mut baseaddr as *mut c_int);
         } else {
             baseaddr = DEFAULT_SPECHIT_MAGIC;
         }

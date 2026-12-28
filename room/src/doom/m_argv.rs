@@ -1,229 +1,140 @@
-//! Rust port of vendor/doomgeneric/m_argv.c.
+//! Command-line arguments of the game. Replaces `vendor/doomgeneric/m_argv.c`.
 //!
-//! Command-line argument handling: parameter lookup, `@responsefile`
-//! expansion, and basename extraction. `myargc`/`myargv` are exported
-//! with C linkage so the C side and the Rust side share a single mutable
-//! argv pair.
-
-#![allow(non_upper_case_globals, non_snake_case, clippy::upper_case_acronyms)]
+//! The arguments are set once at startup by [`set_args`], which also expands
+//! `@file` arguments. They stay valid for the rest of the program, so the engine
+//! may keep pointers to them.
 
 use crate::i_error;
-use std::ffi::{c_char, c_int, c_long, c_void};
+use std::ffi::{CStr, CString};
+use std::sync::OnceLock;
 
-/// Opaque stdio `FILE` handle used by the local `fopen`/`fread`/`fclose`
-/// declarations below. Mirrors the C `FILE` typedef without exposing its
-/// internals to Rust.
-enum FILE {}
+/// The program name followed by its arguments.
+static ARGS: OnceLock<Vec<CString>> = OnceLock::new();
 
-/// Path separator used to extract the executable basename in
-/// `M_GetExecutableName`. Matches `DIR_SEPARATOR` from the C headers
-/// (always `'/'` in this port; the upstream code uses `'\\'` on Windows).
-const DIR_SEPARATOR: c_char = b'/' as c_char;
-
-/// Maximum number of arguments produced by a response-file expansion,
-/// matching `MAXARGVS` in `m_argv.c`.
-const MAXARGVS: usize = 100;
-
-/// `int myargc` — process argument count. Exported with C linkage so the
-/// vendored C TUs share the same definition.
-#[no_mangle]
-pub static mut myargc: c_int = 0;
-
-/// `char **myargv` — process argument vector. Exported with C linkage so
-/// the vendored C TUs share the same definition.
-#[no_mangle]
-pub static mut myargv: *mut *mut c_char = std::ptr::null_mut();
-
-extern "C" {
-    /// libc `strcasecmp` — case-insensitive string compare.
-    fn strcasecmp(s1: *const c_char, s2: *const c_char) -> c_int;
-    /// libc `fopen` — open a file by path with the given mode string.
-    fn fopen(path: *const c_char, mode: *const c_char) -> *mut FILE;
-    /// libc `fread` — read up to `nmemb` elements of `size` bytes each.
-    fn fread(ptr: *mut c_void, size: usize, nmemb: usize, stream: *mut FILE) -> usize;
-    /// libc `fclose` — close a file handle previously opened with `fopen`.
-    fn fclose(stream: *mut FILE) -> c_int;
-    /// libc `malloc` — uninitialised heap allocation.
-    fn malloc(size: usize) -> *mut c_void;
-    /// libc `memset` — fill `n` bytes at `s` with the byte value `c`.
-    fn memset(s: *mut c_void, c: c_int, n: usize) -> *mut c_void;
-    /// libc `strrchr` — locate the last occurrence of `c` in the string `s`.
-    fn strrchr(s: *const c_char, c: c_int) -> *mut c_char;
-    /// libc `isspace` — classify `c` as whitespace.
-    fn isspace(c: c_int) -> c_int;
-    /// libc `printf` — formatted output to stdout.
-    fn printf(format: *const c_char, ...) -> c_int;
+/// Set the command line, including the program name. Only the first call counts.
+pub fn set_args(args: Vec<CString>) {
+    let _ = ARGS.set(expand_response_files(args));
 }
 
-use crate::doom::m_misc::{M_FileLength, FILE as MiscFILE};
+/// Whether `flag` is on the command line. Upper and lower case are the same.
+pub fn has_arg(flag: &str) -> bool {
+    args_after(flag, 0).is_some()
+}
 
-/// `int M_CheckParmWithArgs(char *check, int num_args)` — search the
-/// program command line for `check`, requiring at least `num_args`
-/// remaining arguments after the match.
-///
-/// Returns the matched argument index (1..argc-num_args) or 0 if not
-/// present. Comparison is case-insensitive.
-#[no_mangle]
-pub extern "C" fn M_CheckParmWithArgs(check: *const c_char, num_args: c_int) -> c_int {
-    unsafe {
-        let mut i: c_int = 1;
-        while i < myargc - num_args {
-            if strcasecmp(check, *myargv.offset(i as isize) as *const c_char) == 0 {
-                return i;
+/// The argument that follows `flag`.
+pub fn arg_value(flag: &str) -> Option<&'static CStr> {
+    Some(args_after(flag, 1)?[0].as_c_str())
+}
+
+/// Everything that follows `flag`, if that is at least `min` arguments.
+pub fn args_after(flag: &str, min: usize) -> Option<&'static [CString]> {
+    find(ARGS.get()?, flag, min)
+}
+
+/// Implements [`args_after`] for the given command line.
+fn find<'a>(args: &'a [CString], flag: &str, min: usize) -> Option<&'a [CString]> {
+    let i = args
+        .iter()
+        .skip(1)
+        .position(|arg| arg.to_bytes().eq_ignore_ascii_case(flag.as_bytes()))?;
+    let rest = &args[i + 2..];
+    (rest.len() >= min).then_some(rest)
+}
+
+/// Replace every `@file` argument with the arguments in that file. A file that
+/// cannot be read is reported and its argument is kept, as in C.
+fn expand_response_files(args: Vec<CString>) -> Vec<CString> {
+    let mut expanded = Vec::with_capacity(args.len());
+    for (i, arg) in args.into_iter().enumerate() {
+        let name = match arg.to_bytes().strip_prefix(b"@") {
+            Some(name) if i > 0 => String::from_utf8_lossy(name).into_owned(),
+            _ => {
+                expanded.push(arg);
+                continue;
             }
-            i += 1;
-        }
-        0
-    }
-}
-
-/// `boolean M_ParmExists(char *check)` — returns nonzero if `check` is
-/// present on the command line, 0 otherwise.
-#[no_mangle]
-pub extern "C" fn M_ParmExists(check: *const c_char) -> c_int {
-    (M_CheckParm(check) != 0) as c_int
-}
-
-/// `int M_CheckParm(char *check)` — convenience wrapper for
-/// `M_CheckParmWithArgs(check, 0)`.
-#[no_mangle]
-pub extern "C" fn M_CheckParm(check: *const c_char) -> c_int {
-    M_CheckParmWithArgs(check, 0)
-}
-
-/// Load a response file (`@filename` on the command line) and splice its
-/// tokens into `myargv` in place of the response-file argument.
-///
-/// Behaviour mirrors `LoadResponseFile` in `m_argv.c`: words are
-/// whitespace-separated, double-quoted runs become a single argument, and
-/// missing-file / unclosed-quote conditions raise an `I_Error`.
-///
-/// # Safety
-/// - `argv_index` must be a valid index into the current `myargv`.
-/// - `myargv[argv_index]` must be a NUL-terminated C string whose first
-///   character is `'@'`; the response-file path is the remainder.
-/// - All entries in `myargv` must remain readable for the duration of the
-///   call.
-unsafe fn LoadResponseFile(argv_index: c_int) {
-    let response_filename: *mut c_char = (*myargv.offset(argv_index as isize)).offset(1);
-
-    let handle: *mut FILE = fopen(response_filename as *const c_char, c"rb".as_ptr());
-    if handle.is_null() {
-        printf(c"\nNo such response file!".as_ptr());
-        return;
-    }
-
-    printf(c"Found response file %s!\n".as_ptr(), response_filename);
-
-    let size: c_long = M_FileLength(handle as *mut MiscFILE);
-
-    let file: *mut c_char = malloc(size as usize + 1) as *mut c_char;
-    let mut i: usize = 0;
-    while i < size as usize {
-        let k: usize = fread(file.add(i) as *mut c_void, 1, size as usize - i, handle);
-        if k == 0 {
-            i_error!(
-                "Failed to read full contents of '{}'",
-                std::ffi::CStr::from_ptr(response_filename as *const c_char).to_string_lossy()
-            );
-        }
-        i += k;
-    }
-    fclose(handle);
-    *file.add(size as usize) = 0;
-
-    let newargv: *mut *mut c_char =
-        malloc(std::mem::size_of::<*mut c_char>() * MAXARGVS) as *mut *mut c_char;
-    let mut newargc: c_int = 0;
-    memset(
-        newargv as *mut c_void,
-        0,
-        std::mem::size_of::<*mut c_char>() * MAXARGVS,
-    );
-
-    let mut idx: c_int = 0;
-    while idx < argv_index {
-        *newargv.offset(newargc as isize) = *myargv.offset(idx as isize);
-        newargc += 1;
-        idx += 1;
-    }
-
-    let infile: *mut c_char = file;
-    let mut k: usize = 0;
-    while (k as c_long) < size {
-        while (k as c_long) < size && isspace(*infile.add(k) as c_int) != 0 {
-            k += 1;
-        }
-        if (k as c_long) >= size {
-            break;
-        }
-
-        if *infile.add(k) == b'"' as c_char {
-            k += 1;
-            *newargv.offset(newargc as isize) = infile.add(k);
-            newargc += 1;
-            while (k as c_long) < size
-                && *infile.add(k) != b'"' as c_char
-                && *infile.add(k) != b'\n' as c_char
-            {
-                k += 1;
+        };
+        match std::fs::read(&name) {
+            Ok(content) => {
+                println!("Found response file {name}!");
+                match split_response(&content) {
+                    Some(words) => expanded.extend(words),
+                    None => i_error!("Quotes unclosed in response file '{}'", name),
+                }
             }
-            if (k as c_long) >= size || *infile.add(k) == b'\n' as c_char {
-                i_error!(
-                    "Quotes unclosed in response file '{}'",
-                    std::ffi::CStr::from_ptr(response_filename as *const c_char).to_string_lossy()
-                );
+            Err(_) => {
+                println!("No such response file!");
+                expanded.push(arg);
             }
-            *infile.add(k) = 0;
-            k += 1;
+        }
+    }
+    expanded
+}
+
+/// Split the content of a response file at white space. Text in double quotes is
+/// one argument. Returns `None` if a quote is not closed on its line.
+fn split_response(content: &[u8]) -> Option<Vec<CString>> {
+    let mut words = Vec::new();
+    let mut rest = content.trim_ascii_start();
+    while !rest.is_empty() {
+        let (word, tail) = if let Some(quoted) = rest.strip_prefix(b"\"") {
+            let end = quoted.iter().position(|&b| b == b'"' || b == b'\n')?;
+            if quoted[end] == b'\n' {
+                return None;
+            }
+            (&quoted[..end], &quoted[end + 1..])
         } else {
-            *newargv.offset(newargc as isize) = infile.add(k);
-            newargc += 1;
-            while (k as c_long) < size && isspace(*infile.add(k) as c_int) == 0 {
-                k += 1;
-            }
-            *infile.add(k) = 0;
-            k += 1;
-        }
+            let end = rest.iter().position(u8::is_ascii_whitespace);
+            rest.split_at(end.unwrap_or(rest.len()))
+        };
+        // A C string ends at the first zero byte.
+        let word = word.split(|&b| b == 0).next().unwrap_or_default();
+        words.push(CString::new(word).unwrap_or_default());
+        rest = tail.trim_ascii_start();
     }
-
-    idx = argv_index + 1;
-    while idx < myargc {
-        *newargv.offset(newargc as isize) = *myargv.offset(idx as isize);
-        newargc += 1;
-        idx += 1;
-    }
-
-    myargv = newargv;
-    myargc = newargc;
+    Some(words)
 }
 
-/// `void M_FindResponseFile(void)` — scan `myargv` for arguments
-/// beginning with `'@'` and expand each via `LoadResponseFile`.
-#[no_mangle]
-pub extern "C" fn M_FindResponseFile() {
-    unsafe {
-        let mut i: c_int = 1;
-        while i < myargc {
-            if **myargv.offset(i as isize) == b'@' as c_char {
-                LoadResponseFile(i);
-            }
-            i += 1;
-        }
-    }
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-/// `char *M_GetExecutableName(void)` — return the basename portion of
-/// `myargv[0]` (everything after the last `DIR_SEPARATOR`), or the whole
-/// `argv[0]` if no separator is found.
-#[no_mangle]
-pub extern "C" fn M_GetExecutableName() -> *mut c_char {
-    unsafe {
-        let sep: *mut c_char = strrchr(*myargv as *const c_char, DIR_SEPARATOR as c_int);
-        if sep.is_null() {
-            *myargv
-        } else {
-            sep.offset(1)
-        }
+    /// Build a command line from string literals.
+    fn args(list: &[&str]) -> Vec<CString> {
+        list.iter().map(|a| CString::new(*a).unwrap()).collect()
+    }
+
+    /// Flags ignore case, never match the program name and need enough values.
+    #[test]
+    fn flags_are_found_with_their_values() {
+        let line = args(&["-fast", "-WARP", "1", "2", "-skill"]);
+        assert_eq!(find(&line, "-warp", 1), Some(&line[2..]));
+        assert_eq!(find(&line, "-warp", 4), None);
+        assert_eq!(find(&line, "-skill", 0), Some(&line[5..]));
+        assert_eq!(find(&line, "-skill", 1), None);
+        assert_eq!(find(&line, "-fast", 0), None);
+    }
+
+    /// Quoted text stays together, and a quote must end on its line.
+    #[test]
+    fn response_files_are_split_into_words() {
+        assert_eq!(
+            split_response(b" -file \"my maps.wad\"\n-warp 1\t2").unwrap(),
+            args(&["-file", "my maps.wad", "-warp", "1", "2"])
+        );
+        assert_eq!(split_response(b"  \n").unwrap(), args(&[]));
+        assert_eq!(split_response(b"\"open\n\""), None);
+        assert_eq!(split_response(b"\"open"), None);
+    }
+
+    /// The C version had room for only 100 arguments.
+    #[test]
+    fn response_files_may_be_long() {
+        let path = std::env::temp_dir().join(format!("room-response-{}", std::process::id()));
+        std::fs::write(&path, "x ".repeat(500)).unwrap();
+        let line = args(&["room", &format!("@{}", path.display()), "-fast"]);
+        let expanded = expand_response_files(line);
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(expanded.len(), 502);
+        assert_eq!(expanded.last(), args(&["-fast"]).last());
     }
 }

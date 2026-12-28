@@ -12,7 +12,7 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
-use crate::doom::m_argv::{myargc, myargv, M_CheckParmWithArgs, M_ParmExists};
+use crate::doom::m_argv::{arg_value, args_after, has_arg};
 use crate::doom::m_misc::M_StrToInt;
 use std::ffi::{c_char, c_int, c_uint, c_void, CStr};
 use std::ptr;
@@ -123,9 +123,8 @@ pub extern "C" fn I_ZoneBase(size: *mut c_int) -> *mut u8 {
         let mut default_ram = DEFAULT_RAM;
         let mut min_ram = MIN_RAM;
 
-        let p = M_CheckParmWithArgs(c"-mb".as_ptr().cast_mut(), 1);
-        if p > 0 {
-            default_ram = libc::atoi(*myargv.offset((p + 1) as isize));
+        if let Some(value) = arg_value("-mb") {
+            default_ram = libc::atoi(value.as_ptr());
             min_ram = default_ram;
         }
 
@@ -298,7 +297,7 @@ pub extern "C" fn I_Error(msg: *const c_char) -> ! {
             entry = (*entry).next;
         }
 
-        let exit_gui_popup = M_ParmExists(c"-nogui".as_ptr().cast_mut()) == 0;
+        let exit_gui_popup = !has_arg("-nogui");
         if exit_gui_popup && I_ConsoleStdout() == 0 {
             ZenityErrorBox(msg);
         }
@@ -382,29 +381,20 @@ pub extern "C" fn I_GetMemoryValue(offset: c_uint, value: *mut c_void, size: c_i
         if firsttime {
             firsttime = false;
 
-            let p = M_CheckParmWithArgs(c"-setmem".as_ptr().cast_mut(), 1);
-            if p > 0 {
-                let arg = *myargv.offset((p + 1) as isize);
-                if libc::strcasecmp(arg, c"dos622".as_ptr()) == 0 {
-                    dos_mem_dump = DosMemDump::Dos622;
-                } else if libc::strcasecmp(arg, c"dos71".as_ptr()) == 0 {
-                    dos_mem_dump = DosMemDump::Win98;
-                } else if libc::strcasecmp(arg, c"dosbox".as_ptr()) == 0 {
-                    dos_mem_dump = DosMemDump::Dosbox;
-                } else {
-                    let mut idx: usize = 0;
-                    let mut pp = (p + 1) as isize;
-                    while idx < DOS_MEM_DUMP_SIZE {
-                        pp += 1;
-                        if pp >= myargc as isize || **myargv.offset(pp) == b'-' as c_char {
-                            break;
+            if let Some(args) = args_after("-setmem", 1) {
+                match args[0].to_bytes().to_ascii_lowercase().as_slice() {
+                    b"dos622" => dos_mem_dump = DosMemDump::Dos622,
+                    b"dos71" => dos_mem_dump = DosMemDump::Win98,
+                    b"dosbox" => dos_mem_dump = DosMemDump::Dosbox,
+                    _ => {
+                        let values = args.iter().take_while(|a| !a.to_bytes().starts_with(b"-"));
+                        for (i, value) in values.take(DOS_MEM_DUMP_SIZE).enumerate() {
+                            let mut val: c_int = 0;
+                            M_StrToInt(value.as_ptr(), &mut val);
+                            MEM_DUMP_CUSTOM[i] = val as u8;
                         }
-                        let mut val: c_int = 0;
-                        M_StrToInt(*myargv.offset(pp), &mut val);
-                        MEM_DUMP_CUSTOM[idx] = val as u8;
-                        idx += 1;
+                        dos_mem_dump = DosMemDump::Custom;
                     }
-                    dos_mem_dump = DosMemDump::Custom;
                 }
             }
         }

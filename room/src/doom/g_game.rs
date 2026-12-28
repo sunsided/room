@@ -735,7 +735,7 @@ use crate::doom::m_menu::{mouseSensitivity, M_StartControlPanel};
 use crate::doom::m_misc::{M_StringCopy, M_TempFile, M_WriteFile, M_snprintf_clamp};
 
 /// Command-line argument table and lookup helpers from `m_argv.c`.
-use crate::doom::m_argv::{myargv, M_CheckParm, M_CheckParmWithArgs};
+use crate::doom::m_argv::{arg_value, has_arg};
 
 /// `rndindex` consistency-check cookie and seed reset from `m_random.c`.
 use crate::doom::m_random::{rndindex, M_ClearRandom};
@@ -2717,9 +2717,8 @@ pub unsafe extern "C" fn G_RecordDemo(name: *mut c_char) {
         snprintf(demoname, demoname_size, c"%s.lmp".as_ptr(), name),
     );
     let mut maxsize: c_int = 0x20000;
-    let i = M_CheckParmWithArgs(c"-maxdemo".as_ptr().cast_mut(), 1);
-    if i != 0 {
-        maxsize = libc::atoi(*myargv.add(i as usize + 1) as *const libc::c_char);
+    if let Some(value) = arg_value("-maxdemo") {
+        maxsize = libc::atoi(value.as_ptr());
         maxsize *= 1024;
     }
     demobuffer = Z_Malloc(maxsize, PU_STATIC, ptr::null_mut()) as *mut byte;
@@ -2767,7 +2766,7 @@ fn g_vanilla_version_code_for(gv: c_int) -> c_int {
 pub unsafe extern "C" fn G_BeginRecording() {
     use crate::doom::c_ffi::DOOM_191_VERSION;
 
-    longtics = (M_CheckParm(c"-longtics".as_ptr().cast_mut()) != 0) as boolean;
+    longtics = has_arg("-longtics") as boolean;
     lowres_turn = (longtics == 0) as boolean;
 
     demo_p = demobuffer;
@@ -2935,10 +2934,7 @@ pub unsafe extern "C" fn G_DoPlayDemo() {
         demo_p = demo_p.add(1);
     }
 
-    if playeringame[1] != 0
-        || M_CheckParm(c"-solo-net".as_ptr().cast_mut()) > 0
-        || M_CheckParm(c"-netdemo".as_ptr().cast_mut()) > 0
-    {
+    if playeringame[1] != 0 || has_arg("-solo-net") || has_arg("-netdemo") {
         netgame = 1;
         netdemo = 1;
     }
@@ -2968,7 +2964,7 @@ pub unsafe extern "C" fn G_DoPlayDemo() {
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
 pub unsafe extern "C" fn G_TimeDemo(name: *mut c_char) {
-    nodrawers = M_CheckParm(c"-nodraw".as_ptr().cast_mut());
+    nodrawers = has_arg("-nodraw") as boolean;
     timingdemo = 1;
     use crate::doom::d_loop::singletics;
     singletics = 1;

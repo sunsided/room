@@ -16,7 +16,7 @@
 #![allow(non_upper_case_globals, non_snake_case)]
 
 use crate::audio::music::MusicHandle;
-use crate::doom::m_argv::{myargv, M_CheckParm, M_CheckParmWithArgs};
+use crate::doom::m_argv::{arg_value, has_arg};
 use crate::doom::m_config::M_BindVariable;
 use crate::doom::sounds::SfxInfo;
 use crate::doom::w_wad::{W_CacheLumpNum, W_CheckNumForName, W_LumpLength};
@@ -94,11 +94,6 @@ const fn c_bytes(s: &[u8]) -> &'static [c_char] {
     unsafe { &*(s as *const [u8] as *const [c_char]) }
 }
 
-/// Whether the command line contains `flag`.
-fn has_flag(flag: &std::ffi::CStr) -> bool {
-    M_CheckParm(flag.as_ptr().cast_mut()) > 0
-}
-
 /// Initialise the audio subsystem.
 ///
 /// Does nothing with `-nosound`, or with both `-nosfx` and `-nomusic`.
@@ -112,7 +107,7 @@ fn has_flag(flag: &std::ffi::CStr) -> bool {
 /// prefix encoded in `I_GetSfxLumpNum`.
 #[no_mangle]
 pub extern "C" fn I_InitSound(_use_sfx_prefix: Boolean) {
-    if has_flag(c"-nosound") || (has_flag(c"-nosfx") && has_flag(c"-nomusic")) {
+    if has_arg("-nosound") || (has_arg("-nosfx") && has_arg("-nomusic")) {
         return;
     }
     crate::audio::AUDIO.with_borrow_mut(|audio| {
@@ -211,7 +206,7 @@ pub extern "C" fn I_StartSound(
     vol: c_int,
     sep: c_int,
 ) -> c_int {
-    if sfxinfo.is_null() || !(0..8).contains(&channel) || has_flag(c"-nosfx") {
+    if sfxinfo.is_null() || !(0..8).contains(&channel) || has_arg("-nosfx") {
         return -1;
     }
     unsafe {
@@ -292,19 +287,12 @@ const BUNDLED_SOUNDFONT: &str = "soundfonts/SC55Soundfont-1.2b/SC-55 SoundFont v
 /// then play silently. Not present in the C source: chocolate-doom
 /// uses an external timidity config instead.
 fn find_soundfont_path() -> Option<std::path::PathBuf> {
-    unsafe {
-        let p = M_CheckParmWithArgs(c"-sf2".as_ptr().cast_mut(), 1);
-        if p != 0 {
-            let arg = *myargv.add((p + 1) as usize);
-            if !arg.is_null() {
-                let s = std::ffi::CStr::from_ptr(arg).to_string_lossy();
-                let path = std::path::PathBuf::from(s.as_ref());
-                if path.exists() {
-                    return Some(path);
-                }
-                log::warn!("-sf2 path not found: {}", path.display());
-            }
+    if let Some(arg) = arg_value("-sf2") {
+        let path = std::path::PathBuf::from(arg.to_string_lossy().as_ref());
+        if path.exists() {
+            return Some(path);
         }
+        log::warn!("-sf2 path not found: {}", path.display());
     }
 
     let bundled = std::path::Path::new(BUNDLED_SOUNDFONT);
@@ -330,7 +318,7 @@ fn find_soundfont_path() -> Option<std::path::PathBuf> {
 /// be found; without a SoundFont no music is played.
 #[no_mangle]
 pub extern "C" fn I_InitMusic() {
-    if has_flag(c"-nomusic") {
+    if has_arg("-nomusic") {
         return;
     }
     if let Some(path) = find_soundfont_path() {
