@@ -19,7 +19,7 @@ use std::ptr;
 
 use crate::doom::w_file::{wad_file_t, W_OpenFile, W_Read};
 
-use crate::doom::d_iwad::D_SuggestGameName;
+use crate::doom::d_iwad::game_name;
 use crate::doom::d_mode::D_GameMissionString;
 use crate::doom::i_video::{I_BeginRead, I_EndRead};
 use crate::doom::m_misc::M_ExtractFileBase;
@@ -551,7 +551,7 @@ pub extern "C" fn W_CheckCorrectIWAD(mission: c_int) {
                 if lumpnum >= 0 {
                     i_error!(
                         "\nYou are trying to use a {} IWAD file with the {}{}binary.\nThis isn't going to work.\nYou probably want to use the {}{}binary.",
-                        CStr::from_ptr(D_SuggestGameName(ul.mission, 4)).to_string_lossy(),
+                        game_name(ul.mission),
                         "doomgeneric",
                         CStr::from_ptr(D_GameMissionString(mission)).to_string_lossy(),
                         "doomgeneric",

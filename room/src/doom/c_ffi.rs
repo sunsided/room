@@ -703,7 +703,7 @@ extern "C" {
 // ---------------------------------------------------------------------------
 
 pub use crate::doom::d_main::{
-    advancedemo, autostart, bfgedition, devparm, fastparm, iwadfile, main_loop_started, nomonsters,
+    advancedemo, autostart, bfgedition, devparm, fastparm, main_loop_started, nomonsters,
     respawnparm, savegamedir, show_endoom, startepisode, startmap, storedemo,
 };
 
