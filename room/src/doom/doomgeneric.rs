@@ -4,8 +4,8 @@
 //!
 //! `doomgeneric` is a thin portability shim that decouples the Doom engine
 //! core from any particular windowing/audio backend.  Platform implementors
-//! provide six callbacks (`DG_Init`, `DG_DrawFrame`, `DG_SleepMs`,
-//! `DG_GetTicksMs`, `DG_GetKey`, `DG_SetWindowTitle`); the engine calls these
+//! provide seven callbacks (`DG_Init`, `DG_DrawFrame`, `DG_SleepMs`,
+//! `DG_GetTicksMs`, `DG_GetKey`, `DG_GetMouse`, `DG_SetWindowTitle`); the engine calls these
 //! instead of talking to the OS directly.
 //!
 //! This module covers the library side: it owns the shared frame-buffer

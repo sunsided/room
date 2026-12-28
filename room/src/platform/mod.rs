@@ -10,6 +10,7 @@
 //! | `DG_SleepMs` | Sleep for a number of milliseconds |
 //! | `DG_GetTicksMs` | Return elapsed milliseconds since startup |
 //! | `DG_GetKey` | Pop the next keyboard event from the queue |
+//! | `DG_GetMouse` | Poll accumulated mouse buttons and motion |
 //! | `DG_SetWindowTitle` | Update the OS window title |
 //!
 //! All functions are exported with `#[no_mangle]` so the C linker can
@@ -56,6 +57,19 @@ thread_local! {
     // Each entry is `(pressed, doom_key_byte)`.
     pub(crate) static KEY_QUEUE: RefCell<VecDeque<(bool, u8)>> =
         const { RefCell::new(VecDeque::new()) };
+
+    // Accumulated relative mouse motion (raw device deltas) since the
+    // last `DG_GetMouse` poll.  Fractional remainders are carried over
+    // so slow movements are not lost to integer truncation.
+    pub(crate) static MOUSE_DELTA: Cell<(f64, f64)> = const { Cell::new((0.0, 0.0)) };
+
+    // Currently held mouse buttons as a Doom bitmask
+    // (bit 0 = left/fire, bit 1 = right/strafe, bit 2 = middle/forward).
+    pub(crate) static MOUSE_BUTTONS: Cell<u8> = const { Cell::new(0) };
+
+    // Button mask last reported to the engine, so `DG_GetMouse` can emit
+    // an event on button changes even without motion.
+    static MOUSE_LAST_BUTTONS: Cell<u8> = const { Cell::new(0) };
 
     // Absolute time of programme launch, used by `DG_GetTicksMs`.
     static START_TIME: Cell<Option<Instant>> = const { Cell::new(None) };
@@ -171,6 +185,46 @@ pub extern "C" fn DG_GetKey(pressed: *mut i32, doom_key: *mut u8) -> i32 {
             0
         }
     })
+}
+
+/// Poll accumulated mouse state.
+///
+/// Returns `1` and fills the out-parameters when there is new mouse
+/// input to report (non-zero motion since the last poll, or a change in
+/// the held-button mask); returns `0` otherwise.  `buttons` receives the
+/// *current* Doom button bitmask (bit 0 = fire, bit 1 = strafe,
+/// bit 2 = forward), `dx`/`dy` the integral motion since the last poll
+/// (positive `dx` = right, positive `dy` = down, as delivered by the OS).
+///
+/// Called by `I_GetEvent` (i_input.rs) once per game tic, mirroring how
+/// `DG_GetKey` feeds keyboard events.
+///
+/// # Safety
+///
+/// `buttons`, `dx` and `dy` must be valid, non-null pointers to writable
+/// memory for their respective types.
+#[no_mangle]
+pub extern "C" fn DG_GetMouse(buttons: *mut i32, dx: *mut i32, dy: *mut i32) -> i32 {
+    let (fx, fy) = MOUSE_DELTA.with(|d| d.get());
+    // Report whole pixels; carry the fractional remainder forward.
+    let ix = fx.trunc();
+    let iy = fy.trunc();
+    MOUSE_DELTA.with(|d| d.set((fx - ix, fy - iy)));
+
+    let held = MOUSE_BUTTONS.with(|b| b.get());
+    let last = MOUSE_LAST_BUTTONS.with(|b| b.replace(held));
+
+    if ix == 0.0 && iy == 0.0 && held == last {
+        return 0;
+    }
+
+    // SAFETY: caller guarantees the pointers are valid.
+    unsafe {
+        *buttons = i32::from(held);
+        *dx = ix as i32;
+        *dy = iy as i32;
+    }
+    1
 }
 
 /// Update the OS window title.

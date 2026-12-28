@@ -88,8 +88,14 @@ cargo run --release -- -iwad /path/to/doom1.wad
 
 Any arguments after `--` are forwarded to the Doom engine unchanged.
 
-`,` and `.` step left and right; holding Alt turns the arrow keys into side
-steps as well.
+Add `-fullscreen` to fill the screen; the picture is stretched to its shape.
+
+- **Keyboard:** the arrow keys move and turn. `W` and `S` also move forward and
+  back; `A` and `D` or `,` and `.` step left and right. Holding Alt turns the
+  arrow keys into side steps as well.
+- **Mouse:** moving it turns and walks, the left button fires, the middle button
+  walks forward and the right button turns mouse motion into side steps. Esc
+  releases the mouse; a click in the window captures it again.
 
 Saves are stored per game, for example in `./.savegame/doom.wad/`. Older
 versions kept them directly in `./.savegame/`; move those `doomsav*.dsg` files
@@ -109,17 +115,18 @@ The engine runs inside the winit event loop:
    BGRA pixel buffer produced by `I_FinishUpdate` to a wgpu texture and blits
    it to the swapchain surface via a fullscreen-quad render pass.
 4. Keyboard events collected by `ApplicationHandler::window_event` are placed
-   into a `VecDeque`; `DG_GetKey` pops them one at a time per tick.
+   into a `VecDeque`; `DG_GetKey` pops them one at a time per tick. Mouse motion
+   is added up until `DG_GetMouse` reads it once per tick.
 
 ## Known limitations
 
-- **No mouse support.**  Mouse aiming / strafing are not yet implemented.
 - **No joystick support.**
 - **Settings are not saved.**  Volume, screen size and the other options reset
   at every start, and keys cannot be changed.  The C version has the same gap.
 - **Single player only.**  Networking (`FEATURE_MULTIPLAYER`) is not compiled in.
 - The renderer performs a nearest-neighbour upscale from the native 640 × 400
-  resolution to the window size; the window is currently fixed at 640 × 400.
+  resolution to the window size; the window is fixed at 640 × 400 unless
+  `-fullscreen` is given.
 
 ## Ported modules
 

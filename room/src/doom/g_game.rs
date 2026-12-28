@@ -1047,10 +1047,11 @@ pub unsafe extern "C" fn G_BuildTiccmd(cmd: *mut TiccmdT, maketic: c_int) {
         }
     }
 
-    if GAMEKEYDOWN[key_up as usize] != 0 {
+    // W, A, S and D work next to the configured keys (not in the C original).
+    if GAMEKEYDOWN[key_up as usize] != 0 || GAMEKEYDOWN[b'w' as usize] != 0 {
         forward += forwardmove[speed];
     }
-    if GAMEKEYDOWN[key_down as usize] != 0 {
+    if GAMEKEYDOWN[key_down as usize] != 0 || GAMEKEYDOWN[b's' as usize] != 0 {
         forward -= forwardmove[speed];
     }
     if JOYYMOVE < 0 {
@@ -1061,6 +1062,7 @@ pub unsafe extern "C" fn G_BuildTiccmd(cmd: *mut TiccmdT, maketic: c_int) {
     }
 
     if GAMEKEYDOWN[key_strafeleft as usize] != 0
+        || GAMEKEYDOWN[b'a' as usize] != 0
         || joybutton(joybstrafeleft) != 0
         || mousebutton(mousebstrafeleft) != 0
         || JOYSTRAFEMOVE < 0
@@ -1068,6 +1070,7 @@ pub unsafe extern "C" fn G_BuildTiccmd(cmd: *mut TiccmdT, maketic: c_int) {
         side -= sidemove[speed];
     }
     if GAMEKEYDOWN[key_straferight as usize] != 0
+        || GAMEKEYDOWN[b'd' as usize] != 0
         || joybutton(joybstraferight) != 0
         || mousebutton(mousebstraferight) != 0
         || JOYSTRAFEMOVE > 0
@@ -1171,7 +1174,8 @@ pub unsafe extern "C" fn G_BuildTiccmd(cmd: *mut TiccmdT, maketic: c_int) {
     if strafe {
         side += MOUSEX * 2;
     } else {
-        cmd.angleturn -= (MOUSEX * 0x8) as i16;
+        // Wraps as in C: motion piles up while a level loads.
+        cmd.angleturn = cmd.angleturn.wrapping_sub((MOUSEX * 0x8) as i16);
     }
 
     if MOUSEX == 0 {

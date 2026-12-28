@@ -6,6 +6,8 @@
 //! translation table from the original C source is omitted; `TranslateKey`
 //! is effectively an identity function, matching the active behaviour in
 //! `i_input.c` (the lookup table there is dead code behind a comment block).
+//!
+//! Mouse input comes from `DG_GetMouse`, which doomgeneric does not have.
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
@@ -13,6 +15,7 @@ use std::os::raw::c_int;
 
 use crate::doom::d_event::event_t;
 use crate::doom::doomkeys::KEY_RSHIFT;
+use crate::doom::i_video::{mouse_acceleration, mouse_threshold};
 
 /// Configuration flag mirroring the C global `vanilla_keyboard_mapping`.
 ///
@@ -34,6 +37,11 @@ extern "C" {
     /// Fills `*pressed` with 1 for keydown / 0 for keyup and `*key` with the
     /// Doom key code. Returns non-zero while events are available.
     fn DG_GetKey(pressed: *mut c_int, key: *mut u8) -> c_int;
+    /// Platform-layer mouse poll (Rust addition; the doomgeneric C
+    /// reference has no mouse support). Fills `*buttons` with the Doom
+    /// button bitmask and `*dx`/`*dy` with relative motion since the
+    /// last poll. Returns non-zero when there is anything to report.
+    fn DG_GetMouse(buttons: *mut c_int, dx: *mut c_int, dy: *mut c_int) -> c_int;
     /// Doom event sink, defined in `d_main.c`.
     fn D_PostEvent(ev: *const event_t);
 }
@@ -71,6 +79,19 @@ static SHIFTXFORM: [u8; 128] = [
     b'A', b'B', b'C', b'D', b'E', b'F', b'G', b'H', b'I', b'J', b'K', b'L', b'M', b'N', b'O', b'P',
     b'Q', b'R', b'S', b'T', b'U', b'V', b'W', b'X', b'Y', b'Z', b'{', b'|', b'}', b'~', 127,
 ];
+
+/// Applies chocolate-doom style acceleration to a relative mouse delta:
+/// motion beyond [`mouse_threshold`] is scaled by [`mouse_acceleration`],
+/// symmetrically for negative values.
+fn AccelerateMouse(val: c_int) -> c_int {
+    let (threshold, acceleration) = unsafe { (mouse_threshold, mouse_acceleration) };
+    let excess = val.abs() - threshold;
+    if excess > 0 {
+        val.signum() * ((excess as f32 * acceleration) as c_int + threshold)
+    } else {
+        val
+    }
+}
 
 /// Translates a raw platform key code to a Doom key code.
 ///
@@ -167,6 +188,25 @@ pub extern "C" fn I_GetEvent() {
                 break;
             }
         }
+
+        // Mouse: one ev_mouse event per tic carrying the current button
+        // mask and relative motion. Sign convention matches the classic
+        // ports' i_input.c: positive data2 turns right, positive data3
+        // moves forward (hence the Y-axis flip; the OS reports
+        // positive-down).
+        let mut buttons: c_int = 0;
+        let mut dx: c_int = 0;
+        let mut dy: c_int = 0;
+        if DG_GetMouse(&mut buttons, &mut dx, &mut dy) != 0 {
+            let event = event_t {
+                type_: 2, // ev_mouse
+                data1: buttons,
+                data2: AccelerateMouse(dx),
+                data3: -AccelerateMouse(dy),
+                data4: 0,
+            };
+            D_PostEvent(&event);
+        }
     }
 }
 
@@ -180,4 +220,17 @@ pub extern "C" fn I_GetEvent() {
 pub extern "C" fn I_Input_Link_Anchor() {
     let _ = I_InitInput as *const () as usize;
     let _ = I_GetEvent as *const () as usize;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mouse_motion_is_accelerated_above_the_threshold() {
+        assert_eq!(AccelerateMouse(0), 0);
+        assert_eq!(AccelerateMouse(10), 10);
+        assert_eq!(AccelerateMouse(15), 20);
+        assert_eq!(AccelerateMouse(-15), -20);
+    }
 }

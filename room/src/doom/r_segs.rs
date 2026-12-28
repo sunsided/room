@@ -437,6 +437,18 @@ pub unsafe extern "C" fn R_RenderMaskedSegRange(ds: *mut drawseg_t, x1: c_int, x
 // R_RenderSegLoop
 // ---------------------------------------------------------------------------
 
+/// `finetangent[angle]` as the original game reads it.
+///
+/// The array has 4096 entries, but `angle` goes up to 8191. In C, larger values
+/// read into `finesine`, which `tables.c` declares right after it.
+fn vanilla_tangent(angle: usize) -> fixed_t {
+    let angle = angle & FINEMASK;
+    match angle.checked_sub(tables::finetangent.len()) {
+        None => tables::finetangent[angle],
+        Some(rest) => tables::finesine[rest],
+    }
+}
+
 /// Core per-column drawing loop for one wall segment.
 ///
 /// Iterates from [`rw_x`] to [`rw_stopx`] (exclusive), performing the
@@ -502,8 +514,7 @@ unsafe fn R_RenderSegLoop() {
         if segtextured != 0 {
             let angle =
                 (rw_centerangle.wrapping_add(xtoviewangle[rw_x as usize])) >> ANGLETOFINESHIFT;
-            texturecolumn =
-                rw_offset - FixedMul(tables::finetangent[angle as usize & FINEMASK], rw_distance);
+            texturecolumn = rw_offset - FixedMul(vanilla_tangent(angle as usize), rw_distance);
 
             let mut index = (rw_scale as u32) >> LIGHTSCALESHIFT;
             if index >= MAXLIGHTSCALE as u32 {
@@ -911,4 +922,16 @@ pub unsafe extern "C" fn R_StoreWallRange(start: c_int, stop: c_int) {
     }
 
     ds_p = ds_p.add(1);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vanilla_tangent_continues_into_finesine() {
+        assert_eq!(vanilla_tangent(4095), tables::finetangent[4095]);
+        assert_eq!(vanilla_tangent(4096), tables::finesine[0]);
+        assert_eq!(vanilla_tangent(8191), tables::finesine[4095]);
+    }
 }
