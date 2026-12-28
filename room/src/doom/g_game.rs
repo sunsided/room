@@ -37,7 +37,7 @@
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
 use crate::doom::sounds::Sfx;
-use std::ffi::{c_char, c_int, c_uint, c_void, CStr};
+use std::ffi::{c_char, c_int, c_uint, c_void, CStr, CString};
 
 use std::ptr;
 
@@ -2227,25 +2227,24 @@ pub unsafe extern "C" fn G_SaveGame(slot: c_int, description: *const c_char) {
 /// for C callers.
 #[no_mangle]
 pub unsafe extern "C" fn G_DoSaveGame() {
-    let recovery_savegame_file: *mut c_char;
+    let mut recovery_file = None;
     let temp_savegame_file = P_TempSaveGameFile();
     let savegame_file = P_SaveGameFile(SAVEGAMESLOT);
 
     save_stream = libc::fopen(temp_savegame_file, c"wb".as_ptr() as *const libc::c_char);
 
     if save_stream.is_null() {
-        let recovery = c"/tmp/recovery.dsg".as_ptr().cast_mut();
-        recovery_savegame_file = recovery;
-        save_stream = libc::fopen(recovery, c"wb".as_ptr() as *const libc::c_char);
+        let path = std::env::temp_dir().join("recovery.dsg");
+        let recovery = CString::new(path.into_os_string().into_encoded_bytes()).unwrap();
+        save_stream = libc::fopen(recovery.as_ptr(), c"wb".as_ptr());
         if save_stream.is_null() {
             i_error!(
                 "Failed to open either '{}' or '{}' to write savegame.",
                 CStr::from_ptr(temp_savegame_file).to_string_lossy(),
-                CStr::from_ptr(recovery_savegame_file).to_string_lossy()
+                recovery.to_string_lossy()
             );
         }
-    } else {
-        recovery_savegame_file = ptr::null_mut();
+        recovery_file = Some(recovery);
     }
 
     savegame_error = 0;
@@ -2266,8 +2265,8 @@ pub unsafe extern "C" fn G_DoSaveGame() {
     let write_failed = savegame_error != 0 || close_failed;
     let temp_path = CStr::from_ptr(temp_savegame_file).to_string_lossy();
 
-    if !recovery_savegame_file.is_null() {
-        let recovery_path = CStr::from_ptr(recovery_savegame_file).to_string_lossy();
+    if let Some(recovery) = recovery_file {
+        let recovery_path = recovery.to_string_lossy();
         if write_failed {
             i_error!(
                 "Failed to open savegame file '{}' for writing.\nSaving to '{}' for recovery failed as well.",
