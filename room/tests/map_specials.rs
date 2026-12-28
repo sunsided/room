@@ -1,6 +1,6 @@
-//! Runs map specials, the zone allocator and saving in the real engine, using
-//! the shareware WAD. The expected values follow the C sources in
-//! `vendor/doomgeneric`.
+//! Runs map specials, the zone allocator, saving and leaving players in the
+//! real engine, using the shareware WAD. The expected values follow the C
+//! sources in `vendor/doomgeneric`.
 
 #![allow(non_snake_case)]
 
@@ -13,7 +13,7 @@ use room::doom::p_ceilng::{activeceilings, ceiling_t, EV_DoCeiling};
 use room::doom::p_floor::{floormove_t, EV_BuildStairs, EV_DoFloor};
 use room::doom::p_setup::{lines, numlines, numsectors, sectors};
 use room::doom::p_spec::P_FindLowestCeilingSurrounding;
-use room::doom::{g_game, p_enemy, p_tick, z_zone};
+use room::doom::{d_loop, d_main, g_game, p_enemy, p_tick, z_zone};
 
 // Platform callbacks the engine expects from its host.
 #[no_mangle]
@@ -245,6 +245,33 @@ unsafe fn failed_save_keeps_the_old_one(dir: &Path) {
     assert_eq!((g_game::gameepisode, g_game::gamemap), (1, 1));
 }
 
+/// Player 2 is in the game, but the loop layer no longer lists it.
+unsafe fn players_can_leave_except_in_demos() {
+    /// Run on the title screen, so that no level code looks at player 2 or
+    /// picks up the message.
+    unsafe fn title_tics() {
+        const GS_DEMOSCREEN: c_int = 3;
+        g_game::gamestate = GS_DEMOSCREEN;
+        d_main::advancedemo = 0;
+        d_loop::TryRunTics();
+        assert_eq!(g_game::gamestate, GS_DEMOSCREEN);
+    }
+
+    // The slots belong to the recorded game while a demo plays.
+    let mut demo = [0u8; 64];
+    g_game::demo_p = demo.as_mut_ptr();
+    g_game::demoplayback = 1;
+    g_game::playeringame[1] = 1;
+    g_game::players[1].playerstate = 0; // alive, or the level would restart
+    title_tics();
+    assert_eq!(g_game::playeringame[1], 1);
+
+    g_game::demoplayback = 0;
+    title_tics();
+    assert_eq!(g_game::playeringame[1], 0);
+    assert_eq!(message(), "Player 2 left the game");
+}
+
 /// One test, because the engine state is global.
 #[test]
 fn map_specials() {
@@ -263,7 +290,7 @@ fn map_specials() {
     argv.push(std::ptr::null_mut());
 
     unsafe {
-        room::doom::d_loop::singletics = 1;
+        d_loop::singletics = 1;
         room::doom::doomgeneric::doomgeneric_Create(args.len() as c_int, argv.as_mut_ptr());
 
         // Every shareware map must pass the map checks.
@@ -276,6 +303,7 @@ fn map_specials() {
         zone_reuses_freed_memory();
         zone_frees_long_block_lists();
         failed_save_keeps_the_old_one(&dir.join(".savegame/doom.wad"));
+        players_can_leave_except_in_demos();
     }
 
     std::env::set_current_dir("/").unwrap();
