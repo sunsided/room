@@ -609,8 +609,15 @@ pub unsafe extern "C" fn P_RespawnSpecials() {
     let mut mo = P_SpawnMobj(x, y, (*(*ss).sector).floorheight, MobjType::ItemFog);
     S_StartSound(mo as *mut c_void, Sfx::Itmbk as c_int);
 
-    // It was spawned from this number before.
-    let type_ = info::mobj_type_of_thing(mthing.r#type.into()).expect("known thing");
+    // Only a damaged savegame can hold an unknown number here.
+    let Some(type_) = info::mobj_type_of_thing(mthing.r#type.into()) else {
+        i_error!(
+            "P_RespawnSpecials: Unknown type {} at ({}, {})",
+            mthing.r#type as c_int,
+            mthing.x as c_int,
+            mthing.y as c_int
+        );
+    };
 
     let z = if info::mobjinfo[type_ as usize].flags & MF_SPAWNCEILING != 0 {
         ONCEILINGZ
