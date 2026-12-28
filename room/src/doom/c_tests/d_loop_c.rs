@@ -11,7 +11,7 @@
 
 #![allow(non_snake_case)]
 
-use crate::doom::c_ffi;
+use crate::doom::d_loop;
 
 // ---------------------------------------------------------------------------
 // BACKUPTICS constant
@@ -21,13 +21,13 @@ use crate::doom::c_ffi;
 /// Increasing this would change memory layout for the tic-command arrays.
 #[test]
 fn backuptics_is_128() {
-    assert_eq!(c_ffi::BACKUPTICS, 128);
+    assert_eq!(d_loop::BACKUPTICS, 128);
 }
 
 /// BACKUPTICS is a power of two, enabling efficient modular indexing.
 #[test]
 fn backuptics_is_power_of_two() {
-    let n = c_ffi::BACKUPTICS;
+    let n = d_loop::BACKUPTICS;
     assert!(
         n > 0 && (n & (n - 1)) == 0,
         "BACKUPTICS={n} should be a power of two"
@@ -42,7 +42,7 @@ fn backuptics_is_power_of_two() {
 #[test]
 fn gametic_default_zero() {
     unsafe {
-        assert_eq!(c_ffi::gametic, 0, "gametic should be 0 at startup");
+        assert_eq!(d_loop::gametic, 0, "gametic should be 0 at startup");
     }
 }
 
@@ -55,7 +55,7 @@ fn gametic_default_zero() {
 #[test]
 fn ticdup_default_zero() {
     unsafe {
-        assert_eq!(c_ffi::ticdup, 0, "ticdup should be 0 before D_InitNetGame");
+        assert_eq!(d_loop::ticdup, 0, "ticdup should be 0 before D_InitNetGame");
     }
 }
 
@@ -68,7 +68,7 @@ fn ticdup_default_zero() {
 fn singletics_default_false() {
     unsafe {
         assert_eq!(
-            c_ffi::singletics,
+            d_loop::singletics,
             0,
             "singletics should be false at startup"
         );
@@ -85,8 +85,8 @@ fn loop_globals_are_c_int_width() {
     use std::ffi::c_int;
     const _: () = assert!(std::mem::size_of::<c_int>() == 4);
     unsafe {
-        let _: c_int = c_ffi::gametic;
-        let _: c_int = c_ffi::ticdup;
-        let _: c_int = c_ffi::singletics;
+        let _: c_int = d_loop::gametic;
+        let _: c_int = d_loop::ticdup;
+        let _: c_int = d_loop::singletics;
     }
 }

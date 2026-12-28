@@ -380,7 +380,7 @@ pub extern "C" fn I_ResumeSong() {
 }
 
 /// Register a song for later playback by converting its MUS payload
-/// to MIDI and returning an opaque `*mut MusicHandle` cast to
+/// to MIDI (a MIDI payload is used as it is) and returning an opaque `*mut MusicHandle` cast to
 /// `*mut c_void`.
 ///
 /// Returns null on null input, zero/negative length, or if MUS-to-MIDI
@@ -396,7 +396,13 @@ pub extern "C" fn I_RegisterSong(data: *mut c_void, len: c_int) -> *mut c_void {
         return std::ptr::null_mut();
     }
     let slice = unsafe { std::slice::from_raw_parts(data as *const u8, len as usize) };
-    match crate::audio::music::mus2midi(slice) {
+    // Many add-on WADs hold MIDI files instead of MUS.
+    let midi = if slice.starts_with(b"MThd") {
+        Some(slice.to_vec())
+    } else {
+        crate::audio::music::mus2midi(slice)
+    };
+    match midi {
         Some(midi_bytes) => Box::into_raw(Box::new(MusicHandle { midi_bytes })) as *mut c_void,
         None => {
             log::warn!("I_RegisterSong: MUS-to-MIDI conversion failed");
@@ -507,4 +513,21 @@ pub extern "C" fn I_BindSoundVariables() {
         c_bytes(b"snd_cachesize\0").as_ptr() as *mut c_char,
         &raw mut snd_cachesize as *mut c_int as *mut c_void,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn midi_songs_are_kept_unchanged() {
+        let mut midi = *b"MThd\0\0\0\x06\0\0\0\x01\0\x60";
+        let song = I_RegisterSong(midi.as_mut_ptr().cast(), midi.len() as c_int);
+        assert!(!song.is_null());
+        unsafe { assert_eq!((*(song as *mut MusicHandle)).midi_bytes, midi) };
+        I_UnRegisterSong(song);
+
+        let mut other = [0u8; 32];
+        assert!(I_RegisterSong(other.as_mut_ptr().cast(), 32).is_null());
+    }
 }

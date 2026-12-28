@@ -16,16 +16,16 @@ use crate::doom::p_tick::{thinker_t, P_AddThinker};
 use crate::doom::z_zone::{Z_Malloc, PU_LEVSPEC};
 
 /// Light change applied each step of the glow oscillation (light units per tic).
-const GLOWSPEED: c_int = 8;
+pub(crate) const GLOWSPEED: c_int = 8;
 
 /// Duration of the bright phase for strobe lights, in tics.
-const STROBEBRIGHT: c_int = 5;
+pub(crate) const STROBEBRIGHT: c_int = 5;
 
 /// Dark-phase duration for fast strobe lights, in tics (`FASTDARK` in C).
-const FASTDARK: c_int = 15;
+pub const FASTDARK: c_int = 15;
 
 /// Dark-phase duration for slow strobe lights, in tics (`SLOWDARK` in C).
-const SLOWDARK: c_int = 35;
+pub const SLOWDARK: c_int = 35;
 
 //
 // We only need fields up to `specialdata`.  Verified against C layout
@@ -531,29 +531,6 @@ pub extern "C" fn P_SpawnGlowingLight(sector: *mut sector_t) {
 
         (*sector).special = 0;
     }
-}
-
-/// Anchor function referenced from `doomgeneric_Create` to ensure all
-/// `#[no_mangle]` light functions survive link-time dead-code elimination.
-///
-/// # Safety
-///
-/// Must only be called during engine initialisation before any thinker
-/// dispatch occurs; taking the address of each function is always safe.
-#[no_mangle]
-pub unsafe extern "C" fn P_Lights_Link_Anchor() {
-    // Force the linker to include every exported symbol from this module.
-    let _ = T_FireFlicker as *const () as usize;
-    let _ = T_LightFlash as *const () as usize;
-    let _ = T_StrobeFlash as *const () as usize;
-    let _ = T_Glow as *const () as usize;
-    let _ = P_SpawnFireFlicker as *const () as usize;
-    let _ = P_SpawnLightFlash as *const () as usize;
-    let _ = P_SpawnStrobeFlash as *const () as usize;
-    let _ = EV_StartLightStrobing as *const () as usize;
-    let _ = EV_TurnTagLightsOff as *const () as usize;
-    let _ = EV_LightTurnOn as *const () as usize;
-    let _ = P_SpawnGlowingLight as *const () as usize;
 }
 
 #[cfg(test)]

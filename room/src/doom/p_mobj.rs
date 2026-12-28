@@ -31,10 +31,10 @@ use crate::doom::tables::{finecosine, finesine, ANG45, ANGLETOFINESHIFT};
 use crate::doom::z_zone::PU_LEVEL;
 
 /// Momentum magnitude below which an object's XY velocity is snapped to zero.
-const STOPSPEED: c_int = 0x1000;
+pub(crate) const STOPSPEED: c_int = 0x1000;
 /// Multiplicative XY friction applied each tic when an object is on the floor
 /// (0xe800 / 0x10000 ≈ 0.906).
-const FRICTION: c_int = 0xe800;
+pub(crate) const FRICTION: c_int = 0xe800;
 /// Maximum XY momentum per tic; momentum is clamped to this before integration.
 const MAXMOVE: c_int = 30 * FRACUNIT;
 /// Gravitational acceleration applied to falling objects each tic (1 fixed unit).

@@ -2096,29 +2096,6 @@ pub unsafe extern "C" fn P_UnArchiveSpecials() {
 // Link anchor
 // ---------------------------------------------------------------------------
 
-/// Forces all public `extern "C"` functions in this module to be included in
-/// the final binary by taking their addresses.
-///
-/// Without this anchor the linker may dead-strip functions that are only called
-/// from C translation units, since Rust does not see those call sites.
-#[no_mangle]
-pub extern "C" fn P_Saveg_Link_Anchor() {
-    let _ = P_TempSaveGameFile as *const () as usize;
-    let _ = P_SaveGameFile as *const () as usize;
-    let _ = P_WriteSaveGameHeader as *const () as usize;
-    let _ = P_ReadSaveGameHeader as *const () as usize;
-    let _ = P_ReadSaveGameEOF as *const () as usize;
-    let _ = P_WriteSaveGameEOF as *const () as usize;
-    let _ = P_ArchivePlayers as *const () as usize;
-    let _ = P_UnArchivePlayers as *const () as usize;
-    let _ = P_ArchiveWorld as *const () as usize;
-    let _ = P_UnArchiveWorld as *const () as usize;
-    let _ = P_ArchiveThinkers as *const () as usize;
-    let _ = P_UnArchiveThinkers as *const () as usize;
-    let _ = P_ArchiveSpecials as *const () as usize;
-    let _ = P_UnArchiveSpecials as *const () as usize;
-}
-
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
@@ -2130,76 +2107,53 @@ mod tests {
 
     static LOCK: Mutex<()> = Mutex::new(());
 
-    const SAVEGAME_EOF_VAL: u8 = 0x1d;
-    const VERSIONSIZE_VAL: usize = 16;
-    const SAVESTRINGSIZE_VAL: usize = 24;
-
     #[test]
     fn constants_match_c() {
-        assert_eq!(SAVEGAME_EOF, SAVEGAME_EOF_VAL);
-        assert_eq!(VERSIONSIZE, VERSIONSIZE_VAL);
-        assert_eq!(SAVESTRINGSIZE, SAVESTRINGSIZE_VAL);
-    }
-
-    #[test]
-    fn endian_write_read_16() {
-        let _g = LOCK.lock().unwrap();
-        // Test that write_u16 followed by read_u16 round-trips correctly
-        let mut buf = Vec::new();
-        // Simulate little-endian write: 0x1234 -> [0x34, 0x12]
-        let val: u16 = 0x1234;
-        buf.push((val & 0xff) as u8);
-        buf.push(((val >> 8) & 0xff) as u8);
-        assert_eq!(buf[0], 0x34);
-        assert_eq!(buf[1], 0x12);
-    }
-
-    #[test]
-    fn endian_write_read_32() {
-        let _g = LOCK.lock().unwrap();
-        let val: u32 = 0x12345678;
-        let mut buf = Vec::new();
-        buf.push((val & 0xff) as u8);
-        buf.push(((val >> 8) & 0xff) as u8);
-        buf.push(((val >> 16) & 0xff) as u8);
-        buf.push(((val >> 24) & 0xff) as u8);
-        assert_eq!(buf[0], 0x78);
-        assert_eq!(buf[1], 0x56);
-        assert_eq!(buf[2], 0x34);
-        assert_eq!(buf[3], 0x12);
-    }
-
-    #[test]
-    #[allow(clippy::erasing_op)]
-    fn padding_calculation() {
-        let _g = LOCK.lock().unwrap();
-        // Test padding calculation: (4 - (pos & 3)) & 3
-        assert_eq!((4 - (0 & 3)) & 3, 0); // aligned
-        assert_eq!((4 - (1 & 3)) & 3, 3);
-        assert_eq!((4 - (2 & 3)) & 3, 2);
-        assert_eq!((4 - (3 & 3)) & 3, 1);
-        assert_eq!((4 - (4 & 3)) & 3, 0); // aligned
-        assert_eq!((4 - (5 & 3)) & 3, 3);
-    }
-
-    #[test]
-    fn eof_marker_value() {
-        let _g = LOCK.lock().unwrap();
         assert_eq!(SAVEGAME_EOF, 0x1d);
-    }
-
-    #[test]
-    fn version_string_length() {
-        let _g = LOCK.lock().unwrap();
         assert_eq!(VERSIONSIZE, 16);
-        let test_str = "version 110"; // typical version string
-        assert!(test_str.len() < VERSIONSIZE);
+        assert_eq!(SAVESTRINGSIZE, 24);
     }
 
     #[test]
-    fn save_string_size() {
+    fn version_string_fits() {
+        assert!("version 110".len() < VERSIONSIZE);
+    }
+
+    /// Numbers are stored with the lowest byte first on every machine.
+    #[test]
+    fn numbers_are_little_endian() {
         let _g = LOCK.lock().unwrap();
-        assert_eq!(SAVESTRINGSIZE, 24);
+        let mut data = [0xffu8; 16];
+        unsafe {
+            with_mem_stream(&mut data, || {
+                saveg_write8(0x01);
+                saveg_write16(0x1234);
+                saveg_write32(0x1234_5678);
+            });
+            assert_eq!(data[..7], [0x01, 0x34, 0x12, 0x78, 0x56, 0x34, 0x12]);
+            with_mem_stream(&mut data, || {
+                assert_eq!(saveg_read8(), 0x01);
+                assert_eq!(saveg_read16(), 0x1234);
+                assert_eq!(saveg_read32(), 0x1234_5678);
+            });
+        }
+    }
+
+    /// Padding goes up to the next multiple of 4 and writes zeros.
+    #[test]
+    fn padding_aligns_to_four_bytes() {
+        let _g = LOCK.lock().unwrap();
+        for (used, end) in [(0, 0), (1, 4), (2, 4), (3, 4), (4, 4), (5, 8)] {
+            let mut data = [0xffu8; 16];
+            unsafe {
+                with_mem_stream(&mut data, || {
+                    (0..used).for_each(|_| saveg_write8(1));
+                    saveg_write_pad();
+                    assert_eq!(libc::ftell(save_stream), end, "{used} bytes used");
+                });
+            }
+            assert!(data[used..end as usize].iter().all(|&b| b == 0));
+        }
     }
 
     /// Runs `f` with `save_stream` pointed at an in-memory buffer backed by
@@ -2211,7 +2165,7 @@ mod tests {
         save_stream = libc::fmemopen(
             data.as_mut_ptr() as *mut libc::c_void,
             data.len(),
-            c"r".as_ptr() as *const libc::c_char,
+            c"r+".as_ptr() as *const libc::c_char,
         );
         savegame_error = 0;
         savegamelength = 0;

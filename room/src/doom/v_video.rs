@@ -656,31 +656,3 @@ pub extern "C" fn V_DrawMouseSpeedBox(speed: c_int) {
 extern "C" fn dummy_clip(_: *mut patch_t, _: c_int, _: c_int) -> c_int {
     0
 }
-
-#[no_mangle]
-pub unsafe extern "C" fn V_Video_Link_Anchor() {
-    V_MarkRect(0, 0, 0, 0);
-    V_CopyRect(0, 0, ptr::null_mut(), 0, 0, 0, 0);
-    V_SetPatchClipCallback(Some(dummy_clip));
-    V_DrawPatch(0, 0, ptr::null_mut());
-    V_DrawPatchFlipped(0, 0, ptr::null_mut());
-    V_DrawPatchDirect(0, 0, ptr::null_mut());
-    V_DrawTLPatch(0, 0, ptr::null_mut());
-    V_DrawXlaPatch(0, 0, ptr::null_mut());
-    V_DrawAltTLPatch(0, 0, ptr::null_mut());
-    V_DrawShadowedPatch(0, 0, ptr::null_mut());
-    V_LoadTintTable();
-    V_LoadXlaTable();
-    V_DrawBlock(0, 0, 0, 0, ptr::null_mut());
-    V_DrawFilledBox(0, 0, 0, 0, 0);
-    V_DrawHorizLine(0, 0, 0, 0);
-    V_DrawVertLine(0, 0, 0, 0);
-    V_DrawBox(0, 0, 0, 0, 0);
-    V_DrawRawScreen(ptr::null_mut());
-    V_Init();
-    V_UseBuffer(ptr::null_mut());
-    V_RestoreBuffer();
-    WritePCXfile("", ptr::null_mut(), 0, 0, ptr::null_mut());
-    V_ScreenShot(ptr::null_mut());
-    V_DrawMouseSpeedBox(0);
-}

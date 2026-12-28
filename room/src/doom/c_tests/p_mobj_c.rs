@@ -26,8 +26,8 @@ use crate::doom::p_mobj;
 /// velocity magnitude drops below this value, it is zeroed.
 #[test]
 fn stopspeed_is_0x1000() {
-    assert_eq!(c_ffi::STOPSPEED, 0x1000);
-    assert_eq!(c_ffi::STOPSPEED, 4096);
+    assert_eq!(p_mobj::STOPSPEED, 0x1000);
+    assert_eq!(p_mobj::STOPSPEED, 4096);
 }
 
 /// `FRICTION = 0xe800` is the per-tic velocity multiplier applied while the
@@ -37,8 +37,8 @@ fn stopspeed_is_0x1000() {
 #[test]
 fn friction_is_0xe800() {
     // The C constant is defined as 0xe800 which fits in a signed 32-bit int.
-    assert_eq!(c_ffi::FRICTION, 0xe800_u32 as i32);
-    assert_eq!(c_ffi::FRICTION, 59392_u32 as i32);
+    assert_eq!(p_mobj::FRICTION, 0xe800_u32 as i32);
+    assert_eq!(p_mobj::FRICTION, 59392_u32 as i32);
 }
 
 /// FRICTION is less than FRACUNIT, so it decelerates objects.
@@ -46,7 +46,7 @@ fn friction_is_0xe800() {
 fn friction_is_less_than_fracunit() {
     // 0xe800 = 59392 < 65536 = FRACUNIT, so every tic reduces velocity.
     assert!(
-        c_ffi::FRICTION < FRACUNIT,
+        p_mobj::FRICTION < FRACUNIT,
         "FRICTION must be < FRACUNIT for deceleration"
     );
 }
@@ -55,9 +55,9 @@ fn friction_is_less_than_fracunit() {
 /// it represents a tiny per-tic velocity threshold.
 #[test]
 fn stopspeed_is_small_fraction_of_fracunit() {
-    assert!(c_ffi::STOPSPEED < FRACUNIT);
+    assert!(p_mobj::STOPSPEED < FRACUNIT);
     // 0x1000 / 0x10000 = 1/16 of a map unit per tic.
-    assert_eq!(FRACUNIT / c_ffi::STOPSPEED, 16);
+    assert_eq!(FRACUNIT / p_mobj::STOPSPEED, 16);
 }
 
 // ---------------------------------------------------------------------------

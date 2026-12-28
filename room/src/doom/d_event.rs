@@ -136,16 +136,21 @@ pub extern "C" fn D_PopEvent() -> *mut event_t {
 mod tests {
     use super::*;
 
-    unsafe fn reset_queue() {
+    /// The queue is global, so its tests must not run at the same time.
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    unsafe fn reset_queue() -> std::sync::MutexGuard<'static, ()> {
+        let guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
         EVENTS = [DEFAULT_EVENT; MAXEVENTS];
         EVENT_HEAD = 0;
         EVENT_TAIL = 0;
+        guard
     }
 
     #[test]
     fn post_then_pop_returns_same_values() {
         unsafe {
-            reset_queue();
+            let _guard = reset_queue();
             let ev = event_t {
                 type_: 1,
                 data1: 42,
@@ -167,7 +172,7 @@ mod tests {
     #[test]
     fn pop_on_empty_returns_null() {
         unsafe {
-            reset_queue();
+            let _guard = reset_queue();
             assert!(D_PopEvent().is_null());
         }
     }
@@ -175,7 +180,7 @@ mod tests {
     #[test]
     fn wrap_around_at_maxevents() {
         unsafe {
-            reset_queue();
+            let _guard = reset_queue();
             let max = MAXEVENTS - 1;
             for i in 0..max {
                 let ev = event_t {

@@ -28,10 +28,10 @@ use crate::i_error;
 
 /// Bonus-count increment added to `player.bonuscount` on most pickups,
 /// causing a brief gold screen-flash. Matches `BONUSADD` in `p_inter.c`.
-const BONUSADD: c_int = 6;
+pub(crate) const BONUSADD: c_int = 6;
 
 /// Number of distinct ammo types (clip, shell, cell, missile).
-const NUMAMMO: usize = 4;
+pub(crate) const NUMAMMO: usize = 4;
 
 /// Maximum health for normal health items; over-100 bonuses use
 /// `DEH_DEFAULT_MAX_HEALTH` instead.
@@ -1277,28 +1277,6 @@ pub unsafe extern "C" fn P_DamageMobj(
 // ---------------------------------------------------------------------------
 // Link anchor
 // ---------------------------------------------------------------------------
-
-/// Ensures all public symbols in this module are included in the final
-/// binary even when the linker would otherwise dead-strip them.
-///
-/// Called from the crate's link-anchor collection; not intended for direct
-/// use in game logic.
-#[no_mangle]
-pub extern "C" fn P_Inter_Link_Anchor() {
-    unsafe {
-        let _ = std::ptr::addr_of_mut!(maxammo[0]) as usize;
-        let _ = std::ptr::addr_of_mut!(clipammo[0]) as usize;
-    }
-    let _ = P_GiveAmmo as *const () as usize;
-    let _ = P_GiveWeapon as *const () as usize;
-    let _ = P_GiveBody as *const () as usize;
-    let _ = P_GiveArmor as *const () as usize;
-    let _ = P_GiveCard as *const () as usize;
-    let _ = P_GivePower as *const () as usize;
-    let _ = P_TouchSpecialThing as *const () as usize;
-    let _ = P_KillMobj as *const () as usize;
-    let _ = P_DamageMobj as *const () as usize;
-}
 
 // ---------------------------------------------------------------------------
 // Tests

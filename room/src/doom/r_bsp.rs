@@ -1238,22 +1238,3 @@ pub unsafe extern "C" fn R_RenderBSPNode(bspnum: c_int) {
 // ---------------------------------------------------------------------------
 // Anchor so linker doesn't discard
 // ---------------------------------------------------------------------------
-
-/// Linker anchor: references every public `#[no_mangle]` function in this
-/// module so the linker does not dead-strip them when building as a library.
-/// Not intended to be called at runtime.
-///
-/// # Safety
-/// Calls all exported functions with zero/null arguments purely to create
-/// symbol references. Behavior is undefined if called during normal
-/// execution; this function exists only to prevent linker GC.
-#[no_mangle]
-pub unsafe extern "C" fn R_Bsp_Link_Anchor() {
-    R_ClearDrawSegs();
-    R_ClearClipSegs();
-    R_RenderBSPNode(0);
-    R_Subsector(0);
-    R_ClipSolidWallSegment(0, 0);
-    R_ClipPassWallSegment(0, 0);
-    R_CheckBBox(ptr::null_mut());
-}

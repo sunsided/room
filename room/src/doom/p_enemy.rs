@@ -137,9 +137,9 @@ use crate::doom::p_floor::{
 /// `mobjtype_t` index for the player map object; mirrors `MT_PLAYER` from `info.h`.
 const MT_PLAYER: c_int = 0;
 /// Angular spread (ANG90/8) used between Mancubus fire balls; mirrors `FATSPREAD` from `p_enemy.c`.
-const FATSPREAD: c_int = ANG90 as c_int / 8;
+pub(crate) const FATSPREAD: c_int = ANG90 as c_int / 8;
 /// Lost Soul charge speed in fixed-point units per tic (20 map units/tic); mirrors `SKULLSPEED`.
-const SKULLSPEED: c_int = 20 * FRACUNIT;
+pub(crate) const SKULLSPEED: c_int = 20 * FRACUNIT;
 
 use crate::doom::d_main::fastparm;
 use crate::doom::g_game::{gameepisode, gamemap, gameskill, netgame, playeringame, G_ExitLevel};

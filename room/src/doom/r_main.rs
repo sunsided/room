@@ -1092,38 +1092,6 @@ pub unsafe extern "C" fn R_RenderPlayerView(player: *mut PlayerT) {
 // Anchor
 // ---------------------------------------------------------------------------
 
-/// Force-references all exported symbols so the linker does not strip them.
-///
-/// Each renderer function is referenced as a raw function pointer, preventing
-/// dead-code elimination when the crate is compiled as a library linked into
-/// the C engine.
-///
-/// Exported as `#[no_mangle]` for C callers.
-///
-/// # Safety
-/// This function only takes addresses of functions; no actual calls are made.
-/// Safe to call at any time.
-#[no_mangle]
-pub unsafe extern "C" fn R_Main_Link_Anchor() {
-    let _ = R_AddPointToBox as *const () as usize;
-    let _ = R_PointOnSide as *const () as usize;
-    let _ = R_PointOnSegSide as *const () as usize;
-    let _ = R_PointToAngle as *const () as usize;
-    let _ = R_PointToAngle2 as *const () as usize;
-    let _ = R_PointToDist as *const () as usize;
-    let _ = R_InitPointToAngle as *const () as usize;
-    let _ = R_ScaleFromGlobalAngle as *const () as usize;
-    let _ = R_InitTables as *const () as usize;
-    let _ = R_InitTextureMapping as *const () as usize;
-    let _ = R_InitLightTables as *const () as usize;
-    let _ = R_SetViewSize as *const () as usize;
-    let _ = R_ExecuteSetViewSize as *const () as usize;
-    let _ = R_Init as *const () as usize;
-    let _ = R_PointInSubsector as *const () as usize;
-    let _ = R_SetupFrame as *const () as usize;
-    let _ = R_RenderPlayerView as *const () as usize;
-}
-
 // ---------------------------------------------------------------------------
 // Regression tests
 // ---------------------------------------------------------------------------

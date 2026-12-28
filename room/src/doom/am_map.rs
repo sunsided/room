@@ -17,8 +17,6 @@
 //!   `unsafe` inline functions rather than C preprocessor macros.
 //! - The Cohen-Sutherland clip loop in `AM_clipMline` uses Rust integer
 //!   arithmetic; the OC_* outcode constants are typed `c_int`.
-//! - `AM_Map_Link_Anchor` is a Rust addition: it forces the linker to retain
-//!   all exported symbols that would otherwise be dead-stripped.
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
@@ -2143,21 +2141,3 @@ pub unsafe extern "C" fn AM_Drawer() {
 // ---------------------------------------------------------------------------
 // Link anchor — ensures symbols are not dropped by the linker.
 // ---------------------------------------------------------------------------
-
-/// Ensure all exported automap symbols are retained by the linker.
-///
-/// Calls every public `extern "C"` function in this module with null/zero
-/// arguments.  Never intended to be called at runtime.
-/// C origin: not present in am_map.c; added for the Rust link model.
-///
-/// # Safety
-///
-/// This function must never be called at runtime; it exists solely to prevent
-/// the linker from discarding exported symbols during dead-code elimination.
-#[no_mangle]
-pub unsafe extern "C" fn AM_Map_Link_Anchor() {
-    AM_Responder(ptr::null_mut());
-    AM_Ticker();
-    AM_Drawer();
-    AM_Stop();
-}

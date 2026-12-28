@@ -1228,29 +1228,3 @@ pub unsafe extern "C" fn R_DrawMasked() {
 // ---------------------------------------------------------------------------
 // Anchor
 // ---------------------------------------------------------------------------
-
-/// Prevents the linker from dead-stripping the `#[no_mangle]` functions in
-/// this module by taking their addresses.
-///
-/// The Rust linker may eliminate `pub unsafe extern "C"` functions that are
-/// never called from Rust code; this anchor ensures all exported symbols
-/// remain present for C callers.
-///
-/// # Safety
-/// This function has no preconditions and performs no operations; it only
-/// takes function addresses.
-#[no_mangle]
-pub unsafe extern "C" fn R_Things_Link_Anchor() {
-    let _ = R_InitSprites as *const () as usize;
-    let _ = R_ClearSprites as *const () as usize;
-    let _ = R_NewVisSprite as *const () as usize;
-    let _ = R_DrawMaskedColumn as *const () as usize;
-    let _ = R_DrawVisSprite as *const () as usize;
-    let _ = R_ProjectSprite as *const () as usize;
-    let _ = R_AddSprites as *const () as usize;
-    let _ = R_DrawPSprite as *const () as usize;
-    let _ = R_DrawPlayerSprites as *const () as usize;
-    let _ = R_SortVisSprites as *const () as usize;
-    let _ = R_DrawSprite as *const () as usize;
-    let _ = R_DrawMasked as *const () as usize;
-}

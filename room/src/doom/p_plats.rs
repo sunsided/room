@@ -32,17 +32,17 @@ use crate::i_error;
 /// Individual platform types multiply or divide this value:
 /// `downWaitUpStay` uses `PLATSPEED * 4`, `blazeDWUS` uses `PLATSPEED * 8`,
 /// and `raiseAndChange`/`raiseToNearestAndChange` use `PLATSPEED / 2`.
-const PLATSPEED: fixed_t = FRACUNIT;
+pub(crate) const PLATSPEED: fixed_t = FRACUNIT;
 
 /// Unitless platform wait count; multiplied by `TICRATE` at call sites to give
 /// the actual wait duration in tics (3 × 35 = 105 tics ≈ 3 s at 35 Hz).
-const PLATWAIT: c_int = 3;
+pub(crate) const PLATWAIT: c_int = 3;
 
 /// Maximum number of simultaneously active platform thinkers.
 ///
 /// Matches `MAXPLATS` in `p_local.h`.  If all slots are full,
 /// [`P_AddActivePlat`] calls `I_Error` and the engine aborts.
-const MAXPLATS: usize = 30;
+pub const MAXPLATS: usize = 30;
 
 // result_e enum values returned by T_MovePlane.
 /// `T_MovePlane` result: the floor moved without incident.
@@ -480,21 +480,6 @@ pub extern "C" fn P_RemoveActivePlat(plat: *mut plat_t) {
         }
         i_error!("P_RemoveActivePlat: can't find plat!");
     }
-}
-
-/// Link anchor that prevents dead-code elimination of exported platform symbols.
-///
-/// Referenced from the engine initialisation path so the linker keeps every
-/// platform function in the final binary even if no Rust caller uses them
-/// directly.
-#[no_mangle]
-pub extern "C" fn P_Plats_Link_Anchor() {
-    let _ = T_PlatRaise as *const () as usize;
-    let _ = EV_DoPlat as *const () as usize;
-    let _ = P_ActivateInStasis as *const () as usize;
-    let _ = EV_StopPlat as *const () as usize;
-    let _ = P_AddActivePlat as *const () as usize;
-    let _ = P_RemoveActivePlat as *const () as usize;
 }
 
 #[cfg(test)]

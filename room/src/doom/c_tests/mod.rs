@@ -1,7 +1,7 @@
 //! Unit tests for the ported modules.
 //!
-//! They compare constants, tables and struct layouts with values taken from
-//! the C headers. No original C game function is compiled or called; only
+//! They compare constants, tables and struct layouts with values taken from the C headers,
+//! and check pure functions. No original C game function is compiled or called; only
 //! `doomgeneric-sys/test_helpers.c` is. Gameplay behaviour is covered by the
 //! integration tests in `room/tests/`.
 

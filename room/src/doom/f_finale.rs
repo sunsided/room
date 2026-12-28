@@ -1299,33 +1299,6 @@ pub extern "C" fn F_Drawer() {
 // Link anchor
 // ---------------------------------------------------------------------------
 
-/// Ensures all exported symbols are retained by the linker.
-///
-/// Calls every public `extern "C"` function in this module with null/zero
-/// arguments.  Never intended to be called at runtime.
-/// C origin: not present in f_finale.c; added for the Rust link model.
-///
-/// # Safety
-///
-/// This function must never be called at runtime; it exists solely to prevent
-/// the linker from discarding exported symbols during dead-code elimination.
-#[no_mangle]
-pub unsafe extern "C" fn F_Finale_Link_Anchor() {
-    F_StartFinale();
-    F_Responder(ptr::null_mut());
-    F_Ticker();
-    F_TextWrite();
-    F_StartCast();
-    F_CastTicker();
-    F_CastResponder(ptr::null_mut());
-    F_CastPrint(ptr::null_mut());
-    F_CastDrawer();
-    F_DrawPatchCol(0, ptr::null_mut(), 0);
-    F_BunnyScroll();
-    F_ArtScreenDrawer();
-    F_Drawer();
-}
-
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------

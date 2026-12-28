@@ -128,8 +128,8 @@ pub extern "C" fn DG_DrawFrame() {
         std::slice::from_raw_parts(ptr, room::doom::doomgeneric::DOOMGENERIC_PIXELS * 4)
     };
 
-    GPU.with_borrow(|opt| {
-        if let Some(gpu) = opt.as_ref() {
+    GPU.with_borrow_mut(|opt| {
+        if let Some(gpu) = opt.as_mut() {
             if let Err(e) = gpu.render(pixel_bytes) {
                 log::warn!("DG_DrawFrame: render error: {e}");
             }

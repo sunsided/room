@@ -1,8 +1,7 @@
 //! Rust port of vendor/doomgeneric/m_config.c.
 //!
 //! Configuration-file interface: binds a static table of named variables to
-//! locations in memory, parses values from text, and (in the original C)
-//! loads / saves them to disk. The variable tables are organised into two
+//! locations in memory and, in the original C, loads / saves them to disk. The variable tables are organised into two
 //! collections - `doom_defaults` (the vanilla `.cfg` settings) and
 //! `extra_defaults` (chocolate-doom extensions).
 //!
@@ -19,15 +18,14 @@
 #![allow(clippy::manual_c_str_literals)]
 
 use crate::i_error;
-use std::ffi::{c_char, c_float, c_int, c_void, CStr, CString};
+use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::ptr;
 
 /// Type tag for a configuration variable.
 ///
 /// Mirrors the C `default_type_t` enum (`DEFAULT_INT`, `DEFAULT_INT_HEX`,
-/// `DEFAULT_STRING`, `DEFAULT_FLOAT`, `DEFAULT_KEY`). The order is
-/// significant because the variant is serialised across the FFI boundary
-/// and compared with `PartialEq` in the getters below.
+/// `DEFAULT_STRING`, `DEFAULT_FLOAT`, `DEFAULT_KEY`). Only recorded for
+/// now, as no config file is read or written.
 #[repr(C)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum DefaultType {
@@ -37,16 +35,15 @@ enum DefaultType {
     IntHex,
     /// Heap-allocated null-terminated string.
     String,
-    /// Single-precision float parsed via libc `atof`.
+    /// Single-precision float number.
     Float,
-    /// DOS scancode that maps through [`SCANTOKEY`] to an internal key code.
+    /// DOS scancode in the file, internal key code in memory.
     Key,
 }
 
 /// Description of a single configuration variable.
 ///
-/// Mirrors the C `default_t` struct, including the `untranslated` /
-/// `original_translated` bookkeeping used to roundtrip DOS scancodes.
+/// Mirrors the C `default_t` struct, without the fields for reading a file.
 #[repr(C)]
 struct Default {
     /// Variable name, e.g. `"key_fire\0"`; pointers into `'static` byte
@@ -57,14 +54,6 @@ struct Default {
     location: *mut c_void,
     /// Data type stored at `location`.
     ty: DefaultType,
-    /// For `Key` variables: original DOS scancode read from the config
-    /// file before translation through [`SCANTOKEY`]. Zero if never loaded.
-    untranslated: c_int,
-    /// For `Key` variables: the translated internal key code at the time
-    /// the value was loaded; used to detect user edits when saving.
-    original_translated: c_int,
-    /// `true` once [`M_BindVariable`] has attached this entry to memory.
-    bound: bool,
 }
 
 /// A named group of `Default` entries shared by a single config file.
@@ -89,21 +78,14 @@ const fn cfg(name: &'static [u8], ty: DefaultType) -> Default {
         name: name.as_ptr() as *const c_char,
         location: ptr::null_mut(),
         ty,
-        untranslated: 0,
-        original_translated: 0,
-        bound: false,
     }
 }
 
 extern "C" {
     /// libc `printf`: used for the boot-time status messages.
     fn printf(fmt: *const c_char, ...) -> c_int;
-    /// libc `strdup`: heap-duplicate a string (for `String` variables).
-    fn strdup(s: *const c_char) -> *mut c_char;
     /// libc `strcmp`: compare two C strings.
     fn strcmp(a: *const c_char, b: *const c_char) -> c_int;
-    /// libc `atof`: parse a `c_char*` as a double-precision number.
-    fn atof(s: *const c_char) -> f64;
     /// libc `malloc`: used by `GetDefaultConfigDir`.
     fn malloc(n: usize) -> *mut c_void;
 }
@@ -222,7 +204,7 @@ static mut doom_defaults: DefaultCollection = DefaultCollection {
 ///
 /// Holds the extended (non-vanilla) settings - video, joystick, mouse and
 /// extra key bindings. Order matches the C source.
-static mut EXTRA_DEFAULTS_LIST: [Default; 119] = [
+static mut EXTRA_DEFAULTS_LIST: [Default; 118] = [
     cfg(b"graphical_startup\0", DefaultType::Int),
     cfg(b"autoadjust_video_settings\0", DefaultType::Int),
     cfg(b"fullscreen\0", DefaultType::Int),
@@ -242,7 +224,6 @@ static mut EXTRA_DEFAULTS_LIST: [Default; 119] = [
     cfg(b"opl_io_port\0", DefaultType::IntHex),
     cfg(b"show_endoom\0", DefaultType::Int),
     cfg(b"png_screenshots\0", DefaultType::Int),
-    cfg(b"vanilla_savegame_limit\0", DefaultType::Int),
     cfg(b"vanilla_demo_limit\0", DefaultType::Int),
     cfg(b"vanilla_keyboard_mapping\0", DefaultType::Int),
     cfg(b"video_driver\0", DefaultType::String),
@@ -349,226 +330,9 @@ static mut EXTRA_DEFAULTS_LIST: [Default; 119] = [
 /// extra_defaults`.
 static mut extra_defaults: DefaultCollection = DefaultCollection {
     defaults: unsafe { &mut EXTRA_DEFAULTS_LIST as *mut _ },
-    numdefaults: 119,
+    numdefaults: 118,
     filename: ptr::null_mut(),
 };
-
-// scantokey mapping from DOS keyboard scan codes to internal key codes.
-// Key constant values from doomkeys.h:
-//   KEY_BACKSPACE=0x7f, KEY_RCTRL=0x9D, KEY_RSHIFT=0xB6, KEYP_MULTIPLY='*',
-//   KEY_RALT=0xB8, KEY_CAPSLOCK=0xBA, KEY_F1=0xBB, KEY_F2=0xBC, KEY_F3=0xBD,
-//   KEY_F4=0xBE, KEY_F5=0xBF, KEY_F6=0xC0, KEY_F7=0xC1, KEY_F8=0xC2,
-//   KEY_F9=0xC3, KEY_F10=0xC4, KEY_PAUSE=0xFF, KEY_SCRLCK=0xC6,
-//   KEY_HOME=0xC7, KEY_UPARROW=0xAD, KEY_PGUP=0xC9, KEY_MINUS=0x2D,
-//   KEY_LEFTARROW=0xAC, KEYP_5='5', KEY_RIGHTARROW=0xAE, KEYP_PLUS='+',
-//   KEY_END=0xCF, KEY_DOWNARROW=0xAF, KEY_PGDN=0xD1, KEY_INS=0xD2,
-//   KEY_DEL=0xD3, KEY_F11=0xD7, KEY_F12=0xD8, KEY_PRTSCR=0xD9
-
-/// Doom internal code for the backspace key (C `KEY_BACKSPACE` from `doomkeys.h`).
-const KEY_BACKSPACE: c_int = 0x7f;
-/// Doom internal code for the right Ctrl key (C `KEY_RCTRL`).
-const KEY_RCTRL: c_int = 0x9D;
-/// Doom internal code for the right Shift key (C `KEY_RSHIFT`).
-const KEY_RSHIFT: c_int = 0xB6;
-/// Numpad `*` mapped to the ASCII `'*'`, matching C `KEYP_MULTIPLY`.
-const KEYP_MULTIPLY: c_int = b'*' as c_int;
-/// Doom internal code for the right Alt key (C `KEY_RALT`).
-const KEY_RALT: c_int = 0xB8;
-/// Doom internal code for the Caps Lock key (C `KEY_CAPSLOCK`).
-const KEY_CAPSLOCK: c_int = 0xBA;
-/// Doom internal code for F1 (C `KEY_F1`).
-const KEY_F1: c_int = 0xBB;
-/// Doom internal code for F2 (C `KEY_F2`).
-const KEY_F2: c_int = 0xBC;
-/// Doom internal code for F3 (C `KEY_F3`).
-const KEY_F3: c_int = 0xBD;
-/// Doom internal code for F4 (C `KEY_F4`).
-const KEY_F4: c_int = 0xBE;
-/// Doom internal code for F5 (C `KEY_F5`).
-const KEY_F5: c_int = 0xBF;
-/// Doom internal code for F6 (C `KEY_F6`).
-const KEY_F6: c_int = 0xC0;
-/// Doom internal code for F7 (C `KEY_F7`).
-const KEY_F7: c_int = 0xC1;
-/// Doom internal code for F8 (C `KEY_F8`).
-const KEY_F8: c_int = 0xC2;
-/// Doom internal code for F9 (C `KEY_F9`).
-const KEY_F9: c_int = 0xC3;
-/// Doom internal code for F10 (C `KEY_F10`).
-const KEY_F10: c_int = 0xC4;
-/// Doom internal code for the Pause key (C `KEY_PAUSE`).
-const KEY_PAUSE: c_int = 0xFF;
-/// Doom internal code for Scroll Lock (C `KEY_SCRLCK`).
-const KEY_SCRLCK: c_int = 0xC6;
-/// Doom internal code for the Home key (C `KEY_HOME`).
-const KEY_HOME: c_int = 0xC7;
-/// Doom internal code for the up arrow (C `KEY_UPARROW`).
-const KEY_UPARROW: c_int = 0xAD;
-/// Doom internal code for Page Up (C `KEY_PGUP`).
-const KEY_PGUP: c_int = 0xC9;
-/// Doom internal code for the `-` key (C `KEY_MINUS`).
-const KEY_MINUS: c_int = 0x2D;
-/// Doom internal code for the left arrow (C `KEY_LEFTARROW`).
-const KEY_LEFTARROW: c_int = 0xAC;
-/// Numpad `5` mapped to the ASCII `'5'`, matching C `KEYP_5`.
-const KEYP_5: c_int = b'5' as c_int;
-/// Doom internal code for the right arrow (C `KEY_RIGHTARROW`).
-const KEY_RIGHTARROW: c_int = 0xAE;
-/// Numpad `+` mapped to the ASCII `'+'`, matching C `KEYP_PLUS`.
-const KEYP_PLUS: c_int = b'+' as c_int;
-/// Doom internal code for the End key (C `KEY_END`).
-const KEY_END: c_int = 0xCF;
-/// Doom internal code for the down arrow (C `KEY_DOWNARROW`).
-const KEY_DOWNARROW: c_int = 0xAF;
-/// Doom internal code for Page Down (C `KEY_PGDN`).
-const KEY_PGDN: c_int = 0xD1;
-/// Doom internal code for the Insert key (C `KEY_INS`).
-const KEY_INS: c_int = 0xD2;
-/// Doom internal code for the Delete key (C `KEY_DEL`).
-const KEY_DEL: c_int = 0xD3;
-/// Doom internal code for F11 (C `KEY_F11`).
-const KEY_F11: c_int = 0xD7;
-/// Doom internal code for F12 (C `KEY_F12`).
-const KEY_F12: c_int = 0xD8;
-/// Doom internal code for Print Screen (C `KEY_PRTSCR`).
-const KEY_PRTSCR: c_int = 0xD9;
-
-/// DOS PC keyboard scan-code -> Doom internal key-code lookup table.
-///
-/// Indexed by the 7-bit DOS scancode (0-127) read out of a vanilla
-/// `default.cfg`; the entry is the corresponding internal key code used
-/// throughout the engine. Used by [`set_variable`] to translate the
-/// `untranslated` value stored on disk into a runtime key constant.
-const SCANTOKEY: [c_int; 128] = [
-    0,
-    27,
-    b'1' as c_int,
-    b'2' as c_int,
-    b'3' as c_int,
-    b'4' as c_int,
-    b'5' as c_int,
-    b'6' as c_int,
-    b'7' as c_int,
-    b'8' as c_int,
-    b'9' as c_int,
-    b'0' as c_int,
-    b'-' as c_int,
-    b'=' as c_int,
-    KEY_BACKSPACE,
-    9,
-    b'q' as c_int,
-    b'w' as c_int,
-    b'e' as c_int,
-    b'r' as c_int,
-    b't' as c_int,
-    b'y' as c_int,
-    b'u' as c_int,
-    b'i' as c_int,
-    b'o' as c_int,
-    b'p' as c_int,
-    b'[' as c_int,
-    b']' as c_int,
-    13,
-    KEY_RCTRL,
-    b'a' as c_int,
-    b's' as c_int,
-    b'd' as c_int,
-    b'f' as c_int,
-    b'g' as c_int,
-    b'h' as c_int,
-    b'j' as c_int,
-    b'k' as c_int,
-    b'l' as c_int,
-    b';' as c_int,
-    b'\'' as c_int,
-    b'`' as c_int,
-    KEY_RSHIFT,
-    b'\\' as c_int,
-    b'z' as c_int,
-    b'x' as c_int,
-    b'c' as c_int,
-    b'v' as c_int,
-    b'b' as c_int,
-    b'n' as c_int,
-    b'm' as c_int,
-    b',' as c_int,
-    b'.' as c_int,
-    b'/' as c_int,
-    KEY_RSHIFT,
-    KEYP_MULTIPLY,
-    KEY_RALT,
-    b' ' as c_int,
-    KEY_CAPSLOCK,
-    KEY_F1,
-    KEY_F2,
-    KEY_F3,
-    KEY_F4,
-    KEY_F5,
-    KEY_F6,
-    KEY_F7,
-    KEY_F8,
-    KEY_F9,
-    KEY_F10,
-    KEY_PAUSE,
-    KEY_SCRLCK,
-    KEY_HOME,
-    KEY_UPARROW,
-    KEY_PGUP,
-    KEY_MINUS,
-    KEY_LEFTARROW,
-    KEYP_5,
-    KEY_RIGHTARROW,
-    KEYP_PLUS,
-    KEY_END,
-    KEY_DOWNARROW,
-    KEY_PGDN,
-    KEY_INS,
-    KEY_DEL,
-    0,
-    0,
-    0,
-    KEY_F11,
-    KEY_F12,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    KEY_PRTSCR,
-    0,
-];
 
 /// Linear search for the entry named `name` in a [`DefaultCollection`].
 ///
@@ -617,57 +381,6 @@ unsafe fn get_default_for_name(name: *const c_char) -> *mut Default {
     result
 }
 
-/// Parse an integer parameter as written in a `.cfg` file.
-///
-/// Like C `ParseIntParameter` (`sscanf` with `%i`): `0x` starts a hexadecimal
-/// number and a leading `0` an octal one. Returns `0` if there is no number.
-fn parse_int_parameter(strparm: &CStr) -> c_int {
-    unsafe { libc::strtoll(strparm.as_ptr(), std::ptr::null_mut(), 0) as c_int }
-}
-
-/// Apply `value` (raw C string) to the bound location of `def`.
-///
-/// Mirrors C `SetVariable`. For `String` entries, the value is heap-
-/// duplicated via `strdup` and the previous pointer is overwritten without
-/// being freed (matching the C behaviour - the old buffer leaks). For
-/// `Key` entries, the raw scancode is recorded in `untranslated`, then
-/// looked up in [`SCANTOKEY`] (out-of-range scancodes resolve to `0`) and
-/// the translated value is stored both in `original_translated` and at the
-/// bound location.
-///
-/// # Safety
-///
-/// `def` must be a valid pointer to a `Default` whose `location` field has
-/// been bound by [`M_BindVariable`] to a memory cell of the matching type.
-/// `value` must be a valid NUL-terminated C string.
-unsafe fn set_variable(def: *mut Default, value: *const c_char) {
-    let def = &mut *def;
-    match def.ty {
-        DefaultType::String => {
-            *(def.location as *mut *mut c_char) = strdup(value);
-        }
-        DefaultType::Int | DefaultType::IntHex => {
-            let strparm = CStr::from_ptr(value);
-            *(def.location as *mut c_int) = parse_int_parameter(strparm);
-        }
-        DefaultType::Key => {
-            let strparm = CStr::from_ptr(value);
-            let intparm = parse_int_parameter(strparm);
-            def.untranslated = intparm;
-            let translated = if (0..128).contains(&intparm) {
-                SCANTOKEY[intparm as usize]
-            } else {
-                0
-            };
-            def.original_translated = translated;
-            *(def.location as *mut c_int) = translated;
-        }
-        DefaultType::Float => {
-            *(def.location as *mut c_float) = atof(value) as c_float;
-        }
-    }
-}
-
 /// Record the default `.cfg` filenames used by [`M_LoadDefaults`].
 ///
 /// Mirrors C `M_SetConfigFilenames`. Stores the pointers without copying;
@@ -690,24 +403,6 @@ pub extern "C" fn M_SetConfigFilenames(main_config: *mut c_char, extra_config: *
 pub extern "C" fn M_SaveDefaults() {
     // No-op: ORIGCODE is undefined, so the file-I/O body is never compiled
     // in the original C either.
-}
-
-/// Temporarily swap the active filenames and invoke [`M_SaveDefaults`].
-///
-/// Mirrors C `M_SaveDefaultsAlternate`. Because [`M_SaveDefaults`] is a
-/// no-op in this build, the function only manipulates filename pointers;
-/// no actual writes occur.
-#[no_mangle]
-pub extern "C" fn M_SaveDefaultsAlternate(main: *mut c_char, extra: *mut c_char) {
-    unsafe {
-        let orig_main = doom_defaults.filename;
-        let orig_extra = extra_defaults.filename;
-        doom_defaults.filename = main;
-        extra_defaults.filename = extra;
-        M_SaveDefaults();
-        doom_defaults.filename = orig_main;
-        extra_defaults.filename = orig_extra;
-    }
 }
 
 /// Joins two C strings into a new one that is never freed.
@@ -762,71 +457,6 @@ pub extern "C" fn M_BindVariable(name: *mut c_char, location: *mut c_void) {
     unsafe {
         let variable = get_default_for_name(name as *const c_char);
         (*variable).location = location;
-        (*variable).bound = true;
-    }
-}
-
-/// Programmatic setter: parse `value` and store it at the bound location
-/// for the named variable. Returns `false` if the variable is unknown or
-/// unbound. Mirrors C `M_SetVariable`.
-#[no_mangle]
-pub extern "C" fn M_SetVariable(name: *mut c_char, value: *mut c_char) -> bool {
-    unsafe {
-        let variable = get_default_for_name(name as *const c_char);
-        if variable.is_null() || !(*variable).bound {
-            return false;
-        }
-        set_variable(variable, value as *const c_char);
-        true
-    }
-}
-
-/// Read the value of a bound `Int` or `IntHex` variable by name.
-///
-/// Returns `0` if the variable is unknown, unbound, or has a non-integer
-/// type. Mirrors C `M_GetIntVariable`.
-#[no_mangle]
-pub extern "C" fn M_GetIntVariable(name: *mut c_char) -> c_int {
-    unsafe {
-        let variable = get_default_for_name(name as *const c_char);
-        if variable.is_null()
-            || !(*variable).bound
-            || ((*variable).ty != DefaultType::Int && (*variable).ty != DefaultType::IntHex)
-        {
-            return 0;
-        }
-        *((*variable).location as *mut c_int)
-    }
-}
-
-/// Read the value of a bound `String` variable by name.
-///
-/// Returns NULL if the variable is unknown, unbound, or has a non-string
-/// type. The returned pointer aliases the storage held by the caller of
-/// [`M_BindVariable`]. Mirrors C `M_GetStrVariable`.
-#[no_mangle]
-pub extern "C" fn M_GetStrVariable(name: *mut c_char) -> *const c_char {
-    unsafe {
-        let variable = get_default_for_name(name as *const c_char);
-        if variable.is_null() || !(*variable).bound || (*variable).ty != DefaultType::String {
-            return ptr::null();
-        }
-        *((*variable).location as *mut *const c_char)
-    }
-}
-
-/// Read the value of a bound `Float` variable by name.
-///
-/// Returns `0.0` if the variable is unknown, unbound, or has a non-float
-/// type. Mirrors C `M_GetFloatVariable`.
-#[no_mangle]
-pub extern "C" fn M_GetFloatVariable(name: *mut c_char) -> c_float {
-    unsafe {
-        let variable = get_default_for_name(name as *const c_char);
-        if variable.is_null() || !(*variable).bound || (*variable).ty != DefaultType::Float {
-            return 0.0;
-        }
-        *((*variable).location as *mut c_float)
     }
 }
 
@@ -905,26 +535,4 @@ pub fn M_GetSaveGameDir(iwadname: &CStr) -> *mut c_char {
         println!("Saves from an older version found in {top}. Move them to {dir} to use them.");
     }
     CString::new(dir).unwrap().into_raw()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn integers_are_read_like_sscanf_i() {
-        for (text, value) in [
-            (c"42", 42),
-            (c"-7", -7),
-            (c"0", 0),
-            (c"0x1f", 31),
-            (c"0X1F", 31),
-            (c"0xffffffff", -1),
-            (c"077", 63),
-            (c"12abc", 12),
-            (c"abc", 0),
-        ] {
-            assert_eq!(parse_int_parameter(text), value, "{text:?}");
-        }
-    }
 }

@@ -339,9 +339,9 @@ extern "C" {
 use crate::doom::g_game::{
     deathmatch, demo_p, demoplayback, demorecording, displayplayer, forwardmove, gameaction,
     gamestate, netgame, nodrawers, paused, sidemove, singledemo, testcontrols,
-    testcontrols_mousespeed, timelimit, timingdemo, usergame, vanilla_demo_limit,
-    vanilla_savegame_limit, viewactive, G_BeginRecording, G_CheckDemoStatus, G_DeferedPlayDemo,
-    G_InitNew, G_LoadGame, G_RecordDemo, G_Responder, G_TimeDemo,
+    testcontrols_mousespeed, timelimit, timingdemo, usergame, vanilla_demo_limit, viewactive,
+    G_BeginRecording, G_CheckDemoStatus, G_DeferedPlayDemo, G_InitNew, G_LoadGame, G_RecordDemo,
+    G_Responder, G_TimeDemo,
 };
 
 // am_map.rs
@@ -392,8 +392,6 @@ use crate::doom::p_setup::P_Init;
 
 // p_saveg.rs
 use crate::doom::p_saveg::P_SaveGameFile;
-
-// statdump.rs
 
 // d_net.rs
 use crate::doom::d_net::{D_CheckNetGame, D_ConnectNetGame};
@@ -807,10 +805,6 @@ pub extern "C" fn D_BindVariables() {
         M_BindVariable(
             c"snd_channels".as_ptr().cast_mut(),
             &raw mut snd_channels as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            c"vanilla_savegame_limit".as_ptr().cast_mut(),
-            &raw mut vanilla_savegame_limit as *mut c_int as *mut c_void,
         );
         M_BindVariable(
             c"vanilla_demo_limit".as_ptr().cast_mut(),
@@ -1630,11 +1624,6 @@ pub extern "C" fn D_DoomMain() {
         // Store demo check
         if gamemode == d_mode::commercial && W_CheckNumForName(c"map01".as_ptr()) < 0 {
             storedemo = 1;
-        }
-
-        // -statdump
-        if arg_value("-statdump").is_some() {
-            println!("External statistics registered.");
         }
 
         // -record

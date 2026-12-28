@@ -7,13 +7,12 @@
 //!   * `FixedMul` boundary inputs (i32::MAX, i32::MIN, ±FRACUNIT)
 //!   * `FixedDiv` divide-by-zero saturation and `i32::MIN / 1` truncation
 //!   * BAM angle constants and `>> ANGLETOFINESHIFT` wrap behaviour
-//!   * Map-block coordinate shifts (`MAPBLOCKSHIFT`, `MAPBMASK`, ...)
-//!   * Item-queue and RNG index wrap-around
+//!   * Map-block coordinate shifts (`MAPBLOCKSHIFT`, ...)
+//!   * Item-queue index wrap-around
 
 #![allow(non_snake_case)]
 
-use std::ffi::c_int;
-use std::ffi::c_uint;
+use std::ffi::{c_int, c_uint};
 
 use crate::doom::c_ffi;
 use crate::doom::m_fixed::{FixedDiv, FixedMul, FRACUNIT};
@@ -192,12 +191,6 @@ fn mapblocksize_value() {
     assert_eq!(c_ffi::MAPBLOCKSIZE, 128 << 16);
 }
 
-/// `MAPBMASK = MAPBLOCKSIZE - 1`: mask to extract the sub-block coordinate.
-#[test]
-fn mapbmask_value() {
-    assert_eq!(c_ffi::MAPBMASK, c_ffi::MAPBLOCKSIZE - 1);
-}
-
 /// `MAPBTOFRAC = 7`: shift to convert a block index back to fixed-point.
 #[test]
 fn mapbtofrac_value() {
@@ -227,20 +220,4 @@ fn item_queue_wraps() {
     head = 127;
     head = (head + 1) & (c_ffi::ITEMQUESIZE as c_int - 1);
     assert_eq!(head, 0);
-}
-
-// ---------------------------------------------------------------------------
-// RNG wrapping (uses the Rust port since m_random.c is ported, but verifies
-// the exact C behaviour).
-// ---------------------------------------------------------------------------
-
-/// The RNG index `(rndindex + n) & 0xff` wraps modulo 256, reproducing the
-/// vanilla wrap-around when adding any non-negative `n`.
-#[test]
-fn rndindex_wraps_at_256() {
-    let mut idx: c_int = 0;
-    idx = (idx + 1) & 0xff;
-    assert_eq!(idx, 1);
-    idx = (idx + 255) & 0xff;
-    assert_eq!(idx, 0);
 }

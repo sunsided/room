@@ -39,6 +39,12 @@ pub extern "C" fn I_GetTicks() -> c_int {
     unsafe { DG_GetTicksMs() as c_int }
 }
 
+/// Convert milliseconds to 1/35-second game tics. A 32-bit product would
+/// overflow after 17 hours.
+pub fn tics_from_ms(ms: i64) -> c_int {
+    (ms * i64::from(TICRATE) / 1000) as c_int
+}
+
 /// Return the time since game start measured in 1/35-second game tics.
 ///
 /// On the first call, the current millisecond counter is recorded in
@@ -56,7 +62,7 @@ pub extern "C" fn I_GetTime() -> c_int {
         if BASETIME == 0 {
             BASETIME = ticks;
         }
-        ((ticks - BASETIME) * TICRATE as u32 / 1000) as c_int
+        tics_from_ms((ticks - BASETIME).into())
     }
 }
 

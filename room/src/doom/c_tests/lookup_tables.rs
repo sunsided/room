@@ -7,9 +7,6 @@
 
 #![allow(non_snake_case)]
 
-use std::ffi::c_int;
-
-use crate::doom::c_ffi;
 use crate::doom::c_tests::harness::C_GLOBAL_LOCK;
 use crate::doom::p_inter;
 use crate::doom::p_maputl;

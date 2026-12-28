@@ -14,6 +14,7 @@
 #![allow(non_snake_case)]
 
 use crate::doom::c_ffi;
+use crate::doom::p_saveg;
 
 // ---------------------------------------------------------------------------
 // SAVEGAME_EOF constant
@@ -59,7 +60,7 @@ fn versionsize_is_power_of_two() {
 fn savegamelength_default_zero() {
     unsafe {
         assert_eq!(
-            c_ffi::savegamelength,
+            p_saveg::savegamelength,
             0,
             "savegamelength should be 0 before any P_SaveGame call"
         );
@@ -76,7 +77,7 @@ fn savegamelength_default_zero() {
 fn savegame_error_default_false() {
     unsafe {
         assert_eq!(
-            c_ffi::savegame_error,
+            p_saveg::savegame_error,
             0,
             "savegame_error should be false before any save operation"
         );
@@ -93,7 +94,7 @@ fn saveg_globals_are_c_int_width() {
     use std::ffi::c_int;
     const _: () = assert!(std::mem::size_of::<c_int>() == 4);
     unsafe {
-        let _: c_int = c_ffi::savegamelength;
-        let _: c_int = c_ffi::savegame_error;
+        let _: c_int = p_saveg::savegamelength;
+        let _: c_int = p_saveg::savegame_error;
     }
 }

@@ -7,13 +7,18 @@
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::Path;
 
-use room::doom::c_ffi::{line_t, sector_t};
+use room::doom::c_ffi::{line_t, mobj_t, sector_t};
+use room::doom::d_event::event_t;
+use room::doom::d_player::TiccmdT;
 use room::doom::m_fixed::FRACUNIT;
 use room::doom::p_ceilng::{activeceilings, ceiling_t, EV_DoCeiling};
 use room::doom::p_floor::{floormove_t, EV_BuildStairs, EV_DoFloor};
 use room::doom::p_setup::{lines, numlines, numsectors, sectors};
 use room::doom::p_spec::P_FindLowestCeilingSurrounding;
-use room::doom::{d_loop, d_main, d_mode, doomstat, g_game, p_enemy, p_tick, z_zone};
+use room::doom::{
+    am_map, d_loop, d_main, d_mode, d_net, doomstat, g_game, i_video, m_controls, p_enemy, p_tick,
+    z_zone,
+};
 
 // Platform callbacks the engine expects from its host.
 #[no_mangle]
@@ -245,6 +250,135 @@ unsafe fn failed_save_keeps_the_old_one(dir: &Path) {
     assert_eq!((g_game::gameepisode, g_game::gamemap), (1, 1));
 }
 
+/// Save to slot 0 and load it again.
+unsafe fn save_and_load(dir: &Path) {
+    g_game::G_SaveGame(0, c"test".as_ptr());
+    g_game::G_DoSaveGame();
+    assert_eq!(message(), "game saved.");
+    let path = CString::new(dir.join("doomsav0.dsg").to_str().unwrap()).unwrap();
+    g_game::G_LoadGame(path.as_ptr().cast_mut());
+    g_game::G_DoLoadGame();
+}
+
+unsafe fn mobjs() -> Vec<*mut mobj_t> {
+    let cap = &raw mut p_tick::thinkercap;
+    let mut found = Vec::new();
+    let mut thinker = (*cap).next;
+    while thinker != cap {
+        if (*thinker).function.acp1.map(|f| f as usize)
+            == Some(room::doom::p_mobj::P_MobjThinker as *const () as usize)
+        {
+            found.push(thinker as *mut mobj_t);
+        }
+        thinker = (*thinker).next;
+    }
+    found
+}
+
+/// Everything a save must keep, as text.
+unsafe fn game_state() -> Vec<String> {
+    let p = &*&raw const g_game::players[0];
+    let mut state = vec![
+        format!("map {} time {}", g_game::gamemap, p_tick::leveltime),
+        format!("{:?}", (p.health, p.armorpoints, p.armortype, p.backpack)),
+        format!("{:?}", (p.readyweapon, p.pendingweapon, p.viewz, p.bob)),
+        format!("{:?}", (p.killcount, p.itemcount, p.secretcount)),
+        format!("{:?}", (p.damagecount, p.bonuscount, p.cheats, p.refire)),
+        format!("{:?} {:?} {:?}", p.powers, p.cards, p.weaponowned),
+        format!("{:?} {:?} {:?}", p.ammo, p.maxammo, p.frags),
+    ];
+    for m in mobjs().into_iter().map(|m| &*m) {
+        state.push(format!(
+            "mobj {:?} {:?} {:?} {:?}",
+            (m.type_, m.x, m.y, m.z, m.angle, m.momx, m.momy, m.momz),
+            (m.health, m.flags, m.state, m.tics, m.sprite, m.frame),
+            (m.movedir, m.movecount, m.reactiontime, m.threshold),
+            (m.lastlook, m.radius, m.height),
+        ));
+    }
+    for s in all_sectors().map(|s| &*s) {
+        state.push(format!(
+            "sector {:?}",
+            (
+                (s.floorheight, s.ceilingheight, s.floorpic, s.ceilingpic),
+                (s.lightlevel, s.special, s.tag),
+            )
+        ));
+    }
+    for l in (0..numlines as usize).map(|i| &*lines.add(i)) {
+        state.push(format!("line {:?}", (l.flags, l.special, l.tag)));
+    }
+    state
+}
+
+unsafe fn saves_restore_the_game(dir: &Path) {
+    for map in 1..=9 {
+        load(map);
+        (0..200).for_each(|_| p_tick::P_Ticker());
+        // Different values, so that swapped fields are noticed.
+        let p = &mut *&raw mut g_game::players[0];
+        for (i, value) in [
+            &mut p.armorpoints,
+            &mut p.killcount,
+            &mut p.itemcount,
+            &mut p.secretcount,
+            &mut p.damagecount,
+            &mut p.bonuscount,
+        ]
+        .into_iter()
+        .chain(&mut p.ammo)
+        .chain(&mut p.maxammo)
+        .chain(&mut p.powers)
+        .enumerate()
+        {
+            *value = 11 + i as c_int;
+        }
+        let before = game_state();
+        save_and_load(dir);
+        let after = game_state();
+        assert_eq!(before.len(), after.len(), "E1M{map}");
+        for (before, after) in before.iter().zip(&after) {
+            assert_eq!(before, after, "E1M{map}");
+        }
+    }
+
+    // A moving floor continues to its target.
+    load(1);
+    let (sector, mut line) = tagged_sector();
+    let index = sector.offset_from(sectors) as usize;
+    assert_eq!(EV_DoFloor((&raw mut line).cast(), 9), 1);
+    let target = (*((*sector).specialdata as *mut floormove_t)).floordestheight;
+    p_tick::P_Ticker();
+    save_and_load(dir);
+    let sector = sectors.add(index);
+    assert!((*sector).floorheight < target);
+    run_until(500, "loaded floor", || (*sector).specialdata.is_null());
+    assert_eq!((*sector).floorheight, target);
+}
+
+/// The DOS version quit when a save was larger than 180 KB.
+unsafe fn big_maps_can_be_saved(dir: &Path) {
+    const MT_MISC0: c_int = 43; // armor, which does nothing
+    load(1);
+    while mobjs().len() < 1200 {
+        room::doom::p_mobj::P_SpawnMobj(0, 0, 0, MT_MISC0);
+    }
+    save_and_load(dir);
+    assert!(std::fs::metadata(dir.join("doomsav0.dsg")).unwrap().len() > 0x2c000);
+    assert_eq!(mobjs().len(), 1200);
+}
+
+/// `-solo-net` checks the start spot when the player respawns.
+unsafe fn players_respawn_facing_any_direction() {
+    load(1);
+    let mut start = room::doom::p_setup::playerstarts[0];
+    for angle in (-45..=360).step_by(45) {
+        start.angle = angle;
+        assert_eq!(g_game::G_CheckSpot(0, (&raw mut start).cast()), 1);
+    }
+    load(1);
+}
+
 /// Player 2 is in the game, but the loop layer no longer lists it.
 unsafe fn players_can_leave_except_in_demos() {
     /// Run on the title screen, so that no level code looks at player 2 or
@@ -283,6 +417,157 @@ unsafe fn missing_demo4_is_skipped() {
     doomstat::gameversion = version;
 }
 
+/// Send a key to the game: pressed or released.
+unsafe fn key(key: c_int, pressed: bool) {
+    let event = event_t {
+        type_: c_int::from(!pressed),
+        data1: key,
+        data2: 0,
+        data3: 0,
+        data4: 0,
+    };
+    g_game::G_Responder((&raw const event).cast_mut().cast());
+}
+
+/// Hold a key while the automap runs for some tics.
+unsafe fn hold_on_map(code: c_int, tics: usize) {
+    key(code, true);
+    (0..tics).for_each(|_| am_map::AM_Ticker());
+    key(code, false);
+}
+
+/// Draw the automap and return its part of the screen.
+unsafe fn automap_picture() -> Vec<u8> {
+    am_map::AM_Drawer();
+    std::slice::from_raw_parts(i_video::I_VideoBuffer, MAP_WIDTH * 168).to_vec()
+}
+
+const MAP_WIDTH: usize = i_video::SCREENWIDTH as usize;
+
+/// Columns of all pixels in the white of the player arrow.
+fn arrow_columns(picture: &[u8]) -> Vec<usize> {
+    const WHITE: u8 = 209;
+    let pixels = picture.iter().enumerate();
+    pixels
+        .filter(|(_, &color)| color == WHITE)
+        .map(|(i, _)| i % MAP_WIDTH)
+        .collect()
+}
+
+unsafe fn automap_shows_the_level() {
+    const ML_MAPPED: i16 = 256;
+    const REDS: std::ops::Range<u8> = 176..192; // solid walls
+    load(1);
+    (0..numlines as usize).for_each(|i| (*lines.add(i)).flags |= ML_MAPPED);
+
+    key(m_controls::key_map_toggle, true);
+    assert_ne!(am_map::automapactive, 0);
+    am_map::AM_Ticker();
+    let start = automap_picture();
+    let arrow = arrow_columns(&start);
+    assert!(!arrow.is_empty(), "no player arrow");
+    assert!(start.iter().any(|c| REDS.contains(c)), "no walls");
+
+    // The arrow grows when zooming in. Zooming out as long gets back to about
+    // the same size, and then stops where the whole map is visible.
+    hold_on_map(m_controls::key_map_zoomin, 60);
+    let near = arrow_columns(&automap_picture());
+    assert!(near.len() > 2 * arrow.len(), "zoom in");
+    hold_on_map(m_controls::key_map_zoomout, 60);
+    let back = arrow_columns(&automap_picture());
+    assert!(back.len().abs_diff(arrow.len()) <= 3, "zoom out");
+    hold_on_map(m_controls::key_map_zoomout, 500);
+    let far = automap_picture();
+    hold_on_map(m_controls::key_map_zoomout, 10);
+    assert_eq!(automap_picture(), far, "zoom out has a limit");
+    assert!(far.iter().any(|c| REDS.contains(c)), "no walls from afar");
+
+    // Moving the view to the right moves the player to the left, by F_PANINC
+    // pixels per tic. While the map follows the player, it does not move.
+    let left = |picture: &[u8]| *arrow_columns(picture).iter().min().unwrap() as i32;
+    hold_on_map(m_controls::key_map_east, 5);
+    assert_eq!(automap_picture(), far, "follow mode");
+    key(m_controls::key_map_follow, true);
+    hold_on_map(m_controls::key_map_east, 5);
+    let moved = left(&far) - left(&automap_picture());
+    assert!((moved - 5 * am_map::F_PANINC).abs() <= 1, "moved {moved}");
+    hold_on_map(m_controls::key_map_west, 5);
+
+    // Marks appear on the map and can be removed again.
+    let plain = automap_picture();
+    key(m_controls::key_map_mark, true);
+    assert_eq!(message(), "Marked Spot 0");
+    assert_ne!(automap_picture(), plain, "no mark");
+    key(m_controls::key_map_clearmark, true);
+    assert_eq!(automap_picture(), plain, "mark still there");
+
+    key(m_controls::key_map_follow, true);
+    key(m_controls::key_map_toggle, true);
+    assert_eq!(am_map::automapactive, 0);
+}
+
+unsafe fn turning_starts_slowly() {
+    load(1);
+    key(m_controls::key_left, true);
+    let mut turns = Vec::new();
+    for _ in 0..8 {
+        let mut cmd = std::mem::zeroed();
+        g_game::G_BuildTiccmd(&raw mut cmd, 0);
+        turns.push(cmd.angleturn);
+    }
+    key(m_controls::key_left, false);
+    assert_eq!(turns, [320, 320, 320, 320, 320, 640, 640, 640]);
+}
+
+/// Running straight ahead is allowed; anything faster is reported.
+unsafe fn turbo_is_reported() {
+    load(1);
+    let (netcmds, gametic) = (d_net::netcmds, d_loop::gametic);
+    for (speed, reported) in [(0x32, 0), (0x33, 1)] {
+        let mut cmds: [TiccmdT; 4] = std::mem::zeroed();
+        cmds[0].forwardmove = speed;
+        d_net::netcmds = cmds.as_mut_ptr();
+        d_loop::gametic = 1; // not a tic that shows the message
+        g_game::turbodetected[0] = 0;
+        g_game::G_Ticker();
+        assert_eq!(g_game::turbodetected[0], reported, "speed {speed}");
+    }
+    g_game::turbodetected[0] = 0;
+    (d_net::netcmds, d_loop::gametic) = (netcmds, gametic);
+}
+
+/// The level keeps the last 32 bodies of respawned players.
+unsafe fn old_bodies_disappear() {
+    const MT_MISC0: c_int = 43; // armor, which does nothing
+    load(1);
+    // The living player would block the start spot.
+    room::doom::p_mobj::P_RemoveMobj(g_game::players[0].mo.cast());
+    let mut start = room::doom::p_setup::playerstarts[0];
+    let mut bodies = Vec::new();
+    for _ in 0..40 {
+        let body = room::doom::p_mobj::P_SpawnMobj(0, 0, 0, MT_MISC0);
+        g_game::players[0].mo = body.cast();
+        bodies.push(body as usize);
+        assert_eq!(g_game::G_CheckSpot(0, (&raw mut start).cast()), 1);
+    }
+    let present: Vec<_> = mobjs().into_iter().map(|m| m as usize).collect();
+    let kept: Vec<_> = bodies.iter().map(|b| present.contains(b)).collect();
+    assert_eq!(kept, [[false; 8].as_slice(), &[true; 32]].concat());
+    load(1);
+}
+
+/// A 32-bit product overflowed after 17 hours and stopped the game.
+#[test]
+fn time_does_not_overflow_in_long_sessions() {
+    assert_eq!(room::doom::i_timer::tics_from_ms(1000), 35);
+    for hours in [17, 18, 35, 500] {
+        assert_eq!(
+            room::doom::i_timer::tics_from_ms(hours * 3_600_000),
+            hours as c_int * 126_000
+        );
+    }
+}
+
 /// One test, because the engine state is global.
 #[test]
 fn map_specials() {
@@ -313,7 +598,15 @@ fn map_specials() {
         last_baron_lowers_the_floor();
         zone_reuses_freed_memory();
         zone_frees_long_block_lists();
-        failed_save_keeps_the_old_one(&dir.join(".savegame/doom.wad"));
+        let saves = dir.join(".savegame/doom.wad");
+        saves_restore_the_game(&saves);
+        big_maps_can_be_saved(&saves);
+        failed_save_keeps_the_old_one(&saves);
+        players_respawn_facing_any_direction();
+        automap_shows_the_level();
+        turning_starts_slowly();
+        turbo_is_reported();
+        old_bodies_disappear();
         players_can_leave_except_in_demos();
         missing_demo4_is_skipped();
     }

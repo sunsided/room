@@ -16,7 +16,6 @@
 #![allow(non_snake_case)]
 
 use crate::doom::am_map;
-use crate::doom::c_ffi;
 use crate::doom::m_fixed::FRACUNIT;
 
 // ---------------------------------------------------------------------------

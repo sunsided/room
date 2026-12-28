@@ -12,7 +12,7 @@
 
 #![allow(non_snake_case)]
 
-use crate::doom::c_ffi;
+use crate::doom::d_main;
 
 // ---------------------------------------------------------------------------
 // Boolean startup flags — all false by default
@@ -24,7 +24,7 @@ use crate::doom::c_ffi;
 fn devparm_default_false() {
     unsafe {
         assert_eq!(
-            c_ffi::devparm,
+            d_main::devparm,
             0,
             "devparm should be false without -devparm"
         );
@@ -36,7 +36,7 @@ fn devparm_default_false() {
 fn nomonsters_default_false() {
     unsafe {
         assert_eq!(
-            c_ffi::nomonsters,
+            d_main::nomonsters,
             0,
             "nomonsters should be false without -nomonsters"
         );
@@ -49,7 +49,7 @@ fn nomonsters_default_false() {
 fn respawnparm_default_false() {
     unsafe {
         assert_eq!(
-            c_ffi::respawnparm,
+            d_main::respawnparm,
             0,
             "respawnparm should be false without -respawn"
         );
@@ -61,7 +61,11 @@ fn respawnparm_default_false() {
 #[test]
 fn fastparm_default_false() {
     unsafe {
-        assert_eq!(c_ffi::fastparm, 0, "fastparm should be false without -fast");
+        assert_eq!(
+            d_main::fastparm,
+            0,
+            "fastparm should be false without -fast"
+        );
     }
 }
 
@@ -70,7 +74,7 @@ fn fastparm_default_false() {
 #[test]
 fn autostart_default_false() {
     unsafe {
-        assert_eq!(c_ffi::autostart, 0, "autostart should be false at startup");
+        assert_eq!(d_main::autostart, 0, "autostart should be false at startup");
     }
 }
 
@@ -80,7 +84,7 @@ fn autostart_default_false() {
 fn advancedemo_default_false() {
     unsafe {
         assert_eq!(
-            c_ffi::advancedemo,
+            d_main::advancedemo,
             0,
             "advancedemo should be false at startup"
         );
@@ -91,7 +95,7 @@ fn advancedemo_default_false() {
 #[test]
 fn storedemo_default_false() {
     unsafe {
-        assert_eq!(c_ffi::storedemo, 0, "storedemo should be false at startup");
+        assert_eq!(d_main::storedemo, 0, "storedemo should be false at startup");
     }
 }
 
@@ -100,7 +104,7 @@ fn storedemo_default_false() {
 fn bfgedition_default_false() {
     unsafe {
         assert_eq!(
-            c_ffi::bfgedition,
+            d_main::bfgedition,
             0,
             "bfgedition should be false when no IWAD is loaded"
         );
@@ -113,7 +117,7 @@ fn bfgedition_default_false() {
 fn main_loop_started_default_false() {
     unsafe {
         assert_eq!(
-            c_ffi::main_loop_started,
+            d_main::main_loop_started,
             0,
             "main_loop_started should be false before D_DoomLoop"
         );
@@ -130,7 +134,7 @@ fn main_loop_started_default_false() {
 fn show_endoom_default_one() {
     unsafe {
         assert_eq!(
-            c_ffi::show_endoom,
+            d_main::show_endoom,
             1,
             "show_endoom should be 1 (enabled) by default"
         );
@@ -147,12 +151,12 @@ fn show_endoom_default_one() {
 fn start_episode_and_map_default_zero() {
     unsafe {
         assert_eq!(
-            c_ffi::startepisode,
+            d_main::startepisode,
             0,
             "startepisode should be 0 before command-line parse"
         );
         assert_eq!(
-            c_ffi::startmap,
+            d_main::startmap,
             0,
             "startmap should be 0 before command-line parse"
         );
@@ -169,15 +173,15 @@ fn startup_flags_are_c_int_width() {
     use std::ffi::c_int;
     const _: () = assert!(std::mem::size_of::<c_int>() == 4);
     unsafe {
-        let _: c_int = c_ffi::devparm;
-        let _: c_int = c_ffi::nomonsters;
-        let _: c_int = c_ffi::respawnparm;
-        let _: c_int = c_ffi::fastparm;
-        let _: c_int = c_ffi::autostart;
-        let _: c_int = c_ffi::advancedemo;
-        let _: c_int = c_ffi::storedemo;
-        let _: c_int = c_ffi::bfgedition;
-        let _: c_int = c_ffi::main_loop_started;
-        let _: c_int = c_ffi::show_endoom;
+        let _: c_int = d_main::devparm;
+        let _: c_int = d_main::nomonsters;
+        let _: c_int = d_main::respawnparm;
+        let _: c_int = d_main::fastparm;
+        let _: c_int = d_main::autostart;
+        let _: c_int = d_main::advancedemo;
+        let _: c_int = d_main::storedemo;
+        let _: c_int = d_main::bfgedition;
+        let _: c_int = d_main::main_loop_started;
+        let _: c_int = d_main::show_endoom;
     }
 }

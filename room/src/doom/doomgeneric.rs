@@ -18,34 +18,13 @@
 //!   (intentional leak in a long-running process).  This port allocates via
 //!   `Vec<u32>` and uses `std::mem::forget` to produce the same intentional
 //!   leak, maintaining ABI equivalence while using Rust allocation.
-//! - Several ported Rust modules (`p_ceilng`, `p_doors`, etc.) export
-//!   `#[no_mangle]` functions that are only reached through `extern "C"`
-//!   declarations.  Without an explicit reference, the linker's dead-code
-//!   elimination (LTO) would strip them.  [`doomgeneric_Create`] therefore
-//!   calls a zero-cost "link anchor" function from each such module to keep
-//!   them alive.
 
 #![allow(non_upper_case_globals, non_snake_case)]
 
 use std::ffi::{c_char, c_int, CStr};
 use std::ptr;
 
-// Pull in the anchors so all #[no_mangle] functions survive link-time dead-code elimination
-// (they are only reached through `extern "C"` declarations).
-use super::hu_lib::HUlib_init;
-use super::i_input::I_Input_Link_Anchor;
 use super::m_argv::set_args;
-use super::p_ceilng::P_Ceilng_Link_Anchor;
-use super::p_doors::P_Doors_Link_Anchor;
-use super::p_floor::P_Floor_Link_Anchor;
-use super::p_lights::P_Lights_Link_Anchor;
-use super::p_plats::P_Plats_Link_Anchor;
-use super::p_pspr::P_Pspr_Link_Anchor;
-use super::p_sight::P_Sight_Link_Anchor;
-use super::p_switch::P_Switch_Link_Anchor;
-use super::p_telept::P_Telept_Link_Anchor;
-use super::p_user::P_User_Link_Anchor;
-use super::r_main::R_Main_Link_Anchor;
 
 /// Width of the doomgeneric frame buffer in pixels.
 ///
@@ -114,21 +93,6 @@ extern "C" {
 ///   would leak the first screen buffer and ignore the new arguments.
 #[no_mangle]
 pub unsafe extern "C" fn doomgeneric_Create(argc: c_int, argv: *mut *mut c_char) {
-    // Anchor all ported module symbols so they survive LTO.
-    P_Ceilng_Link_Anchor();
-    P_Doors_Link_Anchor();
-    P_Floor_Link_Anchor();
-    P_Lights_Link_Anchor();
-    P_Plats_Link_Anchor();
-    P_Pspr_Link_Anchor();
-    P_Sight_Link_Anchor();
-    P_Switch_Link_Anchor();
-    P_Telept_Link_Anchor();
-    P_User_Link_Anchor();
-    I_Input_Link_Anchor();
-    R_Main_Link_Anchor();
-    let _ = HUlib_init as *const () as usize;
-
     set_args(
         (0..argc as usize)
             .map(|i| CStr::from_ptr(*argv.add(i)).to_owned())

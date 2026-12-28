@@ -54,7 +54,7 @@ const ST_HEIGHT: c_int = 32;
 /// Width of the status bar in screen pixels (matches C `ST_WIDTH`).
 const ST_WIDTH: c_int = 320;
 /// Left edge of the status bar in screen coordinates (matches C `ST_X`).
-const ST_X: c_int = 0;
+pub(crate) const ST_X: c_int = 0;
 /// Top edge of the status bar in screen coordinates (matches C `ST_Y`).
 const ST_Y: c_int = 200 - ST_HEIGHT;
 
@@ -64,21 +64,21 @@ const ST_FX: c_int = 143;
 const ST_FY: c_int = 169;
 
 /// Number of pain-level face rows (0 = healthy, 4 = critical; matches C `ST_NUMPAINFACES`).
-const ST_NUMPAINFACES: c_int = 5;
+pub(crate) const ST_NUMPAINFACES: c_int = 5;
 /// Straight-ahead frames per pain row (matches C `ST_NUMSTRAIGHTFACES`).
-const ST_NUMSTRAIGHTFACES: c_int = 3;
+pub(crate) const ST_NUMSTRAIGHTFACES: c_int = 3;
 /// Turn-direction frames per pain row (matches C `ST_NUMTURNFACES`).
-const ST_NUMTURNFACES: c_int = 2;
+pub(crate) const ST_NUMTURNFACES: c_int = 2;
 /// Special-expression frames per pain row: ouch, evil-grin, rampage (matches C `ST_NUMSPECIALFACES`).
-const ST_NUMSPECIALFACES: c_int = 3;
+pub(crate) const ST_NUMSPECIALFACES: c_int = 3;
 
 /// Total frames per pain-level row (matches C `ST_FACESTRIDE`).
 const ST_FACESTRIDE: c_int = ST_NUMSTRAIGHTFACES + ST_NUMTURNFACES + ST_NUMSPECIALFACES;
 
 /// Number of frames appended after all pain rows: god-mode and dead (matches C `ST_NUMEXTRAFACES`).
-const ST_NUMEXTRAFACES: c_int = 2;
+pub(crate) const ST_NUMEXTRAFACES: c_int = 2;
 /// Total face patch count loaded from the WAD (matches C `ST_NUMFACES`).
-const ST_NUMFACES: c_int = ST_FACESTRIDE * ST_NUMPAINFACES + ST_NUMEXTRAFACES;
+pub(crate) const ST_NUMFACES: c_int = ST_FACESTRIDE * ST_NUMPAINFACES + ST_NUMEXTRAFACES;
 
 /// Offset within a pain-row to the first turn face (matches C `ST_TURNOFFSET`).
 const ST_TURNOFFSET: c_int = ST_NUMSTRAIGHTFACES;
@@ -99,18 +99,18 @@ const ST_FACESX: c_int = 143;
 const ST_FACESY: c_int = 168;
 
 /// Duration of the evil-grin expression in tics (matches C `ST_EVILGRINCOUNT`).
-const ST_EVILGRINCOUNT: c_int = 2 * TICRATE;
+pub(crate) const ST_EVILGRINCOUNT: c_int = 2 * TICRATE;
 /// Duration of a straight-ahead expression in tics (matches C `ST_STRAIGHTFACECOUNT`).
-const ST_STRAIGHTFACECOUNT: c_int = TICRATE / 2;
+pub(crate) const ST_STRAIGHTFACECOUNT: c_int = TICRATE / 2;
 /// Duration of turn and ouch expressions in tics (matches C `ST_TURNCOUNT`).
-const ST_TURNCOUNT: c_int = TICRATE;
+pub(crate) const ST_TURNCOUNT: c_int = TICRATE;
 /// Duration of the ouch expression in tics (matches C `ST_OUCHCOUNT`).
-const ST_OUCHCOUNT: c_int = TICRATE;
+pub(crate) const ST_OUCHCOUNT: c_int = TICRATE;
 /// Tics of continuous fire before the rampage face appears (matches C `ST_RAMPAGEDELAY`).
-const ST_RAMPAGEDELAY: c_int = 2 * TICRATE;
+pub(crate) const ST_RAMPAGEDELAY: c_int = 2 * TICRATE;
 
 /// Health-point drop threshold that triggers the ouch face (matches C `ST_MUCHPAIN`).
-const ST_MUCHPAIN: c_int = 20;
+pub(crate) const ST_MUCHPAIN: c_int = 20;
 
 /// Digit width of the ready-ammo number widget (matches C `ST_AMMOWIDTH`).
 const ST_AMMOWIDTH: c_int = 3;
@@ -212,15 +212,15 @@ const AM_MSGENTERED: c_int = AM_MSGHEADER | (('e' as c_int) << 8);
 const AM_MSGEXITED: c_int = AM_MSGHEADER | (('x' as c_int) << 8);
 
 /// Index of the first red-damage palette in `PLAYPAL` (matches C `STARTREDPALS`).
-const STARTREDPALS: c_int = 1;
+pub(crate) const STARTREDPALS: c_int = 1;
 /// Index of the first bonus-pickup palette in `PLAYPAL` (matches C `STARTBONUSPALS`).
-const STARTBONUSPALS: c_int = 9;
+pub(crate) const STARTBONUSPALS: c_int = 9;
 /// Number of red-damage palette entries (matches C `NUMREDPALS`).
-const NUMREDPALS: c_int = 8;
+pub(crate) const NUMREDPALS: c_int = 8;
 /// Number of bonus-pickup palette entries (matches C `NUMBONUSPALS`).
-const NUMBONUSPALS: c_int = 4;
+pub(crate) const NUMBONUSPALS: c_int = 4;
 /// Index of the radiation-suit palette in `PLAYPAL` (matches C `RADIATIONPAL`).
-const RADIATIONPAL: c_int = 13;
+pub(crate) const RADIATIONPAL: c_int = 13;
 
 // ---------------------------------------------------------------------------
 // String literals (from d_englsh.h)

@@ -210,18 +210,6 @@ pub extern "C" fn I_GetEvent() {
     }
 }
 
-/// Link-anchor symbol: forces the linker to keep the `extern "C"` exports
-/// in this module even when nothing in the Rust crate references them.
-///
-/// Doomgeneric's still-C call sites pull in `I_InitInput` and `I_GetEvent`
-/// by name, so this thunk takes their addresses to defeat dead-code
-/// elimination. Called from the platform layer's link table.
-#[no_mangle]
-pub extern "C" fn I_Input_Link_Anchor() {
-    let _ = I_InitInput as *const () as usize;
-    let _ = I_GetEvent as *const () as usize;
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

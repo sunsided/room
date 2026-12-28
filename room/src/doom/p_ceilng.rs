@@ -25,7 +25,7 @@ use crate::doom::z_zone::{Z_Malloc, PU_LEVSPEC};
 ///
 /// Crusher ceilings slow to `CEILSPEED / 8` when they hit something, and fast
 /// crushers move at `CEILSPEED * 2`.  Matches `CEILSPEED` in `p_ceilng.c`.
-const CEILSPEED: fixed_t = FRACUNIT;
+pub(crate) const CEILSPEED: fixed_t = FRACUNIT;
 
 /// Maximum number of simultaneously active ceiling movers.
 ///
@@ -381,21 +381,6 @@ pub extern "C" fn EV_CeilingCrushStop(line: *mut line_t) -> c_int {
         }
         rtn
     }
-}
-
-/// Link anchor that prevents dead-code elimination of exported ceiling symbols.
-///
-/// Referenced from the engine initialisation path so the linker keeps every
-/// ceiling function in the final binary even if no Rust caller uses them
-/// directly.
-#[no_mangle]
-pub extern "C" fn P_Ceilng_Link_Anchor() {
-    let _ = T_MoveCeiling as *const () as usize;
-    let _ = EV_DoCeiling as *const () as usize;
-    let _ = P_AddActiveCeiling as *const () as usize;
-    let _ = P_RemoveActiveCeiling as *const () as usize;
-    let _ = P_ActivateInStasisCeiling as *const () as usize;
-    let _ = EV_CeilingCrushStop as *const () as usize;
 }
 
 #[cfg(test)]

@@ -15,8 +15,8 @@
 
 use std::ffi::c_int;
 
-use crate::doom::c_ffi;
 use crate::doom::m_fixed::FRACUNIT;
+use crate::doom::p_enemy;
 use crate::doom::tables::ANG90;
 
 // ---------------------------------------------------------------------------
@@ -31,7 +31,7 @@ use crate::doom::tables::ANG90;
 fn xspeed_exact_values() {
     let expected: [c_int; 8] = [FRACUNIT, 47000, 0, -47000, -FRACUNIT, -47000, 0, 47000];
     unsafe {
-        for (i, (&got, &want)) in c_ffi::xspeed.iter().zip(expected.iter()).enumerate() {
+        for (i, (&got, &want)) in p_enemy::xspeed.iter().zip(expected.iter()).enumerate() {
             assert_eq!(got, want, "xspeed[{i}]: got {got}, want {want}");
         }
     }
@@ -43,7 +43,7 @@ fn xspeed_exact_values() {
 fn yspeed_exact_values() {
     let expected: [c_int; 8] = [0, 47000, FRACUNIT, 47000, 0, -47000, -FRACUNIT, -47000];
     unsafe {
-        for (i, (&got, &want)) in c_ffi::yspeed.iter().zip(expected.iter()).enumerate() {
+        for (i, (&got, &want)) in p_enemy::yspeed.iter().zip(expected.iter()).enumerate() {
             assert_eq!(got, want, "yspeed[{i}]: got {got}, want {want}");
         }
     }
@@ -53,8 +53,8 @@ fn yspeed_exact_values() {
 #[test]
 fn speed_tables_have_8_entries() {
     unsafe {
-        assert_eq!(c_ffi::xspeed.len(), 8, "xspeed");
-        assert_eq!(c_ffi::yspeed.len(), 8, "yspeed");
+        assert_eq!(p_enemy::xspeed.len(), 8, "xspeed");
+        assert_eq!(p_enemy::yspeed.len(), 8, "yspeed");
     }
 }
 
@@ -66,11 +66,11 @@ fn speed_tables_have_8_entries() {
 fn diagonal_speed_is_47000() {
     unsafe {
         // NE: xspeed[1]=47000, yspeed[1]=47000
-        assert_eq!(c_ffi::xspeed[1], 47000);
-        assert_eq!(c_ffi::yspeed[1], 47000);
+        assert_eq!(p_enemy::xspeed[1], 47000);
+        assert_eq!(p_enemy::yspeed[1], 47000);
         // NW: xspeed[3]=-47000, yspeed[3]=47000
-        assert_eq!(c_ffi::xspeed[3], -47000);
-        assert_eq!(c_ffi::yspeed[3], 47000);
+        assert_eq!(p_enemy::xspeed[3], -47000);
+        assert_eq!(p_enemy::yspeed[3], 47000);
     }
 }
 
@@ -78,7 +78,7 @@ fn diagonal_speed_is_47000() {
 #[test]
 fn east_direction_has_zero_yspeed() {
     unsafe {
-        assert_eq!(c_ffi::yspeed[0], 0, "east yspeed should be 0");
+        assert_eq!(p_enemy::yspeed[0], 0, "east yspeed should be 0");
     }
 }
 
@@ -87,11 +87,11 @@ fn east_direction_has_zero_yspeed() {
 fn opposite_directions_are_negated() {
     unsafe {
         // East (0) vs West (4)
-        assert_eq!(c_ffi::xspeed[0], -c_ffi::xspeed[4]);
-        assert_eq!(c_ffi::yspeed[0], -c_ffi::yspeed[4]);
+        assert_eq!(p_enemy::xspeed[0], -p_enemy::xspeed[4]);
+        assert_eq!(p_enemy::yspeed[0], -p_enemy::yspeed[4]);
         // North (2) vs South (6)
-        assert_eq!(c_ffi::xspeed[2], -c_ffi::xspeed[6]);
-        assert_eq!(c_ffi::yspeed[2], -c_ffi::yspeed[6]);
+        assert_eq!(p_enemy::xspeed[2], -p_enemy::xspeed[6]);
+        assert_eq!(p_enemy::yspeed[2], -p_enemy::yspeed[6]);
     }
 }
 
@@ -103,7 +103,9 @@ fn opposite_directions_are_negated() {
 /// when a homing missile tries to home in on its target.
 #[test]
 fn traceangle_value() {
-    assert_eq!(c_ffi::TRACEANGLE, 0xc000000);
+    unsafe {
+        assert_eq!(p_enemy::TRACEANGLE, 0xc000000);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -113,14 +115,14 @@ fn traceangle_value() {
 /// `FATSPREAD = ANG90 / 8`.  The angular spread between Mancubus fireballs.
 #[test]
 fn fatspread_is_ang90_over_8() {
-    assert_eq!(c_ffi::FATSPREAD, ANG90 / 8);
+    assert_eq!(p_enemy::FATSPREAD, ANG90 as c_int / 8);
 }
 
 /// `SKULLSPEED = 20 × FRACUNIT`.  The Lost Soul charges at 20 map units/tic.
 #[test]
 fn skullspeed_is_20_fracunits() {
-    assert_eq!(c_ffi::SKULLSPEED, 20 * FRACUNIT);
-    assert_eq!(c_ffi::SKULLSPEED, 20 * 65536);
+    assert_eq!(p_enemy::SKULLSPEED, 20 * FRACUNIT);
+    assert_eq!(p_enemy::SKULLSPEED, 20 * 65536);
 }
 
 // ---------------------------------------------------------------------------
@@ -132,7 +134,7 @@ fn skullspeed_is_20_fracunits() {
 #[test]
 fn braintargets_initially_null() {
     unsafe {
-        for (i, &ptr) in c_ffi::braintargets.iter().enumerate() {
+        for (i, &ptr) in p_enemy::braintargets.iter().enumerate() {
             assert!(
                 ptr.is_null(),
                 "braintargets[{i}] should be NULL before spawn"
@@ -145,7 +147,7 @@ fn braintargets_initially_null() {
 #[test]
 fn braintargets_has_32_slots() {
     unsafe {
-        assert_eq!(c_ffi::braintargets.len(), 32);
+        assert_eq!(p_enemy::braintargets.len(), 32);
     }
 }
 
@@ -153,7 +155,7 @@ fn braintargets_has_32_slots() {
 #[test]
 fn numbraintargets_default_zero() {
     unsafe {
-        assert_eq!(c_ffi::numbraintargets, 0);
+        assert_eq!(p_enemy::numbraintargets, 0);
     }
 }
 
@@ -161,7 +163,7 @@ fn numbraintargets_default_zero() {
 #[test]
 fn braintargeton_default_zero() {
     unsafe {
-        assert_eq!(c_ffi::braintargeton, 0);
+        assert_eq!(p_enemy::braintargeton, 0);
     }
 }
 
@@ -174,7 +176,7 @@ fn braintargeton_default_zero() {
 fn speed_tables_are_c_int_width() {
     const _: () = assert!(std::mem::size_of::<c_int>() == 4);
     unsafe {
-        let _: c_int = c_ffi::xspeed[0];
-        let _: c_int = c_ffi::yspeed[0];
+        let _: c_int = p_enemy::xspeed[0];
+        let _: c_int = p_enemy::yspeed[0];
     }
 }

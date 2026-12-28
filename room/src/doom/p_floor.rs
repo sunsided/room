@@ -25,7 +25,7 @@ use crate::doom::sounds::Sfx;
 use crate::doom::z_zone::{Z_Malloc, PU_LEVSPEC};
 
 /// Movement speed for floors: 1 unit per tic in fixed-point (`FRACUNIT`).
-const FLOORSPEED: fixed_t = FRACUNIT;
+pub const FLOORSPEED: fixed_t = FRACUNIT;
 
 /// Convenience alias for `c_int::MAX`, used as an initial "infinity" in texture height searches.
 const INT_MAX: c_int = c_int::MAX;
@@ -615,18 +615,6 @@ pub unsafe extern "C" fn EV_BuildStairs(line: *mut line_t, stype: c_int) -> c_in
         }
     }
     rtn
-}
-
-/// Anchor function ensuring all `#[no_mangle]` floor functions survive
-/// link-time dead-code elimination.
-///
-/// Referenced from `doomgeneric_Create` during engine initialisation.
-#[no_mangle]
-pub extern "C" fn P_Floor_Link_Anchor() {
-    let _ = T_MovePlane as *const () as usize;
-    let _ = T_MoveFloor as *const () as usize;
-    let _ = EV_DoFloor as *const () as usize;
-    let _ = EV_BuildStairs as *const () as usize;
 }
 
 #[cfg(test)]

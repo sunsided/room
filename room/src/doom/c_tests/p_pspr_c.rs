@@ -15,6 +15,7 @@
 
 use crate::doom::c_ffi;
 use crate::doom::m_fixed::FRACUNIT;
+use crate::doom::p_pspr;
 
 // ---------------------------------------------------------------------------
 // Weapon speed constants
@@ -93,7 +94,7 @@ fn weapon_travel_range_is_96_fracunits() {
 #[test]
 fn swingx_default_zero() {
     unsafe {
-        assert_eq!(c_ffi::swingx, 0, "swingx should be 0 before any tic");
+        assert_eq!(p_pspr::swingx, 0, "swingx should be 0 before any tic");
     }
 }
 
@@ -102,7 +103,7 @@ fn swingx_default_zero() {
 #[test]
 fn swingy_default_zero() {
     unsafe {
-        assert_eq!(c_ffi::swingy, 0, "swingy should be 0 before any tic");
+        assert_eq!(p_pspr::swingy, 0, "swingy should be 0 before any tic");
     }
 }
 
@@ -112,8 +113,8 @@ fn swing_globals_are_c_int_width() {
     use std::ffi::c_int;
     const _: () = assert!(std::mem::size_of::<c_int>() == 4);
     unsafe {
-        let _: c_int = c_ffi::swingx;
-        let _: c_int = c_ffi::swingy;
+        let _: c_int = p_pspr::swingx;
+        let _: c_int = p_pspr::swingy;
     }
 }
 

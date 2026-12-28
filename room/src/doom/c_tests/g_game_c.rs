@@ -13,7 +13,7 @@
 
 #![allow(non_snake_case)]
 
-use crate::doom::c_ffi;
+use crate::doom::g_game;
 
 // ---------------------------------------------------------------------------
 // Forward-movement speed table
@@ -25,7 +25,7 @@ use crate::doom::c_ffi;
 fn forwardmove_slow_is_0x19() {
     unsafe {
         assert_eq!(
-            c_ffi::forwardmove[0],
+            g_game::forwardmove[0],
             0x19,
             "slow forwardmove should be 0x19 (25)"
         );
@@ -37,7 +37,7 @@ fn forwardmove_slow_is_0x19() {
 fn forwardmove_fast_is_0x32() {
     unsafe {
         assert_eq!(
-            c_ffi::forwardmove[1],
+            g_game::forwardmove[1],
             0x32,
             "fast forwardmove should be 0x32 (50)"
         );
@@ -50,8 +50,8 @@ fn forwardmove_fast_is_0x32() {
 fn forwardmove_fast_is_double_slow() {
     unsafe {
         assert_eq!(
-            c_ffi::forwardmove[1],
-            c_ffi::forwardmove[0] * 2,
+            g_game::forwardmove[1],
+            g_game::forwardmove[0] * 2,
             "fast forwardmove should be 2× slow"
         );
     }
@@ -66,7 +66,7 @@ fn forwardmove_fast_is_double_slow() {
 fn sidemove_slow_is_0x18() {
     unsafe {
         assert_eq!(
-            c_ffi::sidemove[0],
+            g_game::sidemove[0],
             0x18,
             "slow sidemove should be 0x18 (24)"
         );
@@ -78,7 +78,7 @@ fn sidemove_slow_is_0x18() {
 fn sidemove_fast_is_0x28() {
     unsafe {
         assert_eq!(
-            c_ffi::sidemove[1],
+            g_game::sidemove[1],
             0x28,
             "fast sidemove should be 0x28 (40)"
         );
@@ -93,7 +93,7 @@ fn sidemove_fast_is_0x28() {
 #[test]
 fn angleturn_normal_is_640() {
     unsafe {
-        assert_eq!(c_ffi::angleturn[0], 640, "normal angleturn should be 640");
+        assert_eq!(g_game::angleturn[0], 640, "normal angleturn should be 640");
     }
 }
 
@@ -101,7 +101,7 @@ fn angleturn_normal_is_640() {
 #[test]
 fn angleturn_fast_is_1280() {
     unsafe {
-        assert_eq!(c_ffi::angleturn[1], 1280, "fast angleturn should be 1280");
+        assert_eq!(g_game::angleturn[1], 1280, "fast angleturn should be 1280");
     }
 }
 
@@ -111,7 +111,7 @@ fn angleturn_fast_is_1280() {
 #[test]
 fn angleturn_slow_is_320() {
     unsafe {
-        assert_eq!(c_ffi::angleturn[2], 320, "slow angleturn should be 320");
+        assert_eq!(g_game::angleturn[2], 320, "slow angleturn should be 320");
     }
 }
 
@@ -120,8 +120,8 @@ fn angleturn_slow_is_320() {
 fn angleturn_fast_is_double_normal() {
     unsafe {
         assert_eq!(
-            c_ffi::angleturn[1],
-            c_ffi::angleturn[0] * 2,
+            g_game::angleturn[1],
+            g_game::angleturn[0] * 2,
             "fast angleturn should be 2× normal"
         );
     }
@@ -134,8 +134,8 @@ fn angleturn_fast_is_double_normal() {
 fn angleturn_slow_is_half_normal() {
     unsafe {
         assert_eq!(
-            c_ffi::angleturn[2],
-            c_ffi::angleturn[0] / 2,
+            g_game::angleturn[2],
+            g_game::angleturn[0] / 2,
             "slow angleturn should be angleturn[0]/2"
         );
     }
@@ -153,8 +153,8 @@ fn forwardmove_fast_equals_turbothreshold() {
     unsafe {
         // TURBOTHRESHOLD = 0x32 = 50 = forwardmove[1]
         assert_eq!(
-            c_ffi::forwardmove[1],
-            c_ffi::TURBOTHRESHOLD,
+            g_game::forwardmove[1],
+            g_game::TURBOTHRESHOLD,
             "forwardmove[1] (MAXPLMOVE) should equal TURBOTHRESHOLD (0x32)"
         );
     }
@@ -168,7 +168,7 @@ fn forwardmove_fast_equals_turbothreshold() {
 /// after that, the normal or fast speed is used.
 #[test]
 fn slowturntics_is_6() {
-    assert_eq!(c_ffi::SLOWTURNTICS, 6);
+    assert_eq!(g_game::SLOWTURNTICS, 6);
 }
 
 // ---------------------------------------------------------------------------
@@ -180,27 +180,18 @@ fn slowturntics_is_6() {
 /// corpse-disappearance timing changes.
 #[test]
 fn bodyquesize_is_32() {
-    assert_eq!(c_ffi::BODYQUESIZE, 32);
+    assert_eq!(g_game::BODYQUESIZE, 32);
 }
 
 // ---------------------------------------------------------------------------
 // Game-state globals – default values set at program start
 // ---------------------------------------------------------------------------
 
-/// `vanilla_savegame_limit = 1` by default: saves are limited to the vanilla
-/// 0x2c000-byte maximum unless `-nosavelimit` is used.
-#[test]
-fn vanilla_savegame_limit_is_one() {
-    unsafe {
-        assert_eq!(c_ffi::vanilla_savegame_limit, 1);
-    }
-}
-
 /// `vanilla_demo_limit = 1` by default: demos respect the vanilla size cap.
 #[test]
 fn vanilla_demo_limit_is_one() {
     unsafe {
-        assert_eq!(c_ffi::vanilla_demo_limit, 1);
+        assert_eq!(g_game::vanilla_demo_limit, 1);
     }
 }
 
@@ -210,7 +201,7 @@ fn vanilla_demo_limit_is_one() {
 fn precache_is_true_by_default() {
     unsafe {
         assert_ne!(
-            c_ffi::precache,
+            g_game::precache,
             0,
             "precache should be true (non-zero) by default"
         );
@@ -221,7 +212,7 @@ fn precache_is_true_by_default() {
 #[test]
 fn testcontrols_is_false_by_default() {
     unsafe {
-        assert_eq!(c_ffi::testcontrols, 0);
+        assert_eq!(g_game::testcontrols, 0);
     }
 }
 
@@ -229,7 +220,7 @@ fn testcontrols_is_false_by_default() {
 #[test]
 fn bodyqueslot_default_zero() {
     unsafe {
-        assert_eq!(c_ffi::bodyqueslot, 0);
+        assert_eq!(g_game::bodyqueslot, 0);
     }
 }
 
@@ -238,10 +229,10 @@ fn bodyqueslot_default_zero() {
 #[test]
 fn level_counters_default_zero() {
     unsafe {
-        assert_eq!(c_ffi::levelstarttic, 0, "levelstarttic");
-        assert_eq!(c_ffi::totalkills, 0, "totalkills");
-        assert_eq!(c_ffi::totalitems, 0, "totalitems");
-        assert_eq!(c_ffi::totalsecret, 0, "totalsecret");
+        assert_eq!(g_game::levelstarttic, 0, "levelstarttic");
+        assert_eq!(g_game::totalkills, 0, "totalkills");
+        assert_eq!(g_game::totalitems, 0, "totalitems");
+        assert_eq!(g_game::totalsecret, 0, "totalsecret");
     }
 }
 
@@ -255,13 +246,13 @@ fn movement_tables_are_c_int_width() {
     use std::ffi::c_int;
     const _: () = assert!(std::mem::size_of::<c_int>() == 4);
     unsafe {
-        let _: c_int = c_ffi::forwardmove[0];
-        let _: c_int = c_ffi::forwardmove[1];
-        let _: c_int = c_ffi::sidemove[0];
-        let _: c_int = c_ffi::sidemove[1];
-        let _: c_int = c_ffi::angleturn[0];
-        let _: c_int = c_ffi::angleturn[1];
-        let _: c_int = c_ffi::angleturn[2];
+        let _: c_int = g_game::forwardmove[0];
+        let _: c_int = g_game::forwardmove[1];
+        let _: c_int = g_game::sidemove[0];
+        let _: c_int = g_game::sidemove[1];
+        let _: c_int = g_game::angleturn[0];
+        let _: c_int = g_game::angleturn[1];
+        let _: c_int = g_game::angleturn[2];
     }
 }
 

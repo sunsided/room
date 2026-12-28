@@ -183,12 +183,14 @@ const NUMKEYS: usize = 256;
 const MAX_MOUSE_BUTTONS: usize = 8;
 /// Maximum number of joystick buttons recognised by the engine.
 const MAX_JOY_BUTTONS: usize = 20;
-/// Vanilla Doom savegame size cap (bytes); enforced when `vanilla_savegame_limit` is set.
-const SAVEGAMESIZE: c_long = 0x2c000;
 /// End-of-stream sentinel byte written at the tail of every demo `.lmp`.
 const DEMOMARKER: byte = 0x80;
-/// Size of the version-text field in some legacy savegame headers.
-const VERSIONSIZE: usize = 16;
+/// Tics for which a held turn key turns slowly.
+pub(crate) const SLOWTURNTICS: c_int = 6;
+/// Forward speed above which a player is reported as using turbo.
+pub(crate) const TURBOTHRESHOLD: c_int = 0x32;
+/// Number of player corpses that stay in the level.
+pub(crate) const BODYQUESIZE: usize = 32;
 /// Ammo-type index for the clip (bullets) ammo class.
 const am_clip: usize = 0;
 /// `MT_TFOG` mobj type index - teleport fog spawned at player respawn spots.
@@ -505,11 +507,6 @@ pub static mut consistancy: [[byte; 128]; MAXPLAYERS] = [[0; 128]; MAXPLAYERS];
 #[no_mangle]
 pub static mut bodyqueslot: c_int = 0;
 
-/// Non-zero enforces the vanilla `SAVEGAMESIZE` cap (`I_Error` on overrun).
-/// Exported as `#[no_mangle]` for C callers.
-#[no_mangle]
-pub static mut vanilla_savegame_limit: c_int = 1;
-
 /// Non-zero enforces the vanilla demo buffer cap; zero auto-grows it.
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
@@ -527,7 +524,7 @@ pub static mut forwardmove: [fixed_t; 2] = [0x19, 0x32];
 pub static mut sidemove: [fixed_t; 2] = [0x18, 0x28];
 
 /// Turn-speed table: `[normal=640, fast=1280, slow=320]` (BAM units per tic).
-/// The "slow" entry is selected for the first `SLOWTURNTICS` (6) of held input.
+/// The "slow" entry is selected for the first `SLOWTURNTICS` of held input.
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
 pub static mut angleturn: [fixed_t; 3] = [640, 1280, 320];
@@ -580,11 +577,11 @@ pub static mut cpars: [c_int; 32] = [
     240, 150, 180, 150, 150, 300, 330, 420, 300, 180, 120, 30,
 ];
 
-/// Circular queue of `BODYQUESIZE=32` recent player corpses; the oldest is
+/// Circular queue of `BODYQUESIZE` recent player corpses; the oldest is
 /// removed when the queue wraps (see `G_CheckSpot`).
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
-pub static mut bodyque: [*mut mobj_t; 32] = [ptr::null_mut(); 32];
+pub static mut bodyque: [*mut mobj_t; BODYQUESIZE] = [ptr::null_mut(); BODYQUESIZE];
 
 // ---------------------------------------------------------------------------
 // Module-private statics
@@ -730,9 +727,6 @@ use crate::doom::m_argv::{arg_value, has_arg};
 
 /// `rndindex` consistency-check cookie and seed reset from `m_random.c`.
 use crate::doom::m_random::{rndindex, M_ClearRandom};
-
-/// Statistics-dump hook used after a level completes, from `statdump.c`.
-use crate::doom::statdump::StatCopy;
 
 /// Screenshot grabber from `v_video.c`.
 use crate::doom::v_video::V_ScreenShot;
@@ -987,7 +981,11 @@ pub unsafe extern "C" fn G_BuildTiccmd(cmd: *mut TiccmdT, maketic: c_int) {
         TURNHELD = 0;
     }
 
-    let tspeed = if TURNHELD < 6 { 2usize } else { speed };
+    let tspeed = if TURNHELD < SLOWTURNTICS {
+        2usize
+    } else {
+        speed
+    };
 
     if strafe {
         if GAMEKEYDOWN[key_right as usize] != 0 {
@@ -1507,7 +1505,7 @@ pub unsafe extern "C" fn G_Ticker() {
             }
 
             // Turbo detection
-            if (*cmd).forwardmove > 0x32 {
+            if c_int::from((*cmd).forwardmove) > TURBOTHRESHOLD {
                 turbodetected[i] = 1;
             }
 
@@ -1739,17 +1737,18 @@ pub unsafe extern "C" fn G_CheckSpot(playernum: c_int, mthing: *mut mapthing_t) 
     }
 
     // Flush old corpse
-    if bodyqueslot >= 32 {
-        P_RemoveMobj(bodyque[(bodyqueslot % 32) as usize]);
+    if bodyqueslot >= BODYQUESIZE as c_int {
+        P_RemoveMobj(bodyque[bodyqueslot as usize % BODYQUESIZE]);
     }
-    bodyque[(bodyqueslot % 32) as usize] = players[playernum as usize].mo as *mut mobj_t;
+    bodyque[bodyqueslot as usize % BODYQUESIZE] = players[playernum as usize].mo as *mut mobj_t;
     bodyqueslot += 1;
 
     // Spawn teleport fog
     let ss = R_PointInSubsector(x, y);
 
-    // Replicate vanilla signed-angle overflow (from PrBoom+)
-    let an_raw = (0x10000000i32).wrapping_mul((*mthing).angle as i32 / 45);
+    // Replicate vanilla signed-angle overflow (from PrBoom+). The mask keeps
+    // angles outside 0..360, which only broken maps have, in the table.
+    let an_raw = (1024 * ((*mthing).angle as i32 / 45)) & 8191;
     let xa: fixed_t;
     let ya: fixed_t;
     match an_raw {
@@ -1779,7 +1778,13 @@ pub unsafe extern "C" fn G_CheckSpot(playernum: c_int, mthing: *mut mapthing_t) 
     }
 
     let floorheight = (*(*ss).sector).floorheight;
-    let mo = P_SpawnMobj(x + 20 * xa, y + 20 * ya, floorheight, MT_TFOG);
+    // The tangent values are large enough to overflow here, as they do in C.
+    let mo = P_SpawnMobj(
+        x.wrapping_add(xa.wrapping_mul(20)),
+        y.wrapping_add(ya.wrapping_mul(20)),
+        floorheight,
+        MT_TFOG,
+    );
 
     if players[consoleplayer as usize].viewz != 1 {
         S_StartSound(mo as *mut c_void, Sfx::Telept as c_int);
@@ -2065,7 +2070,6 @@ pub unsafe extern "C" fn G_DoCompleted() {
     viewactive = 0;
     automapactive = 0;
 
-    StatCopy(&raw mut wminfo as *mut _ as *mut crate::doom::statdump::wbstartstruct_t);
     WI_Start(&raw mut wminfo);
 }
 
@@ -2217,9 +2221,7 @@ pub unsafe extern "C" fn G_SaveGame(slot: c_int, description: *const c_char) {
 /// `fopen`-failure, a recovery file in the temp directory is opened instead;
 /// if both fail, `I_Error` aborts the engine.
 ///
-/// When `vanilla_savegame_limit` is set, exceeding `SAVEGAMESIZE` raises
-/// `I_Error("Savegame buffer overrun")` to match the DOS limit; otherwise
-/// the save is allowed to grow.
+/// Unlike the DOS version, the save may have any size.
 ///
 /// # Safety
 /// Performs raw `libc` file I/O (`fopen`/`ftell`/`fclose`/`remove`/`rename`)
@@ -2255,10 +2257,6 @@ pub unsafe extern "C" fn G_DoSaveGame() {
     P_ArchiveThinkers();
     P_ArchiveSpecials();
     P_WriteSaveGameEOF();
-
-    if vanilla_savegame_limit != 0 && libc::ftell(save_stream) > SAVEGAMESIZE {
-        i_error!("Savegame buffer overrun");
-    }
 
     // `fclose` writes the last buffered bytes, so it can be what fails.
     let close_failed = libc::fclose(save_stream) != 0;
@@ -2556,35 +2554,7 @@ pub unsafe extern "C" fn G_ReadDemoTiccmd(cmd: *mut TiccmdT) {
         return;
     }
 
-    let cmd = &mut *cmd;
-
-    // forwardmove: byte reinterpreted as signed char
-    cmd.forwardmove = (*demo_p) as i8;
-    demo_p = demo_p.add(1);
-
-    // sidemove: byte reinterpreted as signed char
-    cmd.sidemove = (*demo_p) as i8;
-    demo_p = demo_p.add(1);
-
-    if longtics != 0 {
-        // Little-endian 16-bit value; each byte read as unsigned
-        let lo = *demo_p;
-        demo_p = demo_p.add(1);
-        let hi = *demo_p;
-        demo_p = demo_p.add(1);
-        // Matches C: angleturn = lo; angleturn |= hi << 8;
-        cmd.angleturn = (lo as i16) | ((hi as i16) << 8);
-    } else {
-        // Non-longtics: one byte read as UNSIGNED, shifted left 8
-        // C: cmd->angleturn = ((unsigned char)*demo_p++) << 8
-        let byte = *demo_p;
-        demo_p = demo_p.add(1);
-        cmd.angleturn = ((byte as u32) << 8) as i16;
-    }
-
-    // buttons: unsigned byte
-    cmd.buttons = *demo_p;
-    demo_p = demo_p.add(1);
+    read_demo_ticcmd_inner(&mut demo_p, &mut *cmd, longtics != 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -3101,8 +3071,7 @@ mod tests {
             demo_p = buf.as_ptr() as *mut u8;
             longtics = 0;
             let mut cmd = zeroed_cmd();
-            // Don't call G_ReadDemoTiccmd (it calls G_CheckDemoStatus on DEMOMARKER),
-            // instead test the inner read logic directly.
+            // `G_ReadDemoTiccmd` needs the platform clock, so test what it calls.
             read_demo_ticcmd_inner(&mut demo_p, &mut cmd, false);
             assert_eq!(cmd.forwardmove, 0x10i8);
             assert_eq!(cmd.sidemove, 0x20i8);
