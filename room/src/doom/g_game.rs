@@ -2245,7 +2245,7 @@ pub unsafe extern "C" fn G_SaveGame(slot: c_int, description: *const c_char) {
 /// Execute the deferred `ga_savegame` action.
 ///
 /// Writes to a temporary file first, then renames it over the real savegame
-/// path so a crash mid-save cannot destroy an older save. On
+/// path so a crash or a full disk cannot destroy an older save. On
 /// `fopen`-failure, a recovery file in the temp directory is opened instead;
 /// if both fail, `I_Error` aborts the engine.
 ///
@@ -2293,23 +2293,48 @@ pub unsafe extern "C" fn G_DoSaveGame() {
         i_error!("Savegame buffer overrun");
     }
 
-    libc::fclose(save_stream);
+    // `fclose` writes the last buffered bytes, so it can be what fails.
+    let close_failed = libc::fclose(save_stream) != 0;
+    let write_failed = savegame_error != 0 || close_failed;
+    let temp_path = CStr::from_ptr(temp_savegame_file).to_string_lossy();
 
     if !recovery_savegame_file.is_null() {
+        let recovery_path = CStr::from_ptr(recovery_savegame_file).to_string_lossy();
+        if write_failed {
+            i_error!(
+                "Failed to open savegame file '{}' for writing.\nSaving to '{}' for recovery failed as well.",
+                temp_path,
+                recovery_path
+            );
+        }
         i_error!(
             "Failed to open savegame file '{}' for writing.\nBut your game has been saved to '{}' for recovery.",
-            CStr::from_ptr(temp_savegame_file).to_string_lossy(),
-            CStr::from_ptr(recovery_savegame_file).to_string_lossy()
+            temp_path,
+            recovery_path
         );
     }
 
-    libc::remove(savegame_file);
-    libc::rename(temp_savegame_file, savegame_file);
+    // `std::fs::rename` replaces the old save in one step, so it is only gone
+    // once the new one is complete.
+    let saved = !write_failed
+        && std::fs::rename(
+            &*temp_path,
+            &*CStr::from_ptr(savegame_file).to_string_lossy(),
+        )
+        .is_ok();
+    if write_failed {
+        libc::remove(temp_savegame_file);
+    }
 
     gameaction = ga_nothing;
     M_StringCopy(std::ptr::addr_of_mut!(SAVEDESCRIPTION[0]), c"".as_ptr(), 32);
 
-    players[consoleplayer as usize].message = DEH_String(c"game saved.".as_ptr()) as *mut c_char;
+    let message = if saved {
+        c"game saved."
+    } else {
+        c"saving failed! the old save was kept."
+    };
+    players[consoleplayer as usize].message = DEH_String(message.as_ptr()) as *mut c_char;
 
     R_FillBackScreen();
 }
