@@ -9,8 +9,8 @@
 //!
 //! This file covers the five variables whose definitions appeared in the
 //! original `doomstat.c`: `gamemode`, `gamemission`, `gameversion`,
-//! `gamedescription`, and `modifiedgame`.  All are `#[no_mangle]` so the
-//! remaining C translation units can link against them directly.
+//! `gamedescription`, and `modifiedgame`.  All are `#[no_mangle]`
+//! because some modules declare them as `extern "C"`.
 
 #![allow(non_upper_case_globals, non_snake_case)]
 

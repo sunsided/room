@@ -15,13 +15,12 @@
 //!
 //! All three concepts are modelled here as `pub const c_int` groups rather
 //! than Rust enums, preserving bit-for-bit compatibility with the C enums they
-//! were ported from and allowing the values to be passed through the FFI
-//! boundary without conversion. The corresponding C enums are defined in
+//! were ported from and allowing the values to be used without conversion. The corresponding C enums are defined in
 //! `d_mode.h`.
 //!
 //! Notable Rust-vs-C differences:
 //! * Enum discriminants are `pub const c_int` rather than Rust `enum` variants
-//!   so that they can be stored in `c_int` globals and passed directly over FFI.
+//!   so that they can be stored in `c_int` globals.
 //! * `D_GameMissionString` returns `*mut c_char` pointing into static string
 //!   literals rather than stack-allocated `char *` (the C version returns
 //!   read-only string literals cast to `char *` which would be UB to mutate;

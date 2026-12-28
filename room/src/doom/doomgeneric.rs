@@ -19,10 +19,11 @@
 //!   `Vec<u32>` and uses `std::mem::forget` to produce the same intentional
 //!   leak, maintaining ABI equivalence while using Rust allocation.
 //! - Several ported Rust modules (`p_ceilng`, `p_doors`, etc.) export
-//!   `#[no_mangle]` functions that are only called from C.  Without an
-//!   explicit reference in Rust, the linker's dead-code elimination (LTO)
-//!   would strip them.  [`doomgeneric_Create`] therefore calls a zero-cost
-//!   "link anchor" function from each such module to keep them alive.
+//!   `#[no_mangle]` functions that are only reached through `extern "C"`
+//!   declarations.  Without an explicit reference, the linker's dead-code
+//!   elimination (LTO) would strip them.  [`doomgeneric_Create`] therefore
+//!   calls a zero-cost "link anchor" function from each such module to keep
+//!   them alive.
 
 #![allow(non_upper_case_globals, non_snake_case)]
 
@@ -30,7 +31,7 @@ use std::ffi::{c_char, c_int, CStr};
 use std::ptr;
 
 // Pull in the anchors so all #[no_mangle] functions survive link-time dead-code elimination
-// (they are only called from C).
+// (they are only reached through `extern "C"` declarations).
 use super::hu_lib::HUlib_init;
 use super::i_input::I_Input_Link_Anchor;
 use super::m_argv::set_args;
@@ -71,7 +72,7 @@ pub const DOOMGENERIC_PIXELS: usize = DOOMGENERIC_RESX * DOOMGENERIC_RESY;
 /// `DG_DrawFrame` to upload the frame to the display.
 ///
 /// Initialised to `null`; valid only after [`doomgeneric_Create`] has been
-/// called.  Referenced from C as `DG_ScreenBuffer`.
+/// called.
 #[no_mangle]
 pub static mut DG_ScreenBuffer: *mut u32 = ptr::null_mut();
 
@@ -98,7 +99,7 @@ extern "C" {
 ///
 /// Steps performed:
 /// 1. Call each ported module's link-anchor to prevent LTO from removing
-///    `#[no_mangle]` symbols that are only referenced from C.
+///    `#[no_mangle]` symbols that are only declared as `extern "C"`.
 /// 2. Store the arguments with [`set_args`], which expands `@file` arguments.
 /// 3. Allocate the screen buffer ([`DOOMGENERIC_PIXELS`] × 4 bytes) via
 ///    `Vec` and intentionally leak it so the lifetime matches the C `malloc`
@@ -113,7 +114,7 @@ extern "C" {
 ///   would leak the first screen buffer and ignore the new arguments.
 #[no_mangle]
 pub unsafe extern "C" fn doomgeneric_Create(argc: c_int, argv: *mut *mut c_char) {
-    // Anchor all ported module symbols so they survive LTO (called only from C).
+    // Anchor all ported module symbols so they survive LTO.
     P_Ceilng_Link_Anchor();
     P_Doors_Link_Anchor();
     P_Floor_Link_Anchor();

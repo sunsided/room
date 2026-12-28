@@ -9,7 +9,7 @@
 //!
 //! # Tables exported
 //!
-//! Three FFI-linked tables are the public face of the module. Together they
+//! Three tables are the public face of the module. Together they
 //! are referenced from across the simulation (`p_mobj.c`, `p_map.c`,
 //! `p_enemy.c`, `p_inter.c`, `p_pspr.c`, ...) and from the renderer
 //! (`r_things.c`).
@@ -59,9 +59,8 @@
 //! the callee never reads), and each action function pulls the current
 //! actor or player from globals set up by the caller.
 //!
-//! The action functions themselves are still implemented in C
-//! (`p_enemy.c`, `p_pspr.c`, ...) and declared here as an `extern "C"`
-//! block. None of them are `pub`; they are only ever invoked indirectly,
+//! The action functions themselves live in `p_enemy`, `p_pspr` and others,
+//! and are declared here as an `extern "C"` block. None of them are `pub`; they are only ever invoked indirectly,
 //! through `state_t::action`, by the simulation.
 //!
 //! # Index identifiers
@@ -78,15 +77,12 @@
 //! `mobjinfo_respawn_flags_consistent`) lock the indices and flag bits
 //! against the original C headers.
 //!
-//! # FFI / sharing conventions
+//! # Sharing conventions
 //!
-//! Both [`states`] and [`mobjinfo`] are `#[no_mangle] pub static mut`. The
-//! C engine mutates them at runtime in two ways:
-//!
-//! 1. Dehacked patches (`deh_*.c`) rewrite individual `mobjinfo[]` fields
-//!    to alter monster stats.
-//! 2. `P_SpawnMobj` initialises new actors by copying from `mobjinfo[]`,
-//!    and `P_SetMobjState` reads `states[]` every tic.
+//! Both [`states`] and [`mobjinfo`] are `#[no_mangle] pub static mut`.
+//! `P_SpawnMobj` initialises new actors by copying from `mobjinfo[]`, and
+//! `P_SetMobjState` reads `states[]` every tic. `G_InitNew` changes some speeds
+//! and tic counts for `-fast` and Nightmare. DeHackEd patches are not supported.
 //!
 //! Concurrent access is therefore the same as in the C codebase: the
 //! game thread owns these arrays. The `unsafe impl Sync` blocks below

@@ -4,7 +4,7 @@
 //! startup banners, and DOS memory-dump emulation for compatibility.
 //!
 //! All `#[no_mangle] pub extern "C"` entry points keep the original C
-//! symbol names so the rest of the engine (still partly C-shaped) can
+//! symbol names so the rest of the engine can
 //! link against them unchanged. The Rust implementations use libc for
 //! the original printf/malloc behaviour and `std::process` for the
 //! Linux-only Zenity error dialog (the C source has Win32 / macOS /

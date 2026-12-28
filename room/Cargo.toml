@@ -2,7 +2,7 @@
 name = "room"
 version = "0.1.1"
 edition = "2021"
-description = "A Rust implementation of the doomgeneric platform layer using winit and wgpu"
+description = "A Rust port of Doom, based on doomgeneric, using winit and wgpu"
 repository = "https://github.com/sunsided/room"
 license = "GPL-2.0"
 authors = ["Markus Mayer <widemeadows@gmail.com>"]

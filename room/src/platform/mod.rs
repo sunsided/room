@@ -1,6 +1,6 @@
 //! Platform implementation for the doomgeneric engine.
 //!
-//! This module provides the six C-callable functions that doomgeneric
+//! This module provides the seven C-callable functions that doomgeneric
 //! requires from a platform back-end:
 //!
 //! | C function | Purpose |
@@ -13,15 +13,14 @@
 //! | `DG_GetMouse` | Poll accumulated mouse buttons and motion |
 //! | `DG_SetWindowTitle` | Update the OS window title |
 //!
-//! All functions are exported with `#[no_mangle]` so the C linker can
-//! resolve the symbols when linking the doomgeneric static library.
+//! All functions are exported with `#[no_mangle]` because the engine declares
+//! them as `extern "C"`; every front end and test provides its own version.
 //!
 //! ## Global state
 //!
-//! Because these functions are called from C code (which has no concept of
-//! Rust ownership), all shared mutable state is stored in [`thread_local!`]
-//! statics protected by [`std::cell::RefCell`].  This is safe because
-//! **all** calls originate from the main thread (the winit event loop).
+//! Because these functions take no context argument, all shared mutable state
+//! is stored in [`thread_local!`] statics protected by [`std::cell::RefCell`].
+//! This is safe because **all** calls originate from the main thread (the winit event loop).
 //!
 //! This design is an intentional *functional approximation* of the original
 //! C globals, to be refactored towards idiomatic Rust in future iterations.

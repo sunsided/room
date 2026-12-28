@@ -10,8 +10,8 @@
 //!
 //! Exported globals (`chat_macros`, `player_names`, `hu_font`, `mapnames`,
 //! `mapnames_commercial`, `chat_on`, `message_dontfuckwithme`, `chat_char`)
-//! match the C `extern` declarations in `hu_stuff.h` and are accessed by the
-//! C side of the engine.
+//! match the C `extern` declarations in `hu_stuff.h` and are accessed by other
+//! modules.
 //!
 //! Notable Rust-vs-C differences:
 //! * C `boolean` maps to `c_int`; the `always_off` local uses `c_int` rather

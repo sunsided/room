@@ -1,8 +1,7 @@
 //! Rust port of vendor/doomgeneric/m_random.c.
 //!
-//! `rndindex` is declared `extern int` in doomstat.h:276 and read by
-//! g_game.c:957 for the net-play consistency check. We must export it
-//! with C linkage so the C side resolves against our Rust definition.
+//! `rndindex` is public because `g_game` reads it for the net-play
+//! consistency check.
 
 #![allow(non_upper_case_globals, non_snake_case)]
 

@@ -4,7 +4,7 @@
 //! so it matches the exact byte layout stored on disk in WAD files.  A mismatch
 //! in **any** field offset would silently corrupt the map-load path.
 //!
-//! These structs are used by the still-unported `p_setup.c` (map loader) and
+//! These structs are used by `p_setup` (map loader) and
 //! several other modules that read raw WAD lumps.
 
 #![allow(non_snake_case, non_camel_case_types, dead_code)]

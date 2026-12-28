@@ -14,7 +14,7 @@
 
 ## AddressSanitizer
 
-ASan gives exact line numbers for memory corruption across the Rust/C boundary. It is especially useful for `unsafe`, FFI, raw pointers, manual buffers, and ownership mistakes.
+The engine is entirely Rust, but still uses raw pointers and libc. ASan gives exact line numbers for memory corruption. It is especially useful for `unsafe`, FFI, raw pointers, manual buffers, and ownership mistakes.
 
 ### Quick Start
 
@@ -29,7 +29,7 @@ RUSTFLAGS="-Zsanitizer=address" \
 cargo +nightly test -Zbuild-std --target x86_64-unknown-linux-gnu
 ```
 
-Use `-Zbuild-std` so `std` is also instrumented. Compile the C side with ASan too by setting `ASAN=1` (gated in `doomgeneric-sys/build.rs`).
+Use `-Zbuild-std` so `std` is also instrumented. Set `ASAN=1` to also instrument the only C file, `doomgeneric-sys/test_helpers.c`.
 
 ### Useful `ASAN_OPTIONS` Flags
 
