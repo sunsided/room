@@ -26,7 +26,9 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::d_mode::Skill;
 use crate::doom::d_player::{PlayerState, Weapon};
+use crate::doom::g_game::gameskill;
 use crate::i_error;
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr;
@@ -1342,7 +1344,8 @@ pub unsafe extern "C" fn P_WriteSaveGameHeader(description: *const c_char) {
     }
 
     // Write skill, episode, map
-    saveg_write8(gameskill as u8);
+    // 255 is what the C code writes for -1.
+    saveg_write8(gameskill.map_or(255, |skill| skill as u8));
     saveg_write8(gameepisode as u8);
     saveg_write8(gamemap as u8);
 
@@ -1401,7 +1404,7 @@ pub unsafe extern "C" fn P_ReadSaveGameHeader() -> c_int {
     }
 
     // Read skill, episode, map
-    gameskill = saveg_read8() as c_int;
+    gameskill = Skill::from_number((saveg_read8() as i8).into());
     gameepisode = saveg_read8() as c_int;
     gamemap = saveg_read8() as c_int;
 
@@ -1458,8 +1461,6 @@ pub unsafe extern "C" fn P_WriteSaveGameEOF() {
 }
 
 extern "C" {
-    /// Current skill level (0-4); serialized into the save header.
-    static mut gameskill: c_int;
     /// Current episode number (1-based); serialized into the save header.
     static mut gameepisode: c_int;
     /// Current map number within the episode (1-based); serialized into the

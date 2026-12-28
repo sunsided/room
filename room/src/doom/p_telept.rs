@@ -8,17 +8,12 @@
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
 use crate::doom::c_ffi::{line_t, mobj_t};
+use crate::doom::d_mode::GameVersion;
 use std::ffi::c_void;
 use std::os::raw::c_int;
 
 use crate::doom::info::*;
 use crate::doom::tables::ANGLETOFINESHIFT;
-
-/// Doom version constant for the first Final Doom executable.
-///
-/// `EV_Teleport` uses this to preserve a known quirk: the original Final Doom
-/// binary does not set `thing->z` to `floorz` after teleporting.
-const EXE_FINAL: c_int = 7;
 
 use crate::doom::doomstat::gameversion;
 use crate::doom::p_map::P_TeleportMove;
@@ -37,7 +32,7 @@ use crate::doom::tables::{finecosine, finesine};
 /// 1. Calls `P_TeleportMove` to clip-move `thing` to the marker's position,
 ///    telefragging any blocking enemies.
 /// 2. Sets `thing->z` to floor height (skipped for the first Final Doom
-///    executable — `gameversion == EXE_FINAL` (7); see `doomstat.h`).
+///    executable — `gameversion == GameVersion::Final`; see `doomstat.h`).
 /// 3. Adjusts the player's `viewz` if `thing` is a player.
 /// 4. Spawns `MobjType::TeleportFog` at both the source and destination, playing
 ///    `sfx_telept` at each.
@@ -112,7 +107,7 @@ pub extern "C" fn EV_Teleport(line: *mut line_t, side: c_int, thing: *mut mobj_t
                 }
 
                 // Final Doom quirk: don't set z
-                if gameversion != EXE_FINAL {
+                if gameversion != GameVersion::Final {
                     (*thing).z = (*thing).floorz;
                 }
 

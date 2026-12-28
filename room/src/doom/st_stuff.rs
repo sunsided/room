@@ -14,6 +14,7 @@
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
 use crate::doom::am_map::{AM_MSGENTERED, AM_MSGEXITED, AM_MSGHEADER};
+use crate::doom::d_mode::{GameMission, GameMode, GameVersion, Skill};
 use crate::doom::d_player::{Power, Weapon};
 use std::ffi::{c_char, c_int};
 use std::ptr;
@@ -22,7 +23,6 @@ use crate::c_write;
 use crate::doom::am_map::automapactive;
 use crate::doom::d_event::event_t;
 use crate::doom::d_items::weaponinfo;
-use crate::doom::d_mode;
 use crate::doom::d_player::{PlayerT, MAXPLAYERS, NUMAMMO, NUMCARDS, NUMWEAPONS};
 use crate::doom::doomstat::{gamemission, gamemode, gameversion};
 use crate::doom::g_game::G_DeferedInitNew;
@@ -251,27 +251,6 @@ const STSTR_CLEV: *mut c_char = c"Changing Level...".as_ptr().cast_mut();
 // Replicate the C `logical_gamemission` macro from `doomstat.h`.
 // ---------------------------------------------------------------------------
 
-/// Return the canonical game mission, collapsing Chex Quest and HacX aliases.
-///
-/// Mirrors the `logical_gamemission` macro from `doomstat.h`:
-/// - `pack_chex` maps to `doom`.
-/// - `pack_hacx` maps to `doom2`.
-/// - All other values are returned as-is.
-///
-/// # Safety
-///
-/// Reads the global `gamemission` static. Caller must ensure `D_DoomMain` has
-/// initialised the game-mode globals before calling.
-unsafe fn logical_gamemission() -> c_int {
-    if gamemission == d_mode::pack_chex {
-        d_mode::doom
-    } else if gamemission == d_mode::pack_hacx {
-        d_mode::doom2
-    } else {
-        gamemission
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Cheat helpers
 // ---------------------------------------------------------------------------
@@ -342,13 +321,13 @@ pub static mut cheat_ammonokey: cheatseq_t = cheat(b"idfa", 0);
 
 /// No-clip cheat sequence for Doom episode maps (`idspispopd`).
 ///
-/// Exported for C linkage. Only active when `logical_gamemission() == doom`.
+/// Exported for C linkage. Only active when `gamemission.logical() == doom`.
 #[no_mangle]
 pub static mut cheat_noclip: cheatseq_t = cheat(b"idspispopd", 0);
 
 /// No-clip cheat sequence for Doom II maps (`idclip`).
 ///
-/// Exported for C linkage. Active when `logical_gamemission() != doom`.
+/// Exported for C linkage. Active when `gamemission.logical() != doom`.
 #[no_mangle]
 pub static mut cheat_commercial_noclip: cheatseq_t = cheat(b"idclip", 0);
 
@@ -573,8 +552,7 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> c_int {
         }
     } else if ev.type_ == 0 {
         // ev_keydown
-        if netgame == 0 && gameskill != 4 {
-            // sk_nightmare = 4
+        if netgame == 0 && gameskill != Some(Skill::Nightmare) {
             if cht_CheckCheat(&raw mut cheat_god, ev.data2 as c_char) != 0 {
                 (*plyr).cheats ^= 2; // CF_GODMODE
                 if (*plyr).cheats & 2 != 0 {
@@ -615,7 +593,7 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> c_int {
                 (*plyr).message = STSTR_MUS;
                 cht_GetParam(&raw mut cheat_mus, buf.as_mut_ptr());
 
-                if gamemode == d_mode::commercial || gameversion < d_mode::exe_ultimate {
+                if gamemode == GameMode::Commercial || gameversion < GameVersion::Ultimate {
                     musnum = 33
                         + (buf[0] as c_int - '0' as c_int) * 10
                         + (buf[1] as c_int - '0' as c_int)
@@ -638,9 +616,9 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> c_int {
                         S_ChangeMusic(musnum, 1);
                     }
                 }
-            } else if (logical_gamemission() == d_mode::doom
+            } else if (gamemission.logical() == GameMission::Doom
                 && cht_CheckCheat(&raw mut cheat_noclip, ev.data2 as c_char) != 0)
-                || (logical_gamemission() != d_mode::doom
+                || (gamemission.logical() != GameMission::Doom
                     && cht_CheckCheat(&raw mut cheat_commercial_noclip, ev.data2 as c_char) != 0)
             {
                 (*plyr).cheats ^= 1; // CF_NOCLIP
@@ -690,7 +668,7 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> c_int {
             let map: c_int;
             cht_GetParam(&raw mut cheat_clev, buf.as_mut_ptr());
 
-            if gamemode == d_mode::commercial {
+            if gamemode == GameMode::Commercial {
                 epsd = 1;
                 map = (buf[0] as c_int - '0' as c_int) * 10 + (buf[1] as c_int - '0' as c_int);
             } else {
@@ -698,7 +676,7 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> c_int {
                 map = buf[1] as c_int - '0' as c_int;
             }
 
-            if gameversion == d_mode::exe_chex {
+            if gameversion == GameVersion::Chex {
                 epsd = 1;
             }
 
@@ -708,16 +686,16 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> c_int {
             if map < 1 {
                 return 0;
             }
-            if gamemode == d_mode::retail && (epsd > 4 || map > 9) {
+            if gamemode == GameMode::Retail && (epsd > 4 || map > 9) {
                 return 0;
             }
-            if gamemode == d_mode::registered && (epsd > 3 || map > 9) {
+            if gamemode == GameMode::Registered && (epsd > 3 || map > 9) {
                 return 0;
             }
-            if gamemode == d_mode::shareware && (epsd > 1 || map > 9) {
+            if gamemode == GameMode::Shareware && (epsd > 1 || map > 9) {
                 return 0;
             }
-            if gamemode == d_mode::commercial && (epsd > 1 || map > 40) {
+            if gamemode == GameMode::Commercial && (epsd > 1 || map > 40) {
                 return 0;
             }
 
@@ -1056,7 +1034,7 @@ pub unsafe extern "C" fn ST_doPaletteStuff() {
         palette = 0;
     }
 
-    if gameversion == d_mode::exe_chex
+    if gameversion == GameVersion::Chex
         && (STARTREDPALS..STARTREDPALS + NUMREDPALS).contains(&palette)
     {
         palette = RADIATIONPAL;

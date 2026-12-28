@@ -23,6 +23,7 @@
 
 use crate::doom::c_ffi::mapthing_t;
 use crate::doom::c_ffi::mobj_t;
+use crate::doom::d_mode::{GameMode, Skill};
 use crate::doom::p_map::MAXRADIUS;
 use crate::doom::z_zone::PU_PURGELEVEL;
 use std::ffi::{c_char, c_int, c_short, c_uint, c_ushort, c_void};
@@ -32,7 +33,6 @@ use crate::doom::c_ffi::{
     line_t, node_t, sector_t, seg_t, side_t, slopetype_t, subsector_t, vertex_t, LinedefFlag,
     MapLump, MAPBLOCKSHIFT,
 };
-use crate::doom::d_mode;
 use crate::doom::d_player::{consoleplayer, players, MAXPLAYERS};
 use crate::doom::info::sprnames;
 use crate::doom::m_bbox::{BBox, M_AddToBox, M_ClearBox};
@@ -690,7 +690,7 @@ pub extern "C" fn P_LoadThings(lump: c_int) {
         for _ in 0..numthings {
             let mut spawn = true;
 
-            if gamemode != d_mode::commercial {
+            if gamemode != GameMode::Commercial {
                 let thing_type = SHORT((*mt).r#type);
                 match thing_type {
                     68 | 64 | 88 | 89 | 69 | 67 | 71 | 65 | 66 | 84 => {
@@ -1248,8 +1248,7 @@ unsafe fn P_LoadReject(lumpnum: c_int) {
 /// C callers: `G_DoLoadLevel` in `g_game.c`.
 // C builds the Doom 2 lump names with DEH_snprintf, which equals a plain
 // snprintf without DeHackEd support.
-#[no_mangle]
-pub extern "C" fn P_SetupLevel(episode: c_int, map: c_int, _playermask: c_int, _skill: c_int) {
+pub fn P_SetupLevel(episode: c_int, map: c_int, _playermask: c_int, _skill: Option<Skill>) {
     unsafe {
         totalkills = 0;
         totalitems = 0;
@@ -1272,7 +1271,7 @@ pub extern "C" fn P_SetupLevel(episode: c_int, map: c_int, _playermask: c_int, _
 
         // Find map name.
         let mut lumpname = [0i8; 9];
-        if gamemode == d_mode::commercial {
+        if gamemode == GameMode::Commercial {
             if map < 10 {
                 let s = format!("map0{}", map);
                 ptr::copy_nonoverlapping(s.as_ptr(), lumpname.as_mut_ptr() as *mut u8, s.len());

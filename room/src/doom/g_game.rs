@@ -37,6 +37,7 @@
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
 use crate::doom::d_event::{BT_ATTACK, BT_CHANGE, BT_SPECIAL, BT_USE, BT_WEAPONSHIFT};
+use crate::doom::d_mode::Skill;
 use crate::doom::d_player::{Ammo, PlayerState, Power, Weapon};
 use crate::types::c_enum;
 
@@ -47,10 +48,7 @@ use std::ffi::{c_char, c_int, c_uint, c_void, CStr, CString};
 use std::ptr;
 
 use crate::doom::c_ffi::{mapthing_t, mobj_t};
-use crate::doom::d_mode::{
-    commercial, doom, exe_chex, exe_doom_1_2, exe_doom_1_666, exe_doom_1_7, exe_doom_1_8,
-    exe_final2, exe_ultimate, shareware,
-};
+use crate::doom::d_mode::{GameMission, GameMode, GameVersion};
 use crate::doom::d_player::{PlayerT, TiccmdT, MAXPLAYERS};
 use crate::doom::doomstat::{gamemission, gamemode, gameversion};
 use crate::doom::m_random::P_Random;
@@ -67,8 +65,6 @@ use crate::doom::wi_stuff::{wbplayerstruct_t, wbstartstruct_t};
 type boolean = c_int;
 /// Vanilla Doom `byte` (unsigned 8-bit).
 type byte = u8;
-/// Vanilla Doom `skill_t` enum stored as `int` (sk_baby=0 .. sk_nightmare=4).
-type skill_t = c_int;
 /// Vanilla Doom 16.16 fixed-point type (`int`, with 16 fractional bits).
 type fixed_t = c_int;
 /// Platform `long`, used here for the savegame size limit.
@@ -245,10 +241,10 @@ pub static mut gameaction: GameAction = GameAction::Nothing;
 #[no_mangle]
 pub static mut gamestate: GameState = GameState::DemoScreen;
 
-/// Currently selected skill level (`sk_baby` .. `sk_nightmare`).
+/// Currently selected skill level (`Skill::Baby` .. `Skill::Nightmare`).
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
-pub static mut gameskill: c_int = 0;
+pub static mut gameskill: Option<Skill> = Some(Skill::Baby);
 
 /// Non-zero when monsters respawn (nightmare skill or `-respawn` parm).
 /// Exported as `#[no_mangle]` for C callers.
@@ -508,7 +504,7 @@ pub static mut savename: [c_char; 256] = [0; 256];
 /// Deferred `G_DeferedInitNew` parameter: skill level.
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
-pub static mut d_skill: skill_t = 0;
+pub static mut d_skill: Option<Skill> = None;
 /// Deferred `G_DeferedInitNew` parameter: episode.
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
@@ -717,23 +713,6 @@ use crate::doom::z_zone::PU_STATIC;
 // logical_gamemission helper (mirrors doomstat.h macro)
 // ---------------------------------------------------------------------------
 
-/// Mirror of the `logical_gamemission` macro from `doomstat.h`.
-///
-/// Chex Quest is based on Doom 1 and Hacx on Doom 2.
-///
-/// # Safety
-/// Reads the `gamemission` global; safe as long as the caller respects the
-/// single-threaded engine convention.
-#[inline]
-unsafe fn logical_gamemission() -> c_int {
-    use crate::doom::d_mode::{doom2, pack_chex, pack_hacx};
-    match gamemission {
-        pack_chex => doom,
-        pack_hacx => doom2,
-        mission => mission,
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Mouse/joystick button accessors
 // (In C: mousebuttons = &mousearray[1], joybuttons = &joyarray[1],
@@ -816,13 +795,13 @@ pub unsafe extern "C" fn G_CmdChecksum(cmd: *const TiccmdT) -> c_int {
 /// `consoleplayer`); safe under the single-threaded engine convention.
 unsafe fn weapon_selectable(weapon: Weapon) -> bool {
     // Can't select supershotgun in Doom 1.
-    if weapon == Weapon::SuperShotgun && logical_gamemission() == doom {
+    if weapon == Weapon::SuperShotgun && gamemission.logical() == GameMission::Doom {
         return false;
     }
     // Plasma and BFG unavailable in shareware.
     if (weapon == Weapon::Plasma || weapon == Weapon::Bfg)
-        && gamemission == doom
-        && gamemode == shareware
+        && gamemission == GameMission::Doom
+        && gamemode == GameMode::Shareware
     {
         return false;
     }
@@ -1168,7 +1147,9 @@ pub unsafe extern "C" fn G_DoLoadLevel() {
     skyflatnum = R_FlatNumForName(c"F_SKY1".as_ptr() as *mut c_char);
 
     // Fix sky texture for Final Doom / Chex
-    if gamemode == commercial && (gameversion == exe_final2 || gameversion == exe_chex) {
+    if gamemode == GameMode::Commercial
+        && (gameversion == GameVersion::Final2 || gameversion == GameVersion::Chex)
+    {
         let skytexturename: *const c_char = if gamemap < 12 {
             c"SKY1".as_ptr()
         } else if gamemap < 21 {
@@ -1872,7 +1853,7 @@ pub unsafe extern "C" fn G_ExitLevel() {
 /// `#[no_mangle]` for C callers.
 #[no_mangle]
 pub unsafe extern "C" fn G_SecretExitLevel() {
-    if gamemode == commercial && W_CheckNumForName(c"map31".as_ptr()) < 0 {
+    if gamemode == GameMode::Commercial && W_CheckNumForName(c"map31".as_ptr()) < 0 {
         secretexit = 0;
     } else {
         secretexit = 1;
@@ -1916,8 +1897,8 @@ pub unsafe extern "C" fn G_DoCompleted() {
         AM_Stop();
     }
 
-    if gamemode != commercial {
-        if gameversion == exe_chex {
+    if gamemode != GameMode::Commercial {
+        if gameversion == GameVersion::Chex {
             if gamemap == 5 {
                 gameaction = GameAction::Victory;
                 return;
@@ -1938,11 +1919,11 @@ pub unsafe extern "C" fn G_DoCompleted() {
         }
     }
 
-    if gamemap == 8 && gamemode != commercial {
+    if gamemap == 8 && gamemode != GameMode::Commercial {
         gameaction = GameAction::Victory;
         return;
     }
-    if gamemap == 9 && gamemode != commercial {
+    if gamemap == 9 && gamemode != GameMode::Commercial {
         for i in 0..MAXPLAYERS {
             players[i].didsecret = 1;
         }
@@ -1952,7 +1933,7 @@ pub unsafe extern "C" fn G_DoCompleted() {
     wminfo.epsd = gameepisode - 1;
     wminfo.last = gamemap - 1;
 
-    if gamemode == commercial {
+    if gamemode == GameMode::Commercial {
         wminfo.next = if secretexit != 0 {
             match gamemap {
                 15 => 30,
@@ -1986,7 +1967,7 @@ pub unsafe extern "C" fn G_DoCompleted() {
     wminfo.maxsecret = totalsecret;
     wminfo.maxfrags = 0;
 
-    wminfo.partime = if gamemode == commercial {
+    wminfo.partime = if gamemode == GameMode::Commercial {
         35 * cpars[(gamemap - 1) as usize]
     } else if gameepisode < 4 {
         35 * pars[gameepisode as usize][gamemap as usize]
@@ -2032,7 +2013,7 @@ pub unsafe extern "C" fn G_WorldDone() {
         players[consoleplayer as usize].didsecret = 1;
     }
 
-    if gamemode == commercial {
+    if gamemode == GameMode::Commercial {
         match gamemap {
             15 | 31 => {
                 if secretexit == 0 {
@@ -2252,9 +2233,7 @@ pub unsafe extern "C" fn G_DoSaveGame() {
 ///
 /// # Safety
 /// Writes the `d_skill`, `d_episode`, `d_map` and `gameaction` globals.
-/// Exported as `#[no_mangle]` for C callers.
-#[no_mangle]
-pub unsafe extern "C" fn G_DeferedInitNew(skill: skill_t, episode: c_int, map: c_int) {
+pub unsafe fn G_DeferedInitNew(skill: Option<Skill>, episode: c_int, map: c_int) {
     d_skill = skill;
     d_episode = episode;
     d_map = map;
@@ -2286,7 +2265,7 @@ pub unsafe extern "C" fn G_DoNewGame() {
 
 /// Initialise a new game with the given skill, episode and map.
 ///
-/// Clamps `skill` to `sk_nightmare`, normalises `episode`/`map` for the
+/// Normalises `episode`/`map` for the
 /// active `gamemode` (shareware caps at episode 1; pre-Ultimate caps at 3),
 /// reseeds the random number generator, flips fast-monster bookkeeping for
 /// nightmare or `-fast`, marks every player `PlayerState::Reborn`, then selects the
@@ -2300,11 +2279,8 @@ pub unsafe extern "C" fn G_DoNewGame() {
 /// Finally dispatches into `G_DoLoadLevel` to actually load the chosen map.
 ///
 /// # Safety
-/// Mutates virtually every game-loop global. Exported as `#[no_mangle]` for
-/// C callers.
-#[no_mangle]
-pub unsafe extern "C" fn G_InitNew(skill: skill_t, episode: c_int, map: c_int) {
-    let mut skill = skill;
+/// Mutates virtually every game-loop global.
+pub unsafe fn G_InitNew(skill: Option<Skill>, episode: c_int, map: c_int) {
     let mut episode = episode;
     let mut map = map;
 
@@ -2313,12 +2289,7 @@ pub unsafe extern "C" fn G_InitNew(skill: skill_t, episode: c_int, map: c_int) {
         S_ResumeSound();
     }
 
-    if skill > 4 {
-        // sk_nightmare = 4
-        skill = 4;
-    }
-
-    if gameversion >= exe_ultimate {
+    if gameversion >= GameVersion::Ultimate {
         if episode == 0 {
             episode = 4;
         }
@@ -2326,30 +2297,29 @@ pub unsafe extern "C" fn G_InitNew(skill: skill_t, episode: c_int, map: c_int) {
         episode = episode.clamp(1, 3);
     }
 
-    if episode > 1 && gamemode == shareware {
+    if episode > 1 && gamemode == GameMode::Shareware {
         episode = 1;
     }
 
     if map < 1 {
         map = 1;
     }
-    if map > 9 && gamemode != commercial {
+    if map > 9 && gamemode != GameMode::Commercial {
         map = 9;
     }
 
     M_ClearRandom();
 
-    if skill == 4 || respawnparm != 0 {
-        // sk_nightmare = 4
+    if skill == Some(Skill::Nightmare) || respawnparm != 0 {
         respawnmonsters = 1;
     } else {
         respawnmonsters = 0;
     }
 
     // Fast monsters for nightmare or fastparm
-    if fastparm != 0 || (skill == 4 && gameskill != 4) {
+    if fastparm != 0 || (skill == Some(Skill::Nightmare) && gameskill != Some(Skill::Nightmare)) {
         set_fast_monsters(true);
-    } else if skill != 4 && gameskill == 4 {
+    } else if skill != Some(Skill::Nightmare) && gameskill == Some(Skill::Nightmare) {
         set_fast_monsters(false);
     }
 
@@ -2369,7 +2339,7 @@ pub unsafe extern "C" fn G_InitNew(skill: skill_t, episode: c_int, map: c_int) {
 
     // Set sky texture (vanilla Doom broken behaviour for Doom II: set once at
     // game start, not per level — deliberately preserved for compatibility).
-    let skytexturename: *const c_char = if gamemode == commercial {
+    let skytexturename: *const c_char = if gamemode == GameMode::Commercial {
         if gamemap < 12 {
             c"SKY1".as_ptr()
         } else if gamemap < 21 {
@@ -2626,13 +2596,13 @@ pub unsafe extern "C" fn G_VanillaVersionCode() -> c_int {
 /// Pure helper for [`G_VanillaVersionCode`]: maps a `gameversion` value to
 /// its 1-byte demo header code without touching globals, so unit tests can
 /// exercise the table directly.
-fn g_vanilla_version_code_for(gv: c_int) -> c_int {
+fn g_vanilla_version_code_for(gv: GameVersion) -> c_int {
     match gv {
-        v if v == exe_doom_1_2 => i_error!("Doom 1.2 does not have a version code!"),
-        v if v == exe_doom_1_666 => 106,
-        v if v == exe_doom_1_7 => 107,
-        v if v == exe_doom_1_8 => 108,
-        _ => 109, // exe_doom_1_9 and all later variants
+        GameVersion::Doom12 => i_error!("Doom 1.2 does not have a version code!"),
+        GameVersion::Doom1666 => 106,
+        GameVersion::Doom17 => 107,
+        GameVersion::Doom18 => 108,
+        _ => 109, // Doom 1.9 and all later variants
     }
 }
 
@@ -2663,7 +2633,7 @@ pub unsafe extern "C" fn G_BeginRecording() {
     }
     demo_p = demo_p.add(1);
 
-    *demo_p = gameskill as byte;
+    *demo_p = gameskill.map_or(255, |skill| skill as byte);
     demo_p = demo_p.add(1);
     *demo_p = gameepisode as byte;
     demo_p = demo_p.add(1);
@@ -2787,7 +2757,7 @@ pub unsafe extern "C" fn G_DoPlayDemo() {
         );
     }
 
-    let skill = *demo_p as skill_t;
+    let skill = Skill::from_number((*demo_p as i8).into());
     demo_p = demo_p.add(1);
     let episode = *demo_p as c_int;
     demo_p = demo_p.add(1);
@@ -2941,7 +2911,7 @@ pub unsafe extern "C" fn G_CheckDemoStatus() -> boolean {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::doom::d_mode::exe_doom_1_9;
+    use crate::doom::d_mode::GameVersion;
     use crate::doom::d_player::TiccmdT;
 
     /// Helper returning a freshly zeroed [`TiccmdT`] for test assembly.
@@ -3104,38 +3074,38 @@ mod tests {
     /// Doom v1.6/v1.666 maps to demo version code 106.
     #[test]
     fn vanilla_version_exe_doom_1_666_is_106() {
-        assert_eq!(g_vanilla_version_code_for(exe_doom_1_666), 106);
+        assert_eq!(g_vanilla_version_code_for(GameVersion::Doom1666), 106);
     }
 
     /// Doom v1.7/v1.7a maps to demo version code 107.
     #[test]
     fn vanilla_version_exe_doom_1_7_is_107() {
-        assert_eq!(g_vanilla_version_code_for(exe_doom_1_7), 107);
+        assert_eq!(g_vanilla_version_code_for(GameVersion::Doom17), 107);
     }
 
     /// Doom v1.8 maps to demo version code 108.
     #[test]
     fn vanilla_version_exe_doom_1_8_is_108() {
-        assert_eq!(g_vanilla_version_code_for(exe_doom_1_8), 108);
+        assert_eq!(g_vanilla_version_code_for(GameVersion::Doom18), 108);
     }
 
     /// Doom v1.9 maps to demo version code 109.
     #[test]
     fn vanilla_version_exe_doom_1_9_is_109() {
-        assert_eq!(g_vanilla_version_code_for(exe_doom_1_9), 109);
+        assert_eq!(g_vanilla_version_code_for(GameVersion::Doom19), 109);
     }
 
     /// Ultimate Doom and later variants share v1.9's demo code (109).
     #[test]
     fn vanilla_version_ultimate_is_109() {
-        // exe_ultimate and all later variants map to 109
-        assert_eq!(g_vanilla_version_code_for(exe_ultimate), 109);
+        // Ultimate Doom and all later variants map to 109
+        assert_eq!(g_vanilla_version_code_for(GameVersion::Ultimate), 109);
     }
 
-    /// Final Doom (`exe_final2`) shares v1.9's demo code (109).
+    /// Final Doom (`GameVersion::Final2`) shares v1.9's demo code (109).
     #[test]
     fn vanilla_version_exe_final2_is_109() {
-        assert_eq!(g_vanilla_version_code_for(exe_final2), 109);
+        assert_eq!(g_vanilla_version_code_for(GameVersion::Final2), 109);
     }
 
     // --- Movement table values (regression baseline) ---

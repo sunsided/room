@@ -20,15 +20,15 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::d_mode::{GameMission, GameMode, GameVersion};
 use crate::doom::sounds::Sfx;
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr;
 
 use crate::doom::d_event::event_t;
-use crate::doom::d_mode;
 use crate::doom::d_player::{PlayerT, MAXPLAYERS};
 use crate::doom::doomkeys::{KEY_ENTER, KEY_ESCAPE, KEY_LALT, KEY_RALT, KEY_RSHIFT};
-use crate::doom::doomstat::{gamemission, gameversion};
+use crate::doom::doomstat::{gamemission, gamemode, gameversion};
 use crate::doom::hu_lib::{
     hu_itext_t, hu_stext_t, hu_textline_t, HUlib_addCharToTextLine, HUlib_addMessageToSText,
     HUlib_drawIText, HUlib_drawSText, HUlib_drawTextLine, HUlib_eraseIText, HUlib_eraseSText,
@@ -92,22 +92,6 @@ const QUEUESIZE: usize = 128;
 #[inline(always)]
 fn short_swap(v: i16) -> i16 {
     v
-}
-
-/// Return the logical game mission, collapsing Chex Quest and HacX variants.
-///
-/// Replicates the C `logical_gamemission` macro from `doomstat.h`:
-/// * `pack_chex` is treated as `doom`.
-/// * `pack_hacx` is treated as `doom2`.
-/// * All other missions are returned as-is.
-unsafe fn logical_gamemission() -> c_int {
-    if gamemission == d_mode::pack_chex {
-        d_mode::doom
-    } else if gamemission == d_mode::pack_hacx {
-        d_mode::doom2
-    } else {
-        gamemission
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -398,8 +382,6 @@ extern "C" {
     static mut consoleplayer: c_int;
     /// Non-zero if the "show messages" option is enabled (doomstat.c).
     static mut showMessages: c_int;
-    /// Current game mode (retail, shareware, commercial, etc.) (doomstat.c).
-    static mut gamemode: c_int;
     /// Current episode number (1-4) for Doom 1 (doomstat.c).
     static mut gameepisode: c_int;
     /// Current map number within the episode (doomstat.c).
@@ -491,15 +473,15 @@ pub extern "C" fn HU_Start() {
             HU_FONTSTART as c_int,
         );
 
-        let mut s: *mut c_char = match logical_gamemission() {
-            d_mode::doom => mapnames[((gameepisode - 1) * 9 + gamemap - 1) as usize],
-            d_mode::doom2 => mapnames_commercial[(gamemap - 1) as usize],
-            d_mode::pack_plut => mapnames_commercial[(gamemap - 1 + 32) as usize],
-            d_mode::pack_tnt => mapnames_commercial[(gamemap - 1 + 64) as usize],
+        let mut s: *mut c_char = match gamemission.logical() {
+            GameMission::Doom => mapnames[((gameepisode - 1) * 9 + gamemap - 1) as usize],
+            GameMission::Doom2 => mapnames_commercial[(gamemap - 1) as usize],
+            GameMission::PackPlut => mapnames_commercial[(gamemap - 1 + 32) as usize],
+            GameMission::PackTnt => mapnames_commercial[(gamemap - 1 + 64) as usize],
             _ => c"Unknown level".as_ptr().cast_mut(),
         };
 
-        if gameversion == d_mode::exe_chex {
+        if gameversion == GameVersion::Chex {
             s = mapnames[(gamemap - 1) as usize];
         }
 
@@ -628,7 +610,7 @@ pub extern "C" fn HU_Ticker() {
                                     message_nottobefuckedwith = 1;
                                     message_on = 1;
                                     message_counter = HU_MSGTIMEOUT;
-                                    if gamemode == d_mode::commercial {
+                                    if gamemode == GameMode::Commercial {
                                         S_StartSound(ptr::null_mut(), Sfx::Radio as c_int);
                                     } else {
                                         S_StartSound(ptr::null_mut(), Sfx::Tink as c_int);

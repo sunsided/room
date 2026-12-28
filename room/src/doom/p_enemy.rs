@@ -13,7 +13,7 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
-use crate::doom::d_mode::{commercial, exe_ultimate, sk_easy, sk_nightmare};
+use crate::doom::d_mode::{GameMode, GameVersion, Skill};
 use crate::doom::p_mobj::{FLOATSPEED, MELEERANGE};
 use crate::doom::p_pspr::MISSILERANGE;
 use crate::types::c_enum;
@@ -701,7 +701,7 @@ pub unsafe extern "C" fn A_Chase(actor: *mut mobj_t) {
     }
     if (*actor).flags & MF_JUSTATTACKED as c_int != 0 {
         (*actor).flags &= !(MF_JUSTATTACKED as c_int);
-        if gameskill as c_int != sk_nightmare as c_int && fastparm == 0 {
+        if gameskill != Some(Skill::Nightmare) && fastparm == 0 {
             P_NewChaseDir(actor);
         }
         return;
@@ -714,9 +714,7 @@ pub unsafe extern "C" fn A_Chase(actor: *mut mobj_t) {
         return;
     }
     if (*(*actor).info).missilestate != 0
-        && !((gameskill as c_int) < sk_nightmare as c_int
-            && fastparm == 0
-            && (*actor).movecount != 0)
+        && !(gameskill != Some(Skill::Nightmare) && fastparm == 0 && (*actor).movecount != 0)
         && P_CheckMissileRange(actor).is_truthy()
     {
         P_SetMobjState(actor, (*(*actor).info).missilestate as statenum_t);
@@ -1672,8 +1670,8 @@ pub unsafe extern "C" fn A_Explode(thingy: *mut mobj_t) {
 }
 /// Determines whether the death of a monster of type `motype` should trigger episode-end effects.
 ///
-/// Pre-v1.9 (before `exe_ultimate`): only triggers on map 8; Barons on episodes 2+ are ignored.
-/// `exe_ultimate` and later: episode-specific logic introduced with Ultimate Doom episode 4 support:
+/// Pre-v1.9 (before `GameVersion::Ultimate`): only triggers on map 8; Barons on episodes 2+ are ignored.
+/// `GameVersion::Ultimate` and later: episode-specific logic introduced with Ultimate Doom episode 4 support:
 /// - Ep 1 map 8: Barons.
 /// - Ep 2 map 8: Cyberdemon.
 /// - Ep 3 map 8: Spider Mastermind.
@@ -1684,7 +1682,7 @@ pub unsafe extern "C" fn A_Explode(thingy: *mut mobj_t) {
 ///
 /// Reads `gameversion`, `gameepisode`, and `gamemap` globals which must be initialised.
 unsafe extern "C" fn CheckBossEnd(motype: MobjType) -> Boolean {
-    if (gameversion as c_uint) < exe_ultimate as c_int as c_uint {
+    if gameversion < GameVersion::Ultimate {
         if gamemap != 8 as c_int {
             return Boolean::FALSE;
         }
@@ -1708,7 +1706,7 @@ unsafe extern "C" fn CheckBossEnd(motype: MobjType) -> Boolean {
 /// Triggers map-special effects when a boss monster dies (if all bosses of the same type are dead).
 ///
 /// Dispatch logic:
-/// - Doom II (`commercial`), map 7: Mancubus death lowers floor tag 666;
+/// - Doom II (`GameMode::Commercial`), map 7: Mancubus death lowers floor tag 666;
 ///   Arachnotron death raises floor tag 667.
 /// - Doom I episodes: calls `CheckBossEnd`; on success triggers `EV_DoFloor`/`EV_DoDoor`
 ///   with a synthetic `line_t` (tag 666) or falls through to `G_ExitLevel`.
@@ -1741,7 +1739,7 @@ pub unsafe extern "C" fn A_BossDeath(mo: *mut mobj_t) {
         specialdata: std::ptr::null_mut::<c_void>(),
     };
     let _i: c_int = 0;
-    if gamemode as c_uint == commercial as c_int as c_uint {
+    if gamemode == GameMode::Commercial {
         if gamemap != 7 as c_int {
             return;
         }
@@ -1778,7 +1776,7 @@ pub unsafe extern "C" fn A_BossDeath(mo: *mut mobj_t) {
         }
         th = (*th).next;
     }
-    if gamemode as c_uint == commercial as c_int as c_uint {
+    if gamemode == GameMode::Commercial {
         if gamemap == 7 as c_int {
             if (*mo).type_ == MobjType::Fatso {
                 junk.tag = 666 as c_short;
@@ -2013,7 +2011,7 @@ pub unsafe extern "C" fn A_BrainDie(_mo: *mut mobj_t) {
 pub unsafe extern "C" fn A_BrainSpit(mo: *mut mobj_t) {
     static mut easy: c_int = 0 as c_int;
     easy ^= 1 as c_int;
-    if gameskill as c_int <= sk_easy as c_int && easy == 0 {
+    if gameskill <= Some(Skill::Easy) && easy == 0 {
         return;
     }
     let targ: *mut mobj_t = braintargets[braintargeton as usize];
@@ -2102,7 +2100,7 @@ pub unsafe extern "C" fn A_SpawnFly(mo: *mut mobj_t) {
 #[no_mangle]
 pub unsafe extern "C" fn A_PlayerScream(mo: *mut mobj_t) {
     let mut sound: c_int = Sfx::Pldeth as c_int;
-    if gamemode as c_uint == commercial as c_int as c_uint && (*mo).health < -50 as c_int {
+    if gamemode == GameMode::Commercial && (*mo).health < -50 as c_int {
         sound = Sfx::Pdiehi as c_int;
     }
     S_StartSound(mo as *mut c_void, sound);

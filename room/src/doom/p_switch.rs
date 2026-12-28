@@ -9,6 +9,7 @@
 
 use crate::doom::c_ffi::mobj_t;
 use crate::doom::c_ffi::LinedefFlag;
+use crate::doom::d_mode::GameMode;
 use crate::doom::p_doors::DoorKind;
 use crate::doom::p_floor::{FloorKind, StairKind};
 use crate::doom::sounds::Sfx;
@@ -17,7 +18,6 @@ use std::ffi::{c_char, c_int, c_void};
 use std::os::raw::c_short;
 
 use crate::doom::c_ffi::line_t;
-use crate::doom::d_mode;
 use crate::doom::p_ceilng::{CeilingKind, EV_DoCeiling};
 use crate::doom::p_floor::{EV_BuildStairs, EV_DoFloor};
 use crate::doom::p_lights::EV_LightTurnOn;
@@ -383,8 +383,8 @@ use crate::doom::s_sound::S_StartSound;
 pub extern "C" fn P_InitSwitchList() {
     unsafe {
         let episode: i16 = match gamemode {
-            m if m == d_mode::registered || m == d_mode::retail => 2,
-            m if m == d_mode::commercial => 3,
+            GameMode::Registered | GameMode::Retail => 2,
+            GameMode::Commercial => 3,
             _ => 1,
         };
 

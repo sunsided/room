@@ -63,7 +63,7 @@ pub static doom1_endmsg: [Ptr; 8] = [
 ///
 /// Corresponds to `char *doom2_endmsg[]` in `dstrings.c`.  Functionally
 /// identical to [`doom1_endmsg`] but with Doom-II-themed text.  Used when
-/// `gamemission` is `doom2`, `pack_tnt`, or `pack_plut`.
+/// `gamemission` is Doom II, TNT or Plutonia.
 #[no_mangle]
 pub static doom2_endmsg: [Ptr; 8] = [
     Ptr(c"are you sure you want to\nquit this great game?".as_ptr()),

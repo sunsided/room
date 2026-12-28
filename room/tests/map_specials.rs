@@ -4,6 +4,7 @@
 
 #![allow(non_snake_case)]
 
+use room::doom::d_mode::{GameVersion, Skill};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::Path;
 
@@ -18,8 +19,7 @@ use room::doom::p_floor::{floormove_t, EV_BuildStairs, EV_DoFloor, FloorKind, St
 use room::doom::p_setup::{lines, numlines, numsectors, sectors};
 use room::doom::p_spec::P_FindLowestCeilingSurrounding;
 use room::doom::{
-    am_map, d_loop, d_main, d_mode, d_net, doomstat, g_game, i_video, m_controls, p_enemy, p_tick,
-    z_zone,
+    am_map, d_loop, d_main, d_net, doomstat, g_game, i_video, m_controls, p_enemy, p_tick, z_zone,
 };
 
 // Platform callbacks the engine expects from its host.
@@ -49,7 +49,7 @@ pub extern "C" fn DG_SetWindowTitle(_title: *const c_char) {}
 const TEST_TAG: i16 = 999;
 
 unsafe fn load(map: c_int) {
-    g_game::G_InitNew(2, 1, map);
+    g_game::G_InitNew(Some(Skill::Medium), 1, map);
 }
 
 unsafe fn all_sectors() -> impl Iterator<Item = *mut sector_t> {
@@ -420,6 +420,18 @@ unsafe fn old_saves_with_rising_stairs_load(dir: &Path) {
     }
 }
 
+/// `-skill 0` plays without monsters and items.
+unsafe fn skill_zero_has_no_things(dir: &Path) {
+    g_game::G_InitNew(None, 1, 1);
+    let player = g_game::players[0].mo.cast();
+    assert_eq!(mobjs(), [player]);
+
+    save_and_load(dir);
+    assert_eq!(g_game::gameskill, None);
+    let player = g_game::players[0].mo.cast();
+    assert_eq!(mobjs(), [player]);
+}
+
 /// The DOS version quit when a save was larger than 180 KB.
 unsafe fn big_maps_can_be_saved(dir: &Path) {
     load(1);
@@ -502,7 +514,7 @@ unsafe fn players_can_leave_except_in_demos() {
 /// the shareware WAD.
 unsafe fn missing_demo4_is_skipped() {
     let version = doomstat::gameversion;
-    doomstat::gameversion = d_mode::exe_final;
+    doomstat::gameversion = GameVersion::Final;
     d_main::demosequence = 5;
     g_game::players[0].playerstate = PlayerState::Reborn;
     d_main::D_DoAdvanceDemo();
@@ -725,6 +737,7 @@ fn map_specials() {
         let saves = dir.join(".savegame/doom.wad");
         saves_restore_the_game(&saves);
         old_saves_with_rising_stairs_load(&saves);
+        skill_zero_has_no_things(&saves);
         big_maps_can_be_saved(&saves);
         failed_save_keeps_the_old_one(&saves);
         sector_sounds_come_from_the_middle();

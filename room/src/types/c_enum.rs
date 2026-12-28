@@ -11,7 +11,7 @@ macro_rules! c_enum {
     }) => {
         $(#[$meta])*
         #[repr(i32)]
-        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
         $vis enum $name {
             $($(#[$variant_meta])* $variant,)+
         }

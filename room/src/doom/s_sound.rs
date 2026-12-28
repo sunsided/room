@@ -16,11 +16,11 @@
 #![allow(non_upper_case_globals, non_snake_case)]
 
 use crate::doom::c_ffi::{degenmobj_t, mobj_t};
+use crate::doom::d_mode::GameMode;
 use std::ffi::{c_char, c_int, c_uint, c_void};
 
 use crate::types::Boolean;
 
-use crate::doom::d_mode;
 use crate::doom::m_fixed::{FRACBITS, FRACUNIT};
 use crate::doom::sounds::{
     Mus, MusicInfo, S_InitSfxLinks, S_music, S_sfx, SfxInfo, NUMMUSIC, NUMSFX,
@@ -238,7 +238,7 @@ pub extern "C" fn S_Start() {
 
         let mnum: c_int;
 
-        if gamemode == d_mode::commercial {
+        if gamemode == GameMode::Commercial {
             mnum = Mus::Runnin as c_int + gamemap - 1;
         } else {
             let spmus: [c_int; 9] = [
