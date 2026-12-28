@@ -597,12 +597,9 @@ pub unsafe extern "C" fn R_DrawVisSprite(vis: *mut vissprite_t, _x1: c_int, _x2:
         dc_x = x;
         let texturecolumn = frac >> FRACBITS;
 
-        #[cfg(feature = "rangecheck")]
-        {
-            let patch_width = (*patch).width as c_int;
-            if texturecolumn < 0 || texturecolumn >= patch_width {
-                i_error!("R_DrawSpriteRange: bad texturecolumn");
-            }
+        let patch_width = (*patch).width as c_int;
+        if texturecolumn < 0 || texturecolumn >= patch_width {
+            i_error!("R_DrawSpriteRange: bad texturecolumn");
         }
 
         let columnofs = (patch as *mut u8).add(8) as *mut c_int;
@@ -668,26 +665,20 @@ pub unsafe extern "C" fn R_ProjectSprite(thing: *mut c_void) {
     }
 
     // Decide which patch to use for sprite relative to player.
-    #[cfg(feature = "rangecheck")]
-    {
-        if (*thing).sprite as u32 >= numsprites as u32 {
-            i_error!("R_ProjectSprite: invalid sprite number {}", (*thing).sprite);
-        }
+    if (*thing).sprite as u32 >= numsprites as u32 {
+        i_error!("R_ProjectSprite: invalid sprite number {}", (*thing).sprite);
     }
 
     let sprdef = &*(sprites as *mut spritedef_t).add((*thing).sprite as usize);
-    #[cfg(feature = "rangecheck")]
-    {
-        if ((*thing).frame & FF_FRAMEMASK) >= sprdef.numframes {
-            if sprdef.numframes == 0 {
-                return; // sprite lump not present in this WAD — skip silently
-            }
-            i_error!(
-                "R_ProjectSprite [THING]: invalid sprite frame {} : {}",
-                (*thing).sprite,
-                (*thing).frame
-            );
+    if ((*thing).frame & FF_FRAMEMASK) >= sprdef.numframes {
+        if sprdef.numframes == 0 {
+            return; // sprite lump not present in this WAD — skip silently
         }
+        i_error!(
+            "R_ProjectSprite [THING]: invalid sprite frame {} : {}",
+            (*thing).sprite,
+            (*thing).frame
+        );
     }
     let sprframe = &*sprdef
         .spriteframes
@@ -854,24 +845,18 @@ pub unsafe extern "C" fn R_DrawPSprite(psp: *mut PspdefT) {
 
     let state = psp.state as *mut State;
 
-    #[cfg(feature = "rangecheck")]
-    {
-        let sprite = (*state).sprite;
-        if sprite as u32 >= numsprites as u32 {
-            i_error!("R_ProjectSprite: invalid sprite number {}", sprite);
-        }
+    let sprite = (*state).sprite;
+    if sprite as u32 >= numsprites as u32 {
+        i_error!("R_ProjectSprite: invalid sprite number {}", sprite);
     }
 
     let sprdef = &*(sprites as *mut spritedef_t).add((*state).sprite as usize);
-    #[cfg(feature = "rangecheck")]
-    {
-        if ((*state).frame & FF_FRAMEMASK) >= sprdef.numframes {
-            i_error!(
-                "R_ProjectSprite [PSPRITE]: invalid sprite frame {} : {}",
-                (*state).sprite,
-                (*state).frame
-            );
-        }
+    if ((*state).frame & FF_FRAMEMASK) >= sprdef.numframes {
+        i_error!(
+            "R_ProjectSprite [PSPRITE]: invalid sprite frame {} : {}",
+            (*state).sprite,
+            (*state).frame
+        );
     }
     let sprframe = &*sprdef
         .spriteframes
