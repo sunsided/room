@@ -19,6 +19,7 @@ use crate::doom::sounds::Sfx;
 use std::ffi::c_char;
 use std::os::raw::c_int;
 
+use crate::doom::c_ffi::mobj_t;
 use crate::doom::d_items::weaponinfo;
 use crate::doom::d_player::{consoleplayer, players, PlayerT, CF_GODMODE};
 use crate::doom::doomstat::{gamemode, gameversion};
@@ -26,7 +27,6 @@ use crate::doom::info::{self, *};
 use crate::doom::m_fixed::{FixedMul, FRACUNIT};
 use crate::doom::m_random::P_Random;
 use crate::doom::p_pspr::P_DropWeapon;
-use crate::doom::p_telept::mobj_t;
 use crate::doom::tables::{finecosine, finesine, ANG180, ANGLETOFINESHIFT};
 use crate::i_error;
 
@@ -429,7 +429,7 @@ unsafe fn p_give_body(player: &mut PlayerT, num: c_int) -> c_int {
     if player.health > MAXHEALTH {
         player.health = MAXHEALTH;
     }
-    let mo = &mut *(player.mo as *mut mobj_t);
+    let mo = &mut *player.mo;
     mo.health = player.health;
     1
 }
@@ -523,7 +523,7 @@ unsafe fn p_give_power(player: &mut PlayerT, power: c_int) -> c_int {
     }
     if power == pw_invisibility {
         player.powers[power] = INVISTICS;
-        let mo = &mut *(player.mo as *mut mobj_t);
+        let mo = &mut *player.mo;
         mo.flags |= MF_SHADOW;
         return 1;
     }
@@ -588,7 +588,7 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
     }
 
     let mut sound: c_int = Sfx::Itemup as c_int;
-    let player_ptr = (*toucher).player as *mut PlayerT;
+    let player_ptr = (*toucher).player;
     let sprite = (*special).sprite;
     let special_flags = (*special).flags;
     // Snapshot the DEH-tunable `static mut` values into locals so each
@@ -626,7 +626,7 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
             if player.health > max_health {
                 player.health = max_health;
             }
-            let mo = &mut *(player.mo as *mut mobj_t);
+            let mo = &mut *player.mo;
             mo.health = player.health;
             player.message = GOTHTHBONUS;
         }
@@ -647,7 +647,7 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
             if player.health > max_soulsphere {
                 player.health = max_soulsphere;
             }
-            let mo = &mut *(player.mo as *mut mobj_t);
+            let mo = &mut *player.mo;
             mo.health = player.health;
             player.message = GOTSUPER;
             sound = Sfx::Getpow as c_int;
@@ -658,7 +658,7 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
             }
             player.health = megasphere_health;
             {
-                let mo = &mut *(player.mo as *mut mobj_t);
+                let mo = &mut *player.mo;
                 mo.health = player.health;
             }
             // We always give armor type 2 for the megasphere; DEHacked
@@ -964,21 +964,21 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
 /// statics must only be accessed from the game-logic thread.
 #[no_mangle]
 pub unsafe extern "C" fn P_KillMobj(source: *mut mobj_t, target: *mut mobj_t) {
-    let info = (*target).info as *mut MobjInfo;
+    let info = (*target).info;
     (*target).flags &= !(MF_SHOOTABLE | MF_FLOAT | MF_SKULLFLY);
-    if (*target).mobjtype != MT_SKULL {
+    if (*target).type_ != MT_SKULL {
         (*target).flags &= !MF_NOGRAVITY;
     }
     (*target).flags |= MF_CORPSE | MF_DROPOFF;
     (*target).height >>= 2;
 
     if !source.is_null() && !(*source).player.is_null() {
-        let source_player = (*source).player as *mut PlayerT;
+        let source_player = (*source).player;
         if (*target).flags & MF_COUNTKILL != 0 {
             (*source_player).killcount += 1;
         }
         if !(*target).player.is_null() {
-            let target_player = (*target).player as *mut PlayerT;
+            let target_player = (*target).player;
             let idx = target_player.offset_from(std::ptr::addr_of_mut!(players[0])) as usize;
             (*source_player).frags[idx] += 1;
         }
@@ -987,7 +987,7 @@ pub unsafe extern "C" fn P_KillMobj(source: *mut mobj_t, target: *mut mobj_t) {
     }
 
     if !(*target).player.is_null() {
-        let target_player = (*target).player as *mut PlayerT;
+        let target_player = (*target).player;
         if source.is_null() {
             let idx = target_player.offset_from(std::ptr::addr_of_mut!(players[0])) as usize;
             (*target_player).frags[idx] += 1;
@@ -1018,7 +1018,7 @@ pub unsafe extern "C" fn P_KillMobj(source: *mut mobj_t, target: *mut mobj_t) {
         return;
     }
 
-    let item: c_int = match (*target).mobjtype {
+    let item: c_int = match (*target).type_ {
         MT_WOLFSS | MT_POSSESSED => MT_CLIP,
         MT_SHOTGUY => MT_SHOTGUN,
         MT_CHAINGUY => MT_CHAINGUN,
@@ -1081,7 +1081,7 @@ pub unsafe extern "C" fn P_DamageMobj(
         (*target).momz = 0;
     }
 
-    let player = (*target).player as *mut PlayerT;
+    let player = (*target).player;
     if !player.is_null() && gameskill == sk_baby {
         damage >>= 1;
     }
@@ -1090,10 +1090,10 @@ pub unsafe extern "C" fn P_DamageMobj(
         && ((*target).flags & MF_NOCLIP) == 0
         && (source.is_null()
             || (*source).player.is_null()
-            || (*((*source).player as *mut PlayerT)).readyweapon != wp_chainsaw)
+            || (*(*source).player).readyweapon != wp_chainsaw)
     {
         let mut ang = R_PointToAngle2((*inflictor).x, (*inflictor).y, (*target).x, (*target).y);
-        let info = (*target).info as *mut MobjInfo;
+        let info = (*target).info;
         // Telefrags (damage 10000) overflow here; C relies on the wrap.
         let mut thrust = damage.wrapping_mul(FRACUNIT >> 3).wrapping_mul(100) / (*info).mass;
 
@@ -1141,7 +1141,7 @@ pub unsafe extern "C" fn P_DamageMobj(
         if (*player).health < 0 {
             (*player).health = 0;
         }
-        (*player).attacker = source as *mut crate::doom::d_player::mobj_t;
+        (*player).attacker = source;
         (*player).damagecount += damage;
         if (*player).damagecount > 100 {
             (*player).damagecount = 100;
@@ -1161,7 +1161,7 @@ pub unsafe extern "C" fn P_DamageMobj(
         return;
     }
 
-    let info = (*target).info as *mut MobjInfo;
+    let info = (*target).info;
     if P_Random() < (*info).painchance && ((*target).flags & MF_SKULLFLY) == 0 {
         (*target).flags |= MF_JUSTHIT;
         P_SetMobjState(target, (*info).painstate);
@@ -1169,14 +1169,14 @@ pub unsafe extern "C" fn P_DamageMobj(
 
     (*target).reactiontime = 0;
 
-    if ((*target).threshold == 0 || (*target).mobjtype == MT_VILE)
+    if ((*target).threshold == 0 || (*target).type_ == MT_VILE)
         && !source.is_null()
         && source != target
-        && (*source).mobjtype != MT_VILE
+        && (*source).type_ != MT_VILE
     {
         (*target).target = source;
         (*target).threshold = BASETHRESHOLD;
-        let state_ptr = (*target).state as *mut State;
+        let state_ptr = (*target).state;
         let spawnstate_ptr = &info::states[(*info).spawnstate as usize] as *const State;
         if std::ptr::eq(state_ptr, spawnstate_ptr) && (*info).seestate != S_NULL {
             P_SetMobjState(target, (*info).seestate);

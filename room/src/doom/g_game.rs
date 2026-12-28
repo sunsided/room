@@ -47,6 +47,7 @@ use std::ffi::{c_char, c_int, c_uint, c_void, CStr, CString};
 
 use std::ptr;
 
+use crate::doom::c_ffi::{mapthing_t, mobj_t};
 use crate::doom::d_mode::{
     commercial, doom, exe_chex, exe_doom_1_2, exe_doom_1_666, exe_doom_1_7, exe_doom_1_8,
     exe_final2, exe_ultimate, shareware,
@@ -55,10 +56,7 @@ use crate::doom::d_player::{PlayerT, TiccmdT, MAXPLAYERS};
 use crate::doom::doomstat::{gamemission, gamemode, gameversion};
 use crate::doom::m_random::P_Random;
 use crate::doom::p_inter::maxammo;
-use crate::doom::p_setup::{
-    deathmatch_p, deathmatchstarts, mapthing_t as SetupMapThing, playerstarts,
-};
-use crate::doom::p_telept::{mapthing_t, mobj_t};
+use crate::doom::p_setup::{deathmatch_p, deathmatchstarts, playerstarts};
 use crate::doom::tables::{finecosine, finesine, finetangent};
 use crate::doom::wi_stuff::{wbplayerstruct_t, wbstartstruct_t};
 
@@ -1483,7 +1481,7 @@ pub unsafe extern "C" fn G_Ticker() {
                         consistancy[i][buf]
                     );
                 }
-                let mo = players[i].mo as *mut mobj_t;
+                let mo = players[i].mo;
                 if !mo.is_null() {
                     consistancy[i][buf] = (*mo).x as u8;
                 } else {
@@ -1589,7 +1587,7 @@ pub unsafe extern "C" fn G_PlayerFinishLevel(player: c_int) {
     let p = &mut players[player as usize];
     p.powers = [0; 6];
     p.cards = [0; 6];
-    (*(p.mo as *mut mobj_t)).flags &= !crate::doom::info::MF_SHADOW;
+    (*p.mo).flags &= !crate::doom::info::MF_SHADOW;
     p.extralight = 0;
     p.fixedcolormap = 0;
     p.damagecount = 0;
@@ -1667,7 +1665,7 @@ pub unsafe extern "C" fn G_CheckSpot(playernum: c_int, mthing: *mut mapthing_t) 
     if players[playernum as usize].mo.is_null() {
         // First spawn of level, before corpses
         for i in 0..playernum as usize {
-            let mo = players[i].mo as *mut mobj_t;
+            let mo = players[i].mo;
             if (*mo).x == ((*mthing).x as fixed_t) << 16
                 && (*mo).y == ((*mthing).y as fixed_t) << 16
             {
@@ -1680,12 +1678,7 @@ pub unsafe extern "C" fn G_CheckSpot(playernum: c_int, mthing: *mut mapthing_t) 
     let x = ((*mthing).x as fixed_t) << 16;
     let y = ((*mthing).y as fixed_t) << 16;
 
-    if P_CheckPosition(
-        players[playernum as usize].mo as *mut crate::doom::c_ffi::mobj_t,
-        x,
-        y,
-    ) == 0
-    {
+    if P_CheckPosition(players[playernum as usize].mo, x, y) == 0 {
         return 0;
     }
 
@@ -1693,7 +1686,7 @@ pub unsafe extern "C" fn G_CheckSpot(playernum: c_int, mthing: *mut mapthing_t) 
     if bodyqueslot >= BODYQUESIZE as c_int {
         P_RemoveMobj(bodyque[bodyqueslot as usize % BODYQUESIZE]);
     }
-    bodyque[bodyqueslot as usize % BODYQUESIZE] = players[playernum as usize].mo as *mut mobj_t;
+    bodyque[bodyqueslot as usize % BODYQUESIZE] = players[playernum as usize].mo;
     bodyqueslot += 1;
 
     // Spawn teleport fog
@@ -1770,17 +1763,13 @@ pub unsafe extern "C" fn G_DeathMatchSpawnPlayer(playernum: c_int) {
 
     for _ in 0..20 {
         let i = (P_Random() % selections as c_int) as usize;
-        if G_CheckSpot(
-            playernum,
-            &mut deathmatchstarts[i] as *mut SetupMapThing as *mut mapthing_t,
-        ) != 0
-        {
+        if G_CheckSpot(playernum, &mut deathmatchstarts[i] as *mut mapthing_t) != 0 {
             deathmatchstarts[i].r#type = (playernum + 1) as i16;
-            P_SpawnPlayer(&mut deathmatchstarts[i] as *mut SetupMapThing as *mut mapthing_t);
+            P_SpawnPlayer(&mut deathmatchstarts[i] as *mut mapthing_t);
             return;
         }
     }
-    P_SpawnPlayer(&mut playerstarts[playernum as usize] as *mut SetupMapThing as *mut mapthing_t);
+    P_SpawnPlayer(&mut playerstarts[playernum as usize] as *mut mapthing_t);
 }
 
 // ---------------------------------------------------------------------------
@@ -1804,7 +1793,7 @@ pub unsafe extern "C" fn G_DoReborn(playernum: c_int) {
     if netgame == 0 {
         gameaction = ga_loadlevel;
     } else {
-        let mo = players[playernum as usize].mo as *mut mobj_t;
+        let mo = players[playernum as usize].mo;
         if !mo.is_null() {
             (*mo).player = ptr::null_mut();
         }
@@ -1816,32 +1805,22 @@ pub unsafe extern "C" fn G_DoReborn(playernum: c_int) {
 
         if G_CheckSpot(
             playernum,
-            &mut playerstarts[playernum as usize] as *mut SetupMapThing as *mut mapthing_t,
+            &mut playerstarts[playernum as usize] as *mut mapthing_t,
         ) != 0
         {
-            P_SpawnPlayer(
-                &mut playerstarts[playernum as usize] as *mut SetupMapThing as *mut mapthing_t,
-            );
+            P_SpawnPlayer(&mut playerstarts[playernum as usize] as *mut mapthing_t);
             return;
         }
 
         for i in 0..MAXPLAYERS as c_int {
-            if G_CheckSpot(
-                playernum,
-                &mut playerstarts[i as usize] as *mut SetupMapThing as *mut mapthing_t,
-            ) != 0
-            {
+            if G_CheckSpot(playernum, &mut playerstarts[i as usize] as *mut mapthing_t) != 0 {
                 playerstarts[i as usize].r#type = (playernum + 1) as i16;
-                P_SpawnPlayer(
-                    &mut playerstarts[i as usize] as *mut SetupMapThing as *mut mapthing_t,
-                );
+                P_SpawnPlayer(&mut playerstarts[i as usize] as *mut mapthing_t);
                 playerstarts[i as usize].r#type = (i + 1) as i16;
                 return;
             }
         }
-        P_SpawnPlayer(
-            &mut playerstarts[playernum as usize] as *mut SetupMapThing as *mut mapthing_t,
-        );
+        P_SpawnPlayer(&mut playerstarts[playernum as usize] as *mut mapthing_t);
     }
 }
 

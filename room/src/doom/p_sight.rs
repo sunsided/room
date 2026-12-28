@@ -6,6 +6,7 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::c_ffi::{divline_t, node_t, sector_t};
 use crate::doom::r_bsp::NF_SUBSECTOR;
 use crate::i_error;
 use std::os::raw::c_int;
@@ -16,189 +17,8 @@ use crate::doom::m_fixed::FRACBITS;
 
 use crate::doom::c_ffi::LinedefFlag;
 
-/// A ray origin and direction in fixed-point map coordinates.
-///
-/// Used as the primitive for BSP-side tests and intercept computations.
-/// The first four fields (`x`, `y`, `dx`, `dy`) share the same layout as the
-/// first four fields of `node_t`, allowing C code to cast `node_t*` to
-/// `divline_t*` for `P_DivlineSide` calls.
-///
-/// Corresponds to `divline_t` in `p_local.h`.
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct divline_t {
-    /// X coordinate of the ray origin (fixed-point map units).
-    pub x: c_int,
-    /// Y coordinate of the ray origin (fixed-point map units).
-    pub y: c_int,
-    /// X component of the ray direction (fixed-point).
-    pub dx: c_int,
-    /// Y component of the ray direction (fixed-point).
-    pub dy: c_int,
-}
-
-/// A two-dimensional vertex in fixed-point map coordinates.
-///
-/// Corresponds to `vertex_t` in `r_defs.h`.
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct vertex_t {
-    /// X coordinate (fixed-point map units).
-    pub x: c_int,
-    /// Y coordinate (fixed-point map units).
-    pub y: c_int,
-}
-
-/// A BSP leaf node grouping a contiguous run of segs.
-///
-/// Corresponds to `subsector_t` in `r_defs.h`. The 4-byte pad after
-/// `firstline` matches the C struct's natural alignment on 64-bit targets.
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct subsector_t {
-    /// The sector this subsector belongs to.
-    pub sector: *mut sector_t,
-    /// Number of segs in this subsector.
-    pub numlines: i16,
-    /// Index of the first seg in the global `segs` array.
-    pub firstline: i16,
-    _pad: [u8; 4],
-}
-
-/// A BSP line segment (half-edge) within a subsector.
-///
-/// Corresponds to `seg_t` in `r_defs.h`.
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct seg_t {
-    /// Start vertex of this segment.
-    pub v1: *mut vertex_t,
-    /// End vertex of this segment.
-    pub v2: *mut vertex_t,
-    /// Texture offset along the linedef (fixed-point).
-    pub offset: c_int,
-    /// Angle of this segment (binary angle measurement).
-    pub angle: u32,
-    /// Sidedef that provides textures for this seg.
-    pub sidedef: *mut c_void,
-    /// The linedef this seg was split from.
-    pub linedef: *mut line_t,
-    /// Sector on the front side of this seg.
-    pub frontsector: *mut sector_t,
-    /// Sector on the back side of this seg (`NULL` for one-sided lines).
-    pub backsector: *mut sector_t,
-}
-
-// NOTE: The first 4 fields of node_t have the same layout as divline_t.
-// C code casts (divline_t*)node for P_DivlineSide calls. We replicate
-// the divline_t header here so we can safely transmute.
-/// A BSP internal node dividing the map into front and back half-spaces.
-///
-/// The first four fields (`x`, `y`, `dx`, `dy`) share the same memory layout
-/// as `divline_t` so that the C idiom `P_DivlineSide(x, y, (divline_t*)node)`
-/// is reproduced safely via `node_as_divline`.
-///
-/// Corresponds to `node_t` in `r_defs.h`.
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct node_t {
-    /// X coordinate of the partition line origin.
-    pub x: c_int,
-    /// Y coordinate of the partition line origin.
-    pub y: c_int,
-    /// X component of the partition line direction.
-    pub dx: c_int,
-    /// Y component of the partition line direction.
-    pub dy: c_int,
-    /// Bounding boxes for each child: `bbox[0]` is front, `bbox[1]` is back.
-    /// Each box is `[top, bottom, left, right]` in fixed-point map units.
-    pub bbox: [[c_int; 4]; 2],
-    /// Child indices: front (`children[0]`) and back (`children[1]`).
-    /// If bit 15 (`NF_SUBSECTOR`) is set the index refers to a subsector leaf.
-    pub children: [u16; 2],
-}
-
-use std::ffi::c_void;
-
-/// A map sector defining floor/ceiling geometry and ambient properties.
-///
-/// Corresponds to `sector_t` in `r_defs.h`. Layout is verified by the
-/// `sector_t_layout` unit test.
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct sector_t {
-    /// Floor height (fixed-point map units).
-    pub floorheight: c_int,
-    /// Ceiling height (fixed-point map units).
-    pub ceilingheight: c_int,
-    /// Floor flat texture number.
-    pub floorpic: i16,
-    /// Ceiling flat texture number.
-    pub ceilingpic: i16,
-    /// Ambient light level (0-255).
-    pub lightlevel: i16,
-    /// Special behaviour type (e.g. damaging floor, secret).
-    pub special: i16,
-    /// Sector tag used to link linedefs to sectors.
-    pub tag: i16,
-    _pad0: [u8; 2],
-    /// Sound traversal counter (used by sound propagation).
-    pub soundtraversed: c_int,
-    /// Last sound-emitting mobj in this sector.
-    pub soundtarget: *mut c_void,
-    /// Bounding box of the sector in blockmap units.
-    pub blockbox: [c_int; 4],
-    /// Origin point for sector sounds (opaque 40-byte `mobj_t`-like struct).
-    pub soundorg: [u8; 40],
-    /// Validity stamp; updated each traversal to avoid duplicate processing.
-    pub validcount: c_int,
-    /// Head of the linked list of things in this sector.
-    pub thinglist: *mut c_void,
-    /// In-progress thinker data (used by door/floor/ceiling specials).
-    pub specialdata: *mut c_void,
-    /// Number of linedefs bounding this sector.
-    pub linecount: c_int,
-    /// Array of pointers to the linedefs bounding this sector.
-    pub lines: *mut *mut c_void,
-}
-
-/// A map linedef connecting two vertices and separating two sectors.
-///
-/// Corresponds to `line_t` in `r_defs.h`. Layout is verified by the
-/// `line_t_layout` unit test.
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct line_t {
-    /// Start vertex.
-    pub v1: *mut vertex_t,
-    /// End vertex.
-    pub v2: *mut vertex_t,
-    /// Precomputed `v2.x - v1.x` (fixed-point).
-    pub dx: c_int,
-    /// Precomputed `v2.y - v1.y` (fixed-point).
-    pub dy: c_int,
-    /// Linedef flags bitmask (`ML_*` constants from `doomdata.h`).
-    pub flags: i16,
-    /// Special action type triggered by this line.
-    pub special: i16,
-    /// Sector tag this line targets.
-    pub tag: i16,
-    /// Sidedef indices: `sidenum[0]` is front, `sidenum[1]` is back
-    /// (`-1` means no back side).
-    pub sidenum: [i16; 2],
-    /// Axis-aligned bounding box of the line in map units.
-    pub bbox: [c_int; 4],
-    /// Slope type used for fast side-of-line tests (`ST_HORIZONTAL` etc.).
-    pub slopetype: c_int,
-    /// Sector on the front side.
-    pub frontsector: *mut sector_t,
-    /// Sector on the back side (`NULL` for one-sided lines).
-    pub backsector: *mut sector_t,
-    /// Validity stamp for blockmap/BSP traversal deduplication.
-    pub validcount: c_int,
-    /// In-progress special data (e.g. active door thinker pointer).
-    pub specialdata: *mut c_void,
-}
+// NOTE: The first 4 fields of node_t have the same layout as divline_t,
+// so a node pointer can be cast to a divline_t pointer.
 
 /// Z-coordinate of the looker's eyes (fixed-point map units).
 ///
@@ -251,14 +71,12 @@ pub static mut t2y: c_int = 0;
 #[no_mangle]
 pub static mut sightcounts: [c_int; 2] = [0, 0];
 
+use crate::doom::c_ffi::mobj_t;
 use crate::doom::p_setup::{
     nodes as p_setup_nodes, numnodes, numsectors, numsubsectors, rejectmatrix,
     sectors as p_setup_sectors, segs as p_setup_segs, subsectors as p_setup_subsectors,
 };
 use crate::doom::r_main::validcount;
-// Reuse the authoritative mobj_t mirror from p_telept.rs to guarantee
-// field offsets match the C layout (x=24, subsector=88, height=108).
-pub use crate::doom::p_telept::mobj_t;
 
 /// Determine which half-space of a `divline_t` a point lies in.
 ///
@@ -352,10 +170,10 @@ fn P_CrossSubsector(num: c_int) -> bool {
             );
         }
 
-        let sub = &*(p_setup_subsectors as *mut subsector_t).add(num as usize);
+        let sub = &*p_setup_subsectors.add(num as usize);
 
         let mut count = sub.numlines as c_int;
-        let mut seg_ptr = (p_setup_segs as *mut seg_t).add(sub.firstline as usize);
+        let mut seg_ptr = p_setup_segs.add(sub.firstline as usize);
 
         while count > 0 {
             let seg = &*seg_ptr;
@@ -500,7 +318,7 @@ fn P_CrossBSPNode(bspnum: c_int) -> bool {
             }
         }
 
-        let bsp = &*(p_setup_nodes as *mut node_t).add(bspnum as usize);
+        let bsp = &*p_setup_nodes.add(bspnum as usize);
         let bsp_div = node_as_divline(bsp);
 
         let side = P_DivlineSide(strace_copy.x, strace_copy.y, &bsp_div);
@@ -588,6 +406,7 @@ pub extern "C" fn P_CheckSight(t1: *mut mobj_t, t2: *mut mobj_t) -> c_int {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::doom::c_ffi::{line_t, seg_t, subsector_t, vertex_t};
     use std::sync::Mutex;
 
     static LOCK: Mutex<()> = Mutex::new(());

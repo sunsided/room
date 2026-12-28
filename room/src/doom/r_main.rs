@@ -10,13 +10,12 @@ use crate::doom::r_bsp::NF_SUBSECTOR;
 use std::ffi::{c_int, c_short, c_uint};
 use std::ptr;
 
+use crate::doom::c_ffi::{node_t, seg_t, subsector_t};
 use crate::doom::d_player::PlayerT;
 use crate::doom::i_video::{SCREENHEIGHT as SCREENHEIGHT_IV, SCREENWIDTH as SCREENWIDTH_IV};
 use crate::doom::m_bbox::BBox;
 use crate::doom::m_fixed::{angle_t, fixed_t, FixedDiv, FixedMul};
 use crate::doom::m_fixed::{FRACBITS, FRACUNIT};
-use crate::doom::p_telept::mobj_t;
-use crate::doom::r_bsp::{node_t, seg_t, subsector_t};
 use crate::doom::tables::{self, SlopeDiv};
 use crate::doom::tables::{ANG180, ANG270, ANG90, ANGLETOFINESHIFT};
 use crate::types::Boolean;
@@ -981,7 +980,7 @@ pub unsafe extern "C" fn R_Init() {
 pub unsafe extern "C" fn R_PointInSubsector(x: fixed_t, y: fixed_t) -> *mut subsector_t {
     // single subsector is a special case
     if numnodes == 0 {
-        return subsectors as *mut subsector_t;
+        return subsectors;
     }
 
     let mut nodenum = numnodes - 1;
@@ -992,7 +991,7 @@ pub unsafe extern "C" fn R_PointInSubsector(x: fixed_t, y: fixed_t) -> *mut subs
         nodenum = (*node).children[side as usize] as c_int;
     }
 
-    subsectors.add((nodenum as u32 & !NF_SUBSECTOR) as usize) as *mut subsector_t
+    subsectors.add((nodenum as u32 & !NF_SUBSECTOR) as usize)
 }
 
 // ---------------------------------------------------------------------------
@@ -1017,7 +1016,7 @@ pub unsafe extern "C" fn R_PointInSubsector(x: fixed_t, y: fixed_t) -> *mut subs
 #[no_mangle]
 pub unsafe extern "C" fn R_SetupFrame(player: *mut PlayerT) {
     viewplayer = player;
-    let mo = (*player).mo as *mut mobj_t;
+    let mo = (*player).mo;
     viewx = (*mo).x;
     viewy = (*mo).y;
     viewangle = (*mo).angle.wrapping_add(viewangleoffset as u32);

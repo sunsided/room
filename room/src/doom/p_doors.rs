@@ -13,13 +13,11 @@ use crate::doom::sounds::Sfx;
 use std::ffi::{c_char, c_void};
 use std::os::raw::c_int;
 
-use crate::doom::c_ffi as cffi;
 use crate::doom::c_ffi::mobj_t;
-use crate::doom::d_player::PlayerT;
+use crate::doom::c_ffi::{line_t, sector_t};
 use crate::doom::i_timer::TICRATE;
 use crate::doom::m_fixed::{fixed_t, FRACUNIT};
 use crate::doom::p_floor::T_MovePlane;
-use crate::doom::p_lights::{line_t, sector_t};
 use crate::doom::p_plats::{plat_t, T_PlatRaise};
 use crate::doom::p_setup::{sectors, sides};
 use crate::doom::p_spec::{P_FindLowestCeilingSurrounding, P_FindSectorFromLineTag};
@@ -168,21 +166,21 @@ pub unsafe extern "C" fn T_VerticalDoor(door: *mut vldoor_t) {
                     x if x == vld_blazeRaise => {
                         (*door).direction = -1;
                         S_StartSound(
-                            &(*(*door).sector).soundorg as *const [u8; 40] as *mut c_void,
+                            &raw mut (*(*door).sector).soundorg as *mut c_void,
                             Sfx::Bdcls as c_int,
                         );
                     }
                     x if x == vld_normal => {
                         (*door).direction = -1;
                         S_StartSound(
-                            &(*(*door).sector).soundorg as *const [u8; 40] as *mut c_void,
+                            &raw mut (*(*door).sector).soundorg as *mut c_void,
                             Sfx::Dorcls as c_int,
                         );
                     }
                     x if x == vld_close30ThenOpen => {
                         (*door).direction = 1;
                         S_StartSound(
-                            &(*(*door).sector).soundorg as *const [u8; 40] as *mut c_void,
+                            &raw mut (*(*door).sector).soundorg as *mut c_void,
                             Sfx::Doropn as c_int,
                         );
                     }
@@ -199,7 +197,7 @@ pub unsafe extern "C" fn T_VerticalDoor(door: *mut vldoor_t) {
                         (*door).direction = 1;
                         (*door).r#type = vld_normal;
                         S_StartSound(
-                            &(*(*door).sector).soundorg as *const [u8; 40] as *mut c_void,
+                            &raw mut (*(*door).sector).soundorg as *mut c_void,
                             Sfx::Doropn as c_int,
                         );
                     }
@@ -223,7 +221,7 @@ pub unsafe extern "C" fn T_VerticalDoor(door: *mut vldoor_t) {
                         (*(*door).sector).specialdata = std::ptr::null_mut();
                         P_RemoveThinker(&mut (*door).thinker);
                         S_StartSound(
-                            &(*(*door).sector).soundorg as *const [u8; 40] as *mut c_void,
+                            &raw mut (*(*door).sector).soundorg as *mut c_void,
                             Sfx::Bdcls as c_int,
                         );
                     }
@@ -245,7 +243,7 @@ pub unsafe extern "C" fn T_VerticalDoor(door: *mut vldoor_t) {
                     _ => {
                         (*door).direction = 1;
                         S_StartSound(
-                            &(*(*door).sector).soundorg as *const [u8; 40] as *mut c_void,
+                            &raw mut (*(*door).sector).soundorg as *mut c_void,
                             Sfx::Doropn as c_int,
                         );
                     }
@@ -291,7 +289,7 @@ pub unsafe extern "C" fn EV_DoLockedDoor(
     r#type: c_int,
     thing: *mut mobj_t,
 ) -> c_int {
-    let Some(p) = ((*thing).player as *mut PlayerT).as_mut() else {
+    let Some(p) = (*thing).player.as_mut() else {
         return 0;
     };
 
@@ -341,7 +339,7 @@ pub unsafe extern "C" fn EV_DoDoor(line: *mut line_t, r#type: c_int) -> c_int {
     let mut rtn: c_int = 0;
 
     while {
-        secnum = P_FindSectorFromLineTag(line as *mut cffi::line_t, secnum);
+        secnum = P_FindSectorFromLineTag(line, secnum);
         secnum
     } >= 0
     {
@@ -363,7 +361,7 @@ pub unsafe extern "C" fn EV_DoDoor(line: *mut line_t, r#type: c_int) -> c_int {
             unsafe extern "C" fn(*mut vldoor_t),
             unsafe extern "C" fn(*mut c_void),
         >(T_VerticalDoor));
-        (*door).sector = sec as *mut sector_t;
+        (*door).sector = sec;
         (*door).r#type = r#type;
         (*door).topwait = VDOORWAIT;
         (*door).speed = VDOORSPEED;
@@ -375,7 +373,7 @@ pub unsafe extern "C" fn EV_DoDoor(line: *mut line_t, r#type: c_int) -> c_int {
                 (*door).direction = -1;
                 (*door).speed = VDOORSPEED * 4;
                 S_StartSound(
-                    &(*(*door).sector).soundorg as *const [u8; 40] as *mut c_void,
+                    &raw mut (*(*door).sector).soundorg as *mut c_void,
                     Sfx::Bdcls as c_int,
                 );
             }
@@ -384,7 +382,7 @@ pub unsafe extern "C" fn EV_DoDoor(line: *mut line_t, r#type: c_int) -> c_int {
                 (*door).topheight -= 4 * FRACUNIT;
                 (*door).direction = -1;
                 S_StartSound(
-                    &(*(*door).sector).soundorg as *const [u8; 40] as *mut c_void,
+                    &raw mut (*(*door).sector).soundorg as *mut c_void,
                     Sfx::Dorcls as c_int,
                 );
             }
@@ -392,7 +390,7 @@ pub unsafe extern "C" fn EV_DoDoor(line: *mut line_t, r#type: c_int) -> c_int {
                 (*door).topheight = (*sec).ceilingheight;
                 (*door).direction = -1;
                 S_StartSound(
-                    &(*(*door).sector).soundorg as *const [u8; 40] as *mut c_void,
+                    &raw mut (*(*door).sector).soundorg as *mut c_void,
                     Sfx::Dorcls as c_int,
                 );
             }
@@ -403,7 +401,7 @@ pub unsafe extern "C" fn EV_DoDoor(line: *mut line_t, r#type: c_int) -> c_int {
                 (*door).speed = VDOORSPEED * 4;
                 if (*door).topheight != (*sec).ceilingheight {
                     S_StartSound(
-                        &(*(*door).sector).soundorg as *const [u8; 40] as *mut c_void,
+                        &raw mut (*(*door).sector).soundorg as *mut c_void,
                         Sfx::Bdopn as c_int,
                     );
                 }
@@ -414,7 +412,7 @@ pub unsafe extern "C" fn EV_DoDoor(line: *mut line_t, r#type: c_int) -> c_int {
                 (*door).topheight -= 4 * FRACUNIT;
                 if (*door).topheight != (*sec).ceilingheight {
                     S_StartSound(
-                        &(*(*door).sector).soundorg as *const [u8; 40] as *mut c_void,
+                        &raw mut (*(*door).sector).soundorg as *mut c_void,
                         Sfx::Doropn as c_int,
                     );
                 }
@@ -441,7 +439,7 @@ pub unsafe extern "C" fn EV_VerticalDoor(line: *mut line_t, thing: *mut mobj_t) 
     let side = 0;
 
     // Check for locks
-    let player = (*thing).player as *mut PlayerT;
+    let player = (*thing).player;
 
     match (*line).special as c_int {
         26 | 32 => {
@@ -516,20 +514,17 @@ pub unsafe extern "C" fn EV_VerticalDoor(line: *mut line_t, thing: *mut mobj_t) 
     // for proper sound
     match (*line).special as c_int {
         117 | 118 => {
-            S_StartSound(
-                &(*sec).soundorg as *const [u8; 40] as *mut c_void,
-                Sfx::Bdopn as c_int,
-            );
+            S_StartSound(&raw mut (*sec).soundorg as *mut c_void, Sfx::Bdopn as c_int);
         }
         1 | 31 => {
             S_StartSound(
-                &(*sec).soundorg as *const [u8; 40] as *mut c_void,
+                &raw mut (*sec).soundorg as *mut c_void,
                 Sfx::Doropn as c_int,
             );
         }
         _ => {
             S_StartSound(
-                &(*sec).soundorg as *const [u8; 40] as *mut c_void,
+                &raw mut (*sec).soundorg as *mut c_void,
                 Sfx::Doropn as c_int,
             );
         }
@@ -547,7 +542,7 @@ pub unsafe extern "C" fn EV_VerticalDoor(line: *mut line_t, thing: *mut mobj_t) 
         unsafe extern "C" fn(*mut vldoor_t),
         unsafe extern "C" fn(*mut c_void),
     >(T_VerticalDoor));
-    (*door).sector = sec as *mut sector_t;
+    (*door).sector = sec;
     (*door).direction = 1;
     (*door).speed = VDOORSPEED;
     (*door).topwait = VDOORWAIT;
@@ -640,7 +635,7 @@ pub unsafe extern "C" fn P_SpawnDoorRaiseIn5Mins(sec: *mut sector_t, _secnum: c_
     (*door).direction = 2;
     (*door).r#type = vld_raiseIn5Mins;
     (*door).speed = VDOORSPEED;
-    (*door).topheight = P_FindLowestCeilingSurrounding(sec as *mut cffi::sector_t);
+    (*door).topheight = P_FindLowestCeilingSurrounding(sec);
     (*door).topheight -= 4 * FRACUNIT;
     (*door).topwait = VDOORWAIT;
     (*door).topcountdown = 5 * 60 * TICRATE;

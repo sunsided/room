@@ -157,17 +157,17 @@ unsafe fn crushing_floor_moves() {
 unsafe fn last_baron_lowers_the_floor() {
     load(8);
     const MT_BRUISER: c_int = 15;
-    let mut baron: room::doom::p_telept::mobj_t = std::mem::zeroed();
-    baron.mobjtype = MT_BRUISER;
+    let mut baron: room::doom::c_ffi::mobj_t = std::mem::zeroed();
+    baron.type_ = MT_BRUISER;
     let cap = &raw mut p_tick::thinkercap;
     let mut thinker = (*cap).next;
     while thinker != cap {
-        let mo = thinker as *mut room::doom::p_telept::mobj_t;
+        let mo = thinker as *mut room::doom::c_ffi::mobj_t;
         // Movers do not exist right after loading; lights are smaller than a
         // mobj, so identify mobjs by their thinker function.
         if (*thinker).function.acp1.map(|f| f as usize)
             == Some(room::doom::p_mobj::P_MobjThinker as *const () as usize)
-            && (*mo).mobjtype == MT_BRUISER
+            && (*mo).type_ == MT_BRUISER
         {
             (*mo).health = 0;
         }
@@ -377,15 +377,13 @@ unsafe fn sector_sounds_come_from_the_middle() {
         let sector = &*sectors.add(i);
         let (mut min, mut max) = ((i32::MAX, i32::MAX), (i32::MIN, i32::MIN));
         for j in 0..sector.linecount as usize {
-            let line = (*sector.lines.add(j)).cast::<line_t>();
+            let line = *sector.lines.add(j);
             for v in [*(*line).v1, *(*line).v2] {
                 min = (min.0.min(v.x), min.1.min(v.y));
                 max = (max.0.max(v.x), max.1.max(v.y));
             }
         }
-        // `x` and `y` follow the 24 bytes of `thinker`.
-        let sound = (&raw const sector.soundorg).cast::<i32>();
-        let sound = (*sound.add(6), *sound.add(7));
+        let sound = (sector.soundorg.x, sector.soundorg.y);
         assert_eq!(sound, ((min.0 + max.0) / 2, (min.1 + max.1) / 2), "{i}");
     }
 }

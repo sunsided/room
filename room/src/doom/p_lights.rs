@@ -5,10 +5,10 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::c_ffi::{line_t, sector_t};
 use std::ffi::c_void;
 use std::os::raw::c_int;
 
-use crate::doom::c_ffi as cffi;
 use crate::doom::m_random::P_Random;
 use crate::doom::p_setup::{numsectors, sectors};
 use crate::doom::p_spec::{getNextSector, P_FindMinSurroundingLight, P_FindSectorFromLineTag};
@@ -26,54 +26,6 @@ pub const FASTDARK: c_int = 15;
 
 /// Dark-phase duration for slow strobe lights, in tics (`SLOWDARK` in C).
 pub const SLOWDARK: c_int = 35;
-
-//
-// We only need fields up to `specialdata`.  Verified against C layout
-// on x86_64 Linux via layout_probe:
-//   sector_t size=128, lightlevel@12, special@14, specialdata@104
-
-/// Partial mirror of `sector_t` from `p_local.h`, containing only the fields
-/// required by the lighting subsystem.
-///
-/// The layout is verified by the `sector_t_layout_matches_c` test; padding
-/// bytes ensure the Rust struct matches the C ABI on x86_64 Linux.
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct sector_t {
-    /// Height of the sector floor in fixed-point units.
-    pub floorheight: c_int,
-    /// Height of the sector ceiling in fixed-point units.
-    pub ceilingheight: c_int,
-    /// Flat texture index used for the floor.
-    pub floorpic: i16,
-    /// Flat texture index used for the ceiling.
-    pub ceilingpic: i16,
-    /// Current ambient light level (0 = dark, 255 = fully bright).
-    pub lightlevel: i16,
-    /// Sector special type (e.g. damaging floor, secret).
-    pub special: i16,
-    /// Linedef tag shared with triggers that activate this sector.
-    pub tag: i16,
-    _pad0: [u8; 2],
-    /// Number of sound propagation traversals (BSP sound travel counter).
-    pub soundtraversed: c_int,
-    /// The map object currently producing sound in this sector, if any.
-    pub soundtarget: *mut c_void,
-    /// Axis-aligned bounding box of the sector in map coordinates.
-    pub blockbox: [c_int; 4],
-    /// Degenerate mobj used as the origin point for sector sounds (opaque).
-    pub soundorg: [u8; 40], // degenmobj_t (opaque)
-    /// Validation counter used during BSP traversal to avoid re-processing.
-    pub validcount: c_int,
-    /// Linked list of map objects currently standing in this sector.
-    pub thinglist: *mut c_void,
-    /// Pointer to the active thinker (special effect) operating on this sector.
-    pub specialdata: *mut c_void,
-    /// Number of linedefs that border this sector.
-    pub linecount: c_int,
-    /// Pointer to the array of linedefs that border this sector.
-    pub lines: *mut *mut line_t,
-}
 
 /// Thinker state for the fire-flicker lighting effect.
 ///
@@ -162,43 +114,6 @@ pub struct glow_t {
     _pad: [u8; 4],
 }
 
-/// Partial mirror of `line_t` from `p_local.h`.
-///
-/// Only the fields required by the lighting subsystem are included; remaining
-/// fields are accessed through the C side.
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct line_t {
-    /// First vertex of the linedef (opaque pointer).
-    pub v1: *mut c_void,
-    /// Second vertex of the linedef (opaque pointer).
-    pub v2: *mut c_void,
-    /// Horizontal component of the line direction vector (dx = v2.x - v1.x).
-    pub dx: c_int,
-    /// Vertical component of the line direction vector (dy = v2.y - v1.y).
-    pub dy: c_int,
-    /// Linedef flags (e.g. two-sided, impassable).
-    pub flags: i16,
-    /// Linedef special type number (triggers an action when activated).
-    pub special: i16,
-    /// Tag linking this linedef to sectors with the matching tag.
-    pub tag: i16,
-    /// Side number indices: `[0]` = front, `[1]` = back (-1 if one-sided).
-    pub sidenum: [i16; 2],
-    /// Axis-aligned bounding box of the linedef in map coordinates.
-    pub bbox: [c_int; 4],
-    /// Slope type classification for quick rejection tests.
-    pub slopetype: c_int,
-    /// Sector on the front side of this linedef.
-    pub frontsector: *mut sector_t,
-    /// Sector on the back side, or null for one-sided linedefs.
-    pub backsector: *mut sector_t,
-    /// Validation counter used during traversal to avoid re-processing.
-    pub validcount: c_int,
-    /// Pointer to an active special effect thinker on this linedef, if any.
-    pub specialdata: *mut c_void,
-}
-
 /// Per-tic update for the fire-flicker effect.
 ///
 /// Decrements the countdown; when it reaches zero, randomises the sector's
@@ -251,9 +166,7 @@ pub extern "C" fn P_SpawnFireFlicker(sector: *mut sector_t) {
         >(T_FireFlicker));
         (*flick).sector = sector;
         (*flick).maxlight = (*sector).lightlevel as c_int;
-        (*flick).minlight =
-            P_FindMinSurroundingLight(sector as *mut cffi::sector_t, (*sector).lightlevel as c_int)
-                + 16;
+        (*flick).minlight = P_FindMinSurroundingLight(sector, (*sector).lightlevel as c_int) + 16;
         (*flick).count = 4;
     }
 }
@@ -309,8 +222,7 @@ pub extern "C" fn P_SpawnLightFlash(sector: *mut sector_t) {
         >(T_LightFlash));
         (*flash).sector = sector;
         (*flash).maxlight = (*sector).lightlevel as c_int;
-        (*flash).minlight =
-            P_FindMinSurroundingLight(sector as *mut cffi::sector_t, (*sector).lightlevel as c_int);
+        (*flash).minlight = P_FindMinSurroundingLight(sector, (*sector).lightlevel as c_int);
         (*flash).maxtime = 64;
         (*flash).mintime = 7;
         (*flash).count = (P_Random() & (*flash).maxtime) + 1;
@@ -370,8 +282,7 @@ pub extern "C" fn P_SpawnStrobeFlash(sector: *mut sector_t, fastOrSlow: c_int, i
             unsafe extern "C" fn(*mut c_void),
         >(T_StrobeFlash));
         (*flash).maxlight = (*sector).lightlevel as c_int;
-        (*flash).minlight =
-            P_FindMinSurroundingLight(sector as *mut cffi::sector_t, (*sector).lightlevel as c_int);
+        (*flash).minlight = P_FindMinSurroundingLight(sector, (*sector).lightlevel as c_int);
 
         if (*flash).minlight == (*flash).maxlight {
             (*flash).minlight = 0;
@@ -396,7 +307,7 @@ pub extern "C" fn EV_StartLightStrobing(line: *mut line_t) {
     unsafe {
         let mut secnum: c_int = -1;
         loop {
-            secnum = P_FindSectorFromLineTag(line as *mut cffi::line_t, secnum);
+            secnum = P_FindSectorFromLineTag(line, secnum);
             if secnum < 0 {
                 break;
             }
@@ -404,7 +315,7 @@ pub extern "C" fn EV_StartLightStrobing(line: *mut line_t) {
             if !(*sec).specialdata.is_null() {
                 continue;
             }
-            P_SpawnStrobeFlash(sec as *mut sector_t, SLOWDARK, 0);
+            P_SpawnStrobeFlash(sec, SLOWDARK, 0);
         }
     }
 }
@@ -425,7 +336,7 @@ pub extern "C" fn EV_TurnTagLightsOff(line: *mut line_t) {
             let mut min = (*sec).lightlevel as c_int;
             for i in 0..(*sec).linecount as usize {
                 let templine = *(*sec).lines.add(i);
-                let tsec = getNextSector(templine as *mut cffi::line_t, sec);
+                let tsec = getNextSector(templine, sec);
                 if tsec.is_null() {
                     continue;
                 }
@@ -456,7 +367,7 @@ pub extern "C" fn EV_LightTurnOn(line: *mut line_t, bright: c_int) {
             if bright == 0 {
                 for j in 0..(*sec).linecount as usize {
                     let templine = *(*sec).lines.add(j);
-                    let temp = getNextSector(templine as *mut cffi::line_t, sec);
+                    let temp = getNextSector(templine, sec);
                     if temp.is_null() {
                         continue;
                     }
@@ -520,8 +431,7 @@ pub extern "C" fn P_SpawnGlowingLight(sector: *mut sector_t) {
         P_AddThinker(&mut (*g).thinker);
 
         (*g).sector = sector;
-        (*g).minlight =
-            P_FindMinSurroundingLight(sector as *mut cffi::sector_t, (*sector).lightlevel as c_int);
+        (*g).minlight = P_FindMinSurroundingLight(sector, (*sector).lightlevel as c_int);
         (*g).maxlight = (*sector).lightlevel as c_int;
         (*g).thinker.function.acp1 = Some(core::mem::transmute::<
             unsafe extern "C" fn(*mut glow_t),

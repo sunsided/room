@@ -21,14 +21,16 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::c_ffi::mapthing_t;
+use crate::doom::c_ffi::mobj_t;
 use crate::doom::p_map::MAXRADIUS;
 use crate::doom::z_zone::PU_PURGELEVEL;
 use std::ffi::{c_char, c_int, c_short, c_uint, c_ushort, c_void};
 use std::ptr;
 
 use crate::doom::c_ffi::{
-    line_t, node_t, sector_t, seg_t, side_t, subsector_t, vertex_t, LinedefFlag, MapLump,
-    MAPBLOCKSHIFT, ST_HORIZONTAL, ST_VERTICAL,
+    line_t, node_t, sector_t, seg_t, side_t, slopetype_t, subsector_t, vertex_t, LinedefFlag,
+    MapLump, MAPBLOCKSHIFT,
 };
 use crate::doom::d_mode;
 use crate::doom::d_player::{consoleplayer, players, MAXPLAYERS};
@@ -48,18 +50,6 @@ use crate::doom::z_zone::{PU_LEVEL, PU_STATIC};
 fn SHORT(x: i16) -> i16 {
     i16::from_le(x)
 }
-
-// ---------------------------------------------------------------------------
-// ---------------------------------------------------------------------------
-// Slope types
-// ---------------------------------------------------------------------------
-
-/// Linedef slope type: dy/dx > 0 (rises left-to-right).
-/// Referenced by `c_ffi::line_t.slopetype`.
-const ST_POSITIVE: c_int = 2;
-/// Linedef slope type: dy/dx < 0 (falls left-to-right).
-/// Referenced by `c_ffi::line_t.slopetype`.
-const ST_NEGATIVE: c_int = 3;
 
 // ---------------------------------------------------------------------------
 // Misc constants
@@ -164,30 +154,6 @@ struct mapnode_t {
     dy: i16,
     bbox: [[i16; 4]; 2],
     children: [u16; 2],
-}
-
-/// On-disk thing record from the WAD THINGS lump, and also the runtime spawn
-/// descriptor passed to `P_SpawnMapThing`.
-///
-/// Maps to `mapthing_t` in `p_local.h`. This struct is `pub` because it is
-/// referenced by `deathmatchstarts`, `deathmatch_p`, and `playerstarts`
-/// globals that are visible to C. `#[repr(C)]` ensures ABI compatibility;
-/// `#[derive(Clone, Copy)]` allows it to be used by value in initialization
-/// expressions.
-///
-/// Fields:
-/// - `x`, `y`: map-unit position (not fixed-point)
-/// - `angle`: facing direction in degrees (0, 45, 90, ...)
-/// - `type`: Doom editor number identifying the thing class
-/// - `options`: bit flags (skill levels, deaf, etc.)
-#[repr(C, packed)]
-#[derive(Clone, Copy)]
-pub struct mapthing_t {
-    pub x: i16,
-    pub y: i16,
-    pub angle: i16,
-    pub r#type: i16,
-    pub options: i16,
 }
 
 // ---------------------------------------------------------------------------
@@ -310,7 +276,7 @@ pub static mut bmaporgy: c_int = 0;
 /// that cell's chain, or null. Zeroed at level load.
 /// C linkage: referenced by `p_maputl.c` and `p_map.c`.
 #[no_mangle]
-pub static mut blocklinks: *mut *mut c_void = ptr::null_mut();
+pub static mut blocklinks: *mut *mut mobj_t = ptr::null_mut();
 
 // ---------------------------------------------------------------------------
 // REJECT
@@ -745,7 +711,7 @@ pub extern "C" fn P_LoadThings(lump: c_int) {
                 r#type: SHORT((*mt).r#type),
                 options: SHORT((*mt).options),
             };
-            P_SpawnMapThing(&raw mut spawnthing as *mut crate::doom::p_telept::mapthing_t);
+            P_SpawnMapThing(&raw mut spawnthing);
             mt = mt.add(1);
         }
 
@@ -803,14 +769,14 @@ pub extern "C" fn P_LoadLineDefs(lump: c_int) {
             (*ld).dy = (*v2).y - (*v1).y;
 
             if (*ld).dx == 0 {
-                (*ld).slopetype = ST_VERTICAL;
+                (*ld).slopetype = slopetype_t::ST_VERTICAL;
             } else if (*ld).dy == 0 {
-                (*ld).slopetype = ST_HORIZONTAL;
+                (*ld).slopetype = slopetype_t::ST_HORIZONTAL;
             } else {
                 if FixedDiv((*ld).dy, (*ld).dx) > 0 {
-                    (*ld).slopetype = ST_POSITIVE;
+                    (*ld).slopetype = slopetype_t::ST_POSITIVE;
                 } else {
-                    (*ld).slopetype = ST_NEGATIVE;
+                    (*ld).slopetype = slopetype_t::ST_NEGATIVE;
                 }
             }
 
@@ -843,7 +809,7 @@ pub extern "C" fn P_LoadLineDefs(lump: c_int) {
                     .offset((*ld).sidenum[0] as isize)
                     .as_ref()
                     .unwrap()
-                    .sector as *mut c_void;
+                    .sector;
             } else {
                 (*ld).frontsector = ptr::null_mut();
             }
@@ -853,7 +819,7 @@ pub extern "C" fn P_LoadLineDefs(lump: c_int) {
                     .offset((*ld).sidenum[1] as isize)
                     .as_ref()
                     .unwrap()
-                    .sector as *mut c_void;
+                    .sector;
             } else {
                 (*ld).backsector = ptr::null_mut();
             }
@@ -997,7 +963,7 @@ pub extern "C" fn P_LoadBlockMap(lump: c_int) {
         );
 
         let bcount = std::mem::size_of::<*mut c_void>() * bmapwidth as usize * bmapheight as usize;
-        blocklinks = Z_Malloc(bcount as c_int, PU_LEVEL, ptr::null_mut()) as *mut *mut c_void;
+        blocklinks = Z_Malloc(bcount as c_int, PU_LEVEL, ptr::null_mut()) as *mut *mut mobj_t;
         libc::memset(blocklinks as *mut c_void, 0, bcount);
     }
 }
@@ -1048,7 +1014,7 @@ pub extern "C" fn P_GroupLines() {
             // Must use seg->sidedef->sector, not sidenum[0], because the seg
             // may be on side 1 (back side) of the linedef, in which case
             // sidenum[0] points to the wrong side's sector.
-            (*ss).sector = (*(*seg).sidedef).sector as *mut c_void;
+            (*ss).sector = (*(*seg).sidedef).sector;
             ss = ss.add(1);
         }
 
@@ -1057,11 +1023,11 @@ pub extern "C" fn P_GroupLines() {
         totallines = 0;
         for _ in 0..numlines {
             totallines += 1;
-            let frontsec = (*li).frontsector as *mut sector_t;
+            let frontsec = (*li).frontsector;
             if !frontsec.is_null() {
                 (*frontsec).linecount += 1;
             }
-            let backsec = (*li).backsector as *mut sector_t;
+            let backsec = (*li).backsector;
             if !backsec.is_null() && backsec != frontsec {
                 (*backsec).linecount += 1;
                 totallines += 1;
@@ -1079,7 +1045,7 @@ pub extern "C" fn P_GroupLines() {
         let mut current = linebuffer;
         for i in 0..numsectors as usize {
             let sec = sectors.add(i);
-            (*sec).lines = current as *mut *mut c_void;
+            (*sec).lines = current;
             current = current.offset((*sec).linecount as isize);
             (*sec).linecount = 0;
         }
@@ -1088,19 +1054,19 @@ pub extern "C" fn P_GroupLines() {
         for i in 0..numlines as usize {
             li = lines.add(i);
             if !(*li).frontsector.is_null() {
-                let sector = (*li).frontsector as *mut sector_t;
+                let sector = (*li).frontsector;
                 (*sector)
                     .lines
                     .offset((*sector).linecount as isize)
-                    .write(li as *mut c_void);
+                    .write(li);
                 (*sector).linecount += 1;
             }
             if !(*li).backsector.is_null() && (*li).frontsector != (*li).backsector {
-                let sector = (*li).backsector as *mut sector_t;
+                let sector = (*li).backsector;
                 (*sector)
                     .lines
                     .offset((*sector).linecount as isize)
-                    .write(li as *mut c_void);
+                    .write(li);
                 (*sector).linecount += 1;
             }
         }
@@ -1112,18 +1078,14 @@ pub extern "C" fn P_GroupLines() {
             M_ClearBox(bbox.as_mut_ptr());
 
             for j in 0..(*sector).linecount {
-                let line = *(*sector).lines.offset(j as isize) as *mut line_t;
+                let line = *(*sector).lines.offset(j as isize);
                 M_AddToBox(bbox.as_mut_ptr(), (*(*line).v1).x, (*(*line).v1).y);
                 M_AddToBox(bbox.as_mut_ptr(), (*(*line).v2).x, (*(*line).v2).y);
             }
 
             // Set the degenmobj_t to the middle of the bounding box.
-            let soundorg_x = (bbox[BBox::RIGHT] + bbox[BBox::LEFT]) / 2;
-            let soundorg_y = (bbox[BBox::TOP] + bbox[BBox::BOTTOM]) / 2;
-            // `soundorg` is a `degenmobj_t`: `x` and `y` follow the 24 bytes of `thinker`.
-            let soundorg_ptr = (*sector).soundorg.as_mut_ptr().add(24) as *mut c_int;
-            *soundorg_ptr = soundorg_x;
-            *soundorg_ptr.add(1) = soundorg_y;
+            (*sector).soundorg.x = (bbox[BBox::RIGHT] + bbox[BBox::LEFT]) / 2;
+            (*sector).soundorg.y = (bbox[BBox::TOP] + bbox[BBox::BOTTOM]) / 2;
 
             // Adjust bounding box to map blocks.
             let mut block = (bbox[BBox::TOP] - bmaporgy + MAXRADIUS) >> MAPBLOCKSHIFT;

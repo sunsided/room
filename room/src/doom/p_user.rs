@@ -19,7 +19,6 @@ use crate::doom::d_player::{PlayerT, CF_NOCLIP, CF_NOMOMENTUM};
 use crate::doom::doomstat::gamemode;
 use crate::doom::info::*;
 use crate::doom::m_fixed::{fixed_t, FixedMul, FRACUNIT};
-use crate::doom::p_telept::mobj_t;
 use crate::doom::p_tick::leveltime;
 use crate::doom::tables::{finecosine, finesine, ANG180, ANG90, ANGLETOFINESHIFT, FINEANGLES};
 
@@ -64,7 +63,7 @@ use crate::doom::r_main::R_PointToAngle2;
 #[no_mangle]
 pub extern "C" fn P_Thrust(player: *mut PlayerT, angle: u32, move_: fixed_t) {
     unsafe {
-        let mo = (*player).mo as *mut mobj_t;
+        let mo = (*player).mo;
         let angle = (angle >> ANGLETOFINESHIFT) as usize;
         (*mo).momx += FixedMul(move_, *finecosine.0.add(angle));
         (*mo).momy += FixedMul(move_, finesine[angle]);
@@ -86,7 +85,7 @@ pub extern "C" fn P_Thrust(player: *mut PlayerT, angle: u32, move_: fixed_t) {
 #[no_mangle]
 pub extern "C" fn P_CalcHeight(player: *mut PlayerT) {
     unsafe {
-        let mo = (*player).mo as *mut mobj_t;
+        let mo = (*player).mo;
 
         // Regular movement bobbing
         (*player).bob = FixedMul((*mo).momx, (*mo).momx) + FixedMul((*mo).momy, (*mo).momy);
@@ -157,7 +156,7 @@ pub extern "C" fn P_CalcHeight(player: *mut PlayerT) {
 #[no_mangle]
 pub extern "C" fn P_MovePlayer(player: *mut PlayerT) {
     unsafe {
-        let mo = (*player).mo as *mut mobj_t;
+        let mo = (*player).mo;
         let cmd = &(*player).cmd;
 
         (*mo).angle = (*mo)
@@ -201,7 +200,7 @@ pub extern "C" fn P_MovePlayer(player: *mut PlayerT) {
 #[no_mangle]
 pub extern "C" fn P_DeathThink(player: *mut PlayerT) {
     unsafe {
-        let mo = (*player).mo as *mut mobj_t;
+        let mo = (*player).mo;
         let angle: u32;
         let delta: u32;
 
@@ -221,7 +220,7 @@ pub extern "C" fn P_DeathThink(player: *mut PlayerT) {
         P_CalcHeight(player);
 
         if !(*player).attacker.is_null() && (*player).attacker != (*player).mo {
-            let atk = (*player).attacker as *mut mobj_t;
+            let atk = (*player).attacker;
             angle = R_PointToAngle2((*mo).x, (*mo).y, (*atk).x, (*atk).y);
 
             delta = angle.wrapping_sub((*mo).angle);
@@ -274,7 +273,7 @@ pub extern "C" fn P_DeathThink(player: *mut PlayerT) {
 #[no_mangle]
 pub extern "C" fn P_PlayerThink(player: *mut PlayerT) {
     unsafe {
-        let mo = (*player).mo as *mut mobj_t;
+        let mo = (*player).mo;
         let mut newweapon: c_int;
 
         // Fixme: do this in the cheat code

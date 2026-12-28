@@ -173,17 +173,6 @@ const _: () = assert!(
 );
 const _: () = assert!(std::mem::size_of::<menu_t>() == 40, "menu_t size mismatch");
 
-/// Minimal prefix of `patch_t` needed to read width/height without pulling in the full type.
-///
-/// Used when measuring HUD font glyphs for text centering.
-#[repr(C)]
-struct patch_stub {
-    /// Pixel width of the patch.
-    width: i16,
-    /// Pixel height of the patch.
-    height: i16,
-}
-
 extern "C" {
     fn fopen(path: *const c_char, mode: *const c_char) -> *mut c_void;
     fn fread(ptr: *mut c_void, size: usize, nmemb: usize, stream: *mut c_void) -> usize;
@@ -1394,7 +1383,7 @@ fn M_StringWidth(string: *mut c_char) -> c_int {
             if c < 0 || c as usize >= HU_FONTSIZE {
                 w += 4;
             } else {
-                let patch = hu_font[c as usize] as *const patch_stub;
+                let patch = hu_font[c as usize] as *const patch_t;
                 w += (*patch).width as c_int;
             }
         }
@@ -1405,7 +1394,7 @@ fn M_StringWidth(string: *mut c_char) -> c_int {
 /// Return the pixel height of `string` rendered in the HUD font, accounting for newlines.
 fn M_StringHeight(string: *mut c_char) -> c_int {
     unsafe {
-        let patch = hu_font[0] as *const patch_stub;
+        let patch = hu_font[0] as *const patch_t;
         let height = (*patch).height as c_int;
         let mut h = height;
         let len = strlen(string);
@@ -1447,7 +1436,7 @@ fn M_WriteText(x: c_int, y: c_int, string: *mut c_char) {
                 continue;
             }
 
-            let patch = hu_font[c as usize] as *const patch_stub;
+            let patch = hu_font[c as usize] as *const patch_t;
             let w = (*patch).width as c_int;
             if cx + w > SCREENWIDTH {
                 break;
@@ -1909,7 +1898,7 @@ pub extern "C" fn M_Drawer() {
 
                 messx = SCREENWIDTH / 2 - M_StringWidth(string.as_mut_ptr()) / 2;
                 M_WriteText(messx, messy, string.as_mut_ptr());
-                let patch = hu_font[0] as *const patch_stub;
+                let patch = hu_font[0] as *const patch_t;
                 messy += (*patch).height as c_int;
             }
             return;

@@ -14,6 +14,7 @@ use std::os::raw::c_int;
 use std::ptr;
 
 use crate::doom::c_ffi::ITEMQUESIZE;
+use crate::doom::c_ffi::{mapthing_t, mobj_t};
 use crate::doom::d_player::{PlayerT, CF_NOMOMENTUM, MAXPLAYERS};
 use crate::doom::hu_stuff::HU_Start;
 use crate::doom::i_timer::TICRATE;
@@ -22,13 +23,9 @@ use crate::doom::m_fixed::{FixedMul, FRACBITS, FRACUNIT};
 use crate::doom::m_random::P_Random;
 use crate::doom::p_maputl::{P_AproxDistance, P_SetThingPosition, P_UnsetThingPosition};
 use crate::doom::p_pspr::P_SetupPsprites;
-// deathmatch_p, deathmatchstarts, playerstarts are accessed via extern "C"
-// below to avoid type mismatches between p_setup::mapthing_t and
-// p_telept::mapthing_t.
-use crate::doom::p_telept::{line_t, mapthing_t, mobj_t, subsector_t};
 use crate::doom::p_tick::{actionf_t, thinker_t, P_AddThinker, P_RemoveThinker};
 use crate::doom::r_main::{R_PointInSubsector, R_PointToAngle2};
-use crate::doom::s_sound::{MobjStub, S_StartSound, S_StopSound};
+use crate::doom::s_sound::{S_StartSound, S_StopSound};
 use crate::doom::tables::{finecosine, finesine, ANG45, ANGLETOFINESHIFT};
 use crate::doom::z_zone::PU_LEVEL;
 
@@ -70,13 +67,6 @@ use crate::doom::p_tick::leveltime;
 use crate::doom::r_sky::skyflatnum;
 use crate::doom::st_stuff::ST_Start;
 use crate::doom::z_zone::Z_Malloc;
-
-/// Type alias used for cross-module pointer casts where both sides are
-/// `#[repr(C)]`-identical `mobj_t` definitions.
-type CffiMobj = crate::doom::c_ffi::mobj_t;
-/// Type alias for the `mapthing_t` definition from `p_setup`, used when
-/// writing directly to the deathmatch-starts array.
-type SetupMapThing = crate::doom::p_setup::mapthing_t;
 
 /// Circular queue of map-thing spawn records for items that need to respawn.
 ///
@@ -134,12 +124,12 @@ pub unsafe extern "C" fn P_SetMobjState(mobj: *mut mobj_t, state: c_int) -> c_in
     let mut state = state;
     loop {
         if state == S_NULL {
-            mobj.state = S_NULL as *mut State as *mut crate::doom::p_telept::state_t;
+            mobj.state = S_NULL as *mut State;
             P_RemoveMobj(mobj as *mut mobj_t);
             return 0;
         }
         let st = &mut info::states[state as usize] as *mut State;
-        mobj.state = st as *mut crate::doom::p_telept::state_t;
+        mobj.state = st;
         mobj.tics = (*st).tics;
         mobj.sprite = (*st).sprite;
         mobj.frame = (*st).frame;
@@ -165,7 +155,7 @@ pub unsafe extern "C" fn P_SetMobjState(mobj: *mut mobj_t, state: c_int) -> c_in
 #[no_mangle]
 pub unsafe extern "C" fn P_ExplodeMissile(mo: *mut mobj_t) {
     let mo = &mut *mo;
-    let info = mo.info as *mut MobjInfo;
+    let info = mo.info;
     mo.momx = 0;
     mo.momy = 0;
     mo.momz = 0;
@@ -196,13 +186,13 @@ pub unsafe extern "C" fn P_XYMovement(mo: *mut mobj_t) {
     let mo = &mut *mo;
     let mut ptryx: c_int;
     let mut ptryy: c_int;
-    let player = mo.player as *mut PlayerT;
+    let player = mo.player;
     let mut xmove: c_int;
     let mut ymove: c_int;
 
     if mo.momx == 0 && mo.momy == 0 {
         if mo.flags & MF_SKULLFLY != 0 {
-            let info = mo.info as *mut MobjInfo;
+            let info = mo.info;
             mo.flags &= !MF_SKULLFLY;
             mo.momx = 0;
             mo.momy = 0;
@@ -231,13 +221,13 @@ pub unsafe extern "C" fn P_XYMovement(mo: *mut mobj_t) {
             ymove = 0;
         }
 
-        if P_TryMove(mo as *mut _ as *mut CffiMobj, ptryx, ptryy) == 0 {
+        if P_TryMove(mo as *mut _, ptryx, ptryy) == 0 {
             if !mo.player.is_null() {
-                P_SlideMove(mo as *mut _ as *mut CffiMobj);
+                P_SlideMove(mo as *mut _);
             } else if mo.flags & MF_MISSILE != 0 {
                 let cl = ceilingline;
                 if !cl.is_null() {
-                    let line = cl as *mut line_t;
+                    let line = cl;
                     if !(*line).backsector.is_null()
                         && (*(*line).backsector).ceilingpic == skyflatnum as i16
                     {
@@ -287,7 +277,7 @@ pub unsafe extern "C" fn P_XYMovement(mo: *mut mobj_t) {
         && (player.is_null() || ((*player).cmd.forwardmove == 0 && (*player).cmd.sidemove == 0))
     {
         if !player.is_null() {
-            let state_ptr = mo.state as *mut State;
+            let state_ptr = mo.state;
             let states_ptr = std::ptr::addr_of!(info::states) as *const State;
             let state_idx =
                 (state_ptr as usize - states_ptr as usize) / std::mem::size_of::<State>();
@@ -321,7 +311,7 @@ pub unsafe extern "C" fn P_ZMovement(mo: *mut mobj_t) {
     let delta: c_int;
 
     if !mo.player.is_null() && mo.z < mo.floorz {
-        let player = mo.player as *mut PlayerT;
+        let player = mo.player;
         (*player).viewheight -= mo.floorz - mo.z;
         (*player).deltaviewheight = (VIEWHEIGHT - (*player).viewheight) >> 3;
     }
@@ -350,7 +340,7 @@ pub unsafe extern "C" fn P_ZMovement(mo: *mut mobj_t) {
         }
         if mo.momz < 0 {
             if !mo.player.is_null() && mo.momz < -GRAVITY * 8 {
-                let player = mo.player as *mut PlayerT;
+                let player = mo.player;
                 (*player).deltaviewheight = mo.momz >> 3;
                 S_StartSound(mo as *mut mobj_t as *mut c_void, Sfx::Oof as c_int);
             }
@@ -401,7 +391,7 @@ pub unsafe extern "C" fn P_NightmareRespawn(mobj: *mut mobj_t) {
     let mobj = &mut *mobj;
     let x = (mobj.spawnpoint.x as c_int) << FRACBITS;
     let y = (mobj.spawnpoint.y as c_int) << FRACBITS;
-    if P_CheckPosition(mobj as *mut _ as *mut CffiMobj, x, y) == 0 {
+    if P_CheckPosition(mobj as *mut _, x, y) == 0 {
         return;
     }
 
@@ -413,19 +403,19 @@ pub unsafe extern "C" fn P_NightmareRespawn(mobj: *mut mobj_t) {
     );
     S_StartSound(mo as *mut c_void, Sfx::Telept as c_int);
 
-    let ss = R_PointInSubsector(x, y) as *mut subsector_t;
+    let ss = R_PointInSubsector(x, y);
     mo = P_SpawnMobj(x, y, (*(*ss).sector).floorheight, MT_TFOG);
     S_StartSound(mo as *mut c_void, Sfx::Telept as c_int);
 
     let mthing = &mobj.spawnpoint;
-    let info = mobj.info as *mut MobjInfo;
+    let info = mobj.info;
     let z = if (*info).flags & MF_SPAWNCEILING != 0 {
         ONCEILINGZ
     } else {
         ONFLOORZ
     };
 
-    mo = P_SpawnMobj(x, y, z, mobj.mobjtype);
+    mo = P_SpawnMobj(x, y, z, mobj.type_);
     (*mo).spawnpoint = mobj.spawnpoint;
     (*mo).angle = ANG45.wrapping_mul((mthing.angle as u32) / 45);
     if mthing.options & MTF_AMBUSH as i16 != 0 {
@@ -464,7 +454,7 @@ pub unsafe extern "C" fn P_MobjThinker(mobj: *mut mobj_t) {
     if mobj.tics != -1 {
         mobj.tics -= 1;
         if mobj.tics == 0 {
-            let state_ptr = mobj.state as *mut State;
+            let state_ptr = mobj.state;
             P_SetMobjState(mobj as *mut mobj_t, (*state_ptr).nextstate);
         }
     } else {
@@ -512,8 +502,8 @@ pub unsafe extern "C" fn P_SpawnMobj(x: c_int, y: c_int, z: c_int, type_: c_int)
     let mobj_ref = &mut *mobj;
     let info = &mut info::mobjinfo[type_ as usize] as *mut MobjInfo;
 
-    mobj_ref.mobjtype = type_;
-    mobj_ref.info = info as *mut crate::doom::p_telept::mobjinfo_t;
+    mobj_ref.type_ = type_;
+    mobj_ref.info = info;
     mobj_ref.x = x;
     mobj_ref.y = y;
     mobj_ref.radius = (*info).radius;
@@ -529,12 +519,12 @@ pub unsafe extern "C" fn P_SpawnMobj(x: c_int, y: c_int, z: c_int, type_: c_int)
     mobj_ref.lastlook = P_Random() % MAXPLAYERS as c_int;
 
     let st = &mut info::states[(*info).spawnstate as usize] as *mut State;
-    mobj_ref.state = st as *mut crate::doom::p_telept::state_t;
+    mobj_ref.state = st;
     mobj_ref.tics = (*st).tics;
     mobj_ref.sprite = (*st).sprite;
     mobj_ref.frame = (*st).frame;
 
-    P_SetThingPosition(mobj as *mut crate::doom::c_ffi::mobj_t);
+    P_SetThingPosition(mobj);
 
     mobj_ref.floorz = (*(*mobj_ref.subsector).sector).floorheight;
     mobj_ref.ceilingz = (*(*mobj_ref.subsector).sector).ceilingheight;
@@ -573,8 +563,8 @@ pub unsafe extern "C" fn P_RemoveMobj(mobj: *mut mobj_t) {
     let mobj = &mut *mobj;
     if mobj.flags & MF_SPECIAL != 0
         && mobj.flags & MF_DROPPED == 0
-        && mobj.mobjtype != MT_INV
-        && mobj.mobjtype != MT_INS
+        && mobj.type_ != MT_INV
+        && mobj.type_ != MT_INS
     {
         itemrespawnque[iquehead as usize] = mobj.spawnpoint;
         itemrespawntime[iquehead as usize] = leveltime;
@@ -584,8 +574,8 @@ pub unsafe extern "C" fn P_RemoveMobj(mobj: *mut mobj_t) {
         }
     }
 
-    P_UnsetThingPosition(mobj as *mut mobj_t as *mut crate::doom::c_ffi::mobj_t);
-    S_StopSound(mobj as *mut mobj_t as *mut MobjStub);
+    P_UnsetThingPosition(mobj as *mut mobj_t);
+    S_StopSound(mobj as *mut mobj_t as *mut crate::doom::c_ffi::degenmobj_t);
     P_RemoveThinker(&mut mobj.thinker as *mut thinker_t);
 }
 
@@ -614,7 +604,7 @@ pub unsafe extern "C" fn P_RespawnSpecials() {
     let x = (mthing.x as c_int) << FRACBITS;
     let y = (mthing.y as c_int) << FRACBITS;
 
-    let ss = R_PointInSubsector(x, y) as *mut subsector_t;
+    let ss = R_PointInSubsector(x, y);
     let mut mo = P_SpawnMobj(x, y, (*(*ss).sector).floorheight, MT_IFOG);
     S_StartSound(mo as *mut c_void, Sfx::Itmbk as c_int);
 
@@ -675,10 +665,10 @@ pub unsafe extern "C" fn P_SpawnPlayer(mthing: *mut mapthing_t) {
     }
 
     (*mobj).angle = ANG45.wrapping_mul((mthing.angle as u32) / 45);
-    (*mobj).player = p as *mut crate::doom::p_telept::player_s;
+    (*mobj).player = p;
     (*mobj).health = (*p).health;
 
-    (*p).mo = mobj as *mut crate::doom::d_player::mobj_t;
+    (*p).mo = mobj;
     (*p).playerstate = PST_LIVE;
     (*p).refire = 0;
     (*p).message = ptr::null_mut();
@@ -720,7 +710,7 @@ pub unsafe extern "C" fn P_SpawnMapThing(mthing: *mut mapthing_t) {
 
     if mthing.r#type as c_int == 11 {
         if deathmatch_p < std::ptr::addr_of_mut!(deathmatchstarts[0]).add(10) {
-            *deathmatch_p = *(mthing as *mut _ as *mut SetupMapThing);
+            *deathmatch_p = *(mthing as *mut _);
             deathmatch_p = deathmatch_p.add(1);
         }
         return;
@@ -731,7 +721,7 @@ pub unsafe extern "C" fn P_SpawnMapThing(mthing: *mut mapthing_t) {
     }
 
     if mthing.r#type as c_int <= 4 {
-        let ps = std::ptr::addr_of_mut!(playerstarts[0]) as *mut mapthing_t;
+        let ps = std::ptr::addr_of_mut!(playerstarts[0]);
         *ps.add((mthing.r#type - 1) as usize) = *mthing;
         if deathmatch == 0 {
             P_SpawnPlayer(mthing as *mut mapthing_t);
@@ -874,7 +864,7 @@ pub unsafe extern "C" fn P_CheckMissileSpawn(th: *mut mobj_t) {
     th.x += th.momx >> 1;
     th.y += th.momy >> 1;
     th.z += th.momz >> 1;
-    if P_TryMove(th as *mut _ as *mut CffiMobj, th.x, th.y) == 0 {
+    if P_TryMove(th as *mut _, th.x, th.y) == 0 {
         P_ExplodeMissile(th as *mut mobj_t);
     }
 }
@@ -925,7 +915,7 @@ pub unsafe extern "C" fn P_SpawnMissile(
     let source = &*source;
     let dest = &*dest;
     let th = P_SpawnMobj(source.x, source.y, source.z + 4 * 8 * FRACUNIT, type_);
-    let info = (*th).info as *mut MobjInfo;
+    let info = (*th).info;
     if (*info).seesound != Sfx::None {
         S_StartSound(th as *mut c_void, (*info).seesound as c_int);
     }
@@ -961,14 +951,14 @@ pub unsafe extern "C" fn P_SpawnMissile(
 pub unsafe extern "C" fn P_SpawnPlayerMissile(source: *mut mobj_t, type_: c_int) {
     let source = &mut *source;
     let mut an = source.angle;
-    let mut slope = P_AimLineAttack(source as *mut _ as *mut CffiMobj, an, 16 * 64 * FRACUNIT);
+    let mut slope = P_AimLineAttack(source as *mut _, an, 16 * 64 * FRACUNIT);
 
     if linetarget.is_null() {
         an = an.wrapping_add(1 << 26);
-        slope = P_AimLineAttack(source as *mut _ as *mut CffiMobj, an, 16 * 64 * FRACUNIT);
+        slope = P_AimLineAttack(source as *mut _, an, 16 * 64 * FRACUNIT);
         if linetarget.is_null() {
             an = an.wrapping_sub(2 << 26);
-            slope = P_AimLineAttack(source as *mut _ as *mut CffiMobj, an, 16 * 64 * FRACUNIT);
+            slope = P_AimLineAttack(source as *mut _, an, 16 * 64 * FRACUNIT);
             if linetarget.is_null() {
                 an = source.angle;
                 slope = 0;
@@ -981,7 +971,7 @@ pub unsafe extern "C" fn P_SpawnPlayerMissile(source: *mut mobj_t, type_: c_int)
     let z = source.z + 4 * 8 * FRACUNIT;
 
     let th = P_SpawnMobj(x, y, z, type_);
-    let info = (*th).info as *mut MobjInfo;
+    let info = (*th).info;
     if (*info).seesound != Sfx::None {
         S_StartSound(th as *mut c_void, (*info).seesound as c_int);
     }

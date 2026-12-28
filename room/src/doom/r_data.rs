@@ -31,6 +31,8 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::c_ffi::spritedef_t;
+use crate::doom::v_video::{column_t, patch_t};
 use crate::i_error;
 use std::ffi::{c_char, c_int, c_short, c_uint, c_ushort, c_void, CStr};
 
@@ -146,70 +148,6 @@ struct texture_t {
     patchcount: i16,
     /// First patch descriptor; additional patches follow contiguously.
     patches: texpatch_t,
-}
-
-/// Patch graphic header, matching the WAD `patch_t` struct (packed, C layout).
-///
-/// Corresponds to `patch_t` in `r_local.h`.  Immediately after the four
-/// header fields, `width` 32-bit column offsets follow (the `columnofs[]`
-/// array), then the column data itself.
-#[repr(C, packed)]
-#[derive(Clone, Copy)]
-pub struct patch_t {
-    /// Width of the patch in pixels.
-    pub width: i16,
-    /// Height of the patch in pixels.
-    pub height: i16,
-    /// Horizontal draw offset from the patch origin, in pixels.
-    pub leftoffset: i16,
-    /// Vertical draw offset from the patch origin, in pixels.
-    pub topoffset: i16,
-}
-
-/// Single run of opaque pixels within a column (a "post"), packed C layout.
-///
-/// Corresponds to `post_t` in `r_local.h`.  A column is a sequence of posts
-/// terminated by a `topdelta` value of `0xff`.  The actual pixel data follows
-/// immediately after the two-byte header (one byte of padding before the
-/// pixels and one byte of padding after).
-#[repr(C, packed)]
-#[derive(Clone, Copy)]
-pub struct post_t {
-    /// Row offset from the top of the texture column where this post begins.
-    pub topdelta: u8,
-    /// Number of pixels in this post.
-    pub length: u8,
-}
-
-/// Alias for `post_t`; used interchangeably in the C source as `column_t`.
-pub type column_t = post_t;
-
-/// Per-rotation frame data for one sprite animation frame (C layout).
-///
-/// Corresponds to `spriteframe_t` in `r_local.h`.  `lump[r]` is the WAD
-/// lump offset from `firstspritelump` for rotation `r`; `flip[r]` is non-zero
-/// if that rotation should be drawn mirrored.
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct spriteframe_t {
-    /// Non-zero if the sprite has per-rotation variants; 0 for a single view.
-    pub rotate: c_int,
-    /// Lump offsets (from `firstspritelump`) for each of the 8 rotations.
-    pub lump: [c_short; 8],
-    /// Mirror flags for each rotation (non-zero = draw flipped).
-    pub flip: [u8; 8],
-}
-
-/// Sprite definition holding all animation frames for one sprite class (C layout).
-///
-/// Corresponds to `spritedef_t` in `r_local.h`.  `spriteframes` points to a
-/// heap-allocated array of `numframes` `spriteframe_t` entries.
-#[repr(C)]
-struct spritedef_t {
-    /// Number of animation frames.
-    pub numframes: c_int,
-    /// Heap-allocated array of frame descriptors, length `numframes`.
-    pub spriteframes: *mut spriteframe_t,
 }
 
 // ---------------------------------------------------------------------------

@@ -21,11 +21,12 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::c_ffi::spritedef_t;
 use crate::doom::d_player::MAXPLAYERS;
 use crate::doom::g_game::{ga_nothing, ga_worlddone, GS_FINALE};
 use crate::doom::r_things::FF_FRAMEMASK;
 use crate::doom::sounds::Sfx;
-use std::ffi::{c_char, c_int, c_short, c_uint};
+use std::ffi::{c_char, c_int, c_uint};
 use std::ptr;
 
 use crate::c_write;
@@ -169,29 +170,6 @@ const CC_HERO: *mut c_char = c"OUR HERO".as_ptr().cast_mut();
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
-
-/// Mirrors the C `spriteframe_t` structure from `r_things.h`.
-///
-/// `rotate` is non-zero if the sprite has rotations.  `lump` gives the WAD
-/// lump number for each of the 8 rotation angles; `flip` indicates whether
-/// each angle should be drawn mirrored.
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct spriteframe_t {
-    pub rotate: c_int,
-    pub lump: [c_short; 8],
-    pub flip: [u8; 8],
-}
-
-/// Mirrors the C `spritedef_t` structure from `r_things.h`.
-///
-/// Describes all frames for a single sprite.  `spriteframes` points to an
-/// array of `numframes` [`spriteframe_t`] entries.
-#[repr(C)]
-struct spritedef_t {
-    pub numframes: c_int,
-    pub spriteframes: *mut spriteframe_t,
-}
 
 /// The three stages a finale sequence passes through in order.
 ///

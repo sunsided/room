@@ -32,8 +32,8 @@ use std::ffi::{c_int, c_short, c_uchar, c_void};
 use std::ptr;
 
 use super::m_fixed::{angle_t, fixed_t, FixedMul, FRACBITS};
-use super::r_bsp::drawseg_t;
 use super::tables::{self, ANG180, ANG90, ANGLETOFINESHIFT};
+use crate::doom::c_ffi::drawseg_t;
 
 // ---------------------------------------------------------------------------
 // Constants

@@ -46,16 +46,17 @@ fn abs(x: c_int) -> c_int {
     }
 }
 
-use crate::doom::c_ffi::{line_t, sector_t, vertex_t, LinedefFlag, MAPBLOCKSHIFT};
+use crate::doom::c_ffi::mobj_t;
+use crate::doom::c_ffi::{line_t, sector_t, slopetype_t, vertex_t, LinedefFlag, MAPBLOCKSHIFT};
 use crate::doom::d_loop::gametic;
 use crate::doom::d_player::{players, PlayerT, PspdefT, MAXPLAYERS};
 use crate::doom::doomstat::{gamemode, gameversion};
 use crate::doom::info::{
-    mobjinfo, MobjInfo, State, MF_AMBUSH, MF_CORPSE, MF_FLOAT, MF_INFLOAT, MF_JUSTATTACKED,
-    MF_JUSTHIT, MF_SHADOW, MF_SHOOTABLE, MF_SKULLFLY, MF_SOLID, MT_ARACHPLAZ, MT_BABY,
-    MT_BOSSTARGET, MT_BRUISER, MT_BRUISERSHOT, MT_CYBORG, MT_FATSHOT, MT_FATSO, MT_FIRE, MT_HEAD,
-    MT_HEADSHOT, MT_KNIGHT, MT_PAIN, MT_ROCKET, MT_SERGEANT, MT_SHADOWS, MT_SKULL, MT_SMOKE,
-    MT_SPAWNFIRE, MT_SPAWNSHOT, MT_SPIDER, MT_TRACER, MT_TROOP, MT_TROOPSHOT, MT_UNDEAD, MT_VILE,
+    mobjinfo, MobjInfo, MF_AMBUSH, MF_CORPSE, MF_FLOAT, MF_INFLOAT, MF_JUSTATTACKED, MF_JUSTHIT,
+    MF_SHADOW, MF_SHOOTABLE, MF_SKULLFLY, MF_SOLID, MT_ARACHPLAZ, MT_BABY, MT_BOSSTARGET,
+    MT_BRUISER, MT_BRUISERSHOT, MT_CYBORG, MT_FATSHOT, MT_FATSO, MT_FIRE, MT_HEAD, MT_HEADSHOT,
+    MT_KNIGHT, MT_PAIN, MT_ROCKET, MT_SERGEANT, MT_SHADOWS, MT_SKULL, MT_SMOKE, MT_SPAWNFIRE,
+    MT_SPAWNSHOT, MT_SPIDER, MT_TRACER, MT_TROOP, MT_TROOPSHOT, MT_UNDEAD, MT_VILE,
     S_BRAINEXPLODE1, S_NULL, S_VILE_HEAL1,
 };
 use crate::doom::m_fixed::FRACUNIT;
@@ -77,16 +78,12 @@ use crate::doom::p_mobj::{
 use crate::doom::p_setup::{bmaporgx, bmaporgy, sides};
 use crate::doom::p_sight::P_CheckSight;
 use crate::doom::p_switch::P_UseSpecialLine;
-use crate::doom::p_telept::mobj_t;
-use crate::doom::tables::{ANG180, ANG270, ANG90, ANGLETOFINESHIFT};
-use crate::i_error;
-/// Alias for the `c_ffi`-module `mobj_t` used in pointer casts when calling C-facing functions
-/// that expect that specific type definition.
-type CffiMobj = crate::doom::c_ffi::mobj_t;
 use crate::doom::p_tick::{thinker_t, thinkercap};
 use crate::doom::r_main::{validcount, R_PointToAngle2};
 use crate::doom::s_sound::S_StartSound;
 use crate::doom::tables::{finecosine, finesine};
+use crate::doom::tables::{ANG180, ANG270, ANG90, ANGLETOFINESHIFT};
+use crate::i_error;
 
 /// Eight-direction movement type used by the monster pathfinding code; mirrors C `dirtype_t`.
 type dirtype_t = c_int;
@@ -127,11 +124,6 @@ use crate::doom::g_game::{gameepisode, gamemap, gameskill, netgame, playeringame
 use crate::doom::p_doors::EV_DoDoor;
 use crate::doom::p_floor::EV_DoFloor;
 use crate::doom::p_pspr::A_ReFire;
-
-/// Type alias used when casting a `line_t` pointer for `EV_DoDoor`/`EV_DoFloor` calls that
-/// require the `p_lights` module's `line_t` definition; all `line_t` variants share an
-/// identical `#[repr(C)]` layout so the cast is safe.
-type PLineThing = crate::doom::p_lights::line_t;
 
 /// Lookup table mapping each of the eight directions to its 180-degree opposite, with
 /// `DI_NODIR` mapping to `DI_NODIR`; indexed by `dirtype_t` in `P_NewChaseDir`.
@@ -185,10 +177,10 @@ pub unsafe extern "C" fn P_RecursiveSound(sec: *mut sector_t, soundblocks: c_int
     }
     (*sec).validcount = validcount;
     (*sec).soundtraversed = soundblocks + 1 as c_int;
-    (*sec).soundtarget = soundtarget as *mut c_void;
+    (*sec).soundtarget = soundtarget;
     i = 0 as c_int;
     while i < (*sec).linecount {
-        check = *(*sec).lines.offset(i as isize) as *mut line_t;
+        check = *(*sec).lines.offset(i as isize);
         if (*check).flags as c_int & LinedefFlag::TWOSIDED as c_int != 0 {
             P_LineOpening(check);
             if openrange > 0 as c_int {
@@ -226,7 +218,7 @@ pub unsafe extern "C" fn P_RecursiveSound(sec: *mut sector_t, soundblocks: c_int
 pub unsafe extern "C" fn P_NoiseAlert(target: *mut mobj_t, emmiter: *mut mobj_t) {
     soundtarget = target;
     validcount += 1;
-    P_RecursiveSound((*(*emmiter).subsector).sector as *mut sector_t, 0 as c_int);
+    P_RecursiveSound((*(*emmiter).subsector).sector, 0 as c_int);
 }
 /// Returns `TRUE` when `actor`'s target is within melee striking range and line of sight.
 ///
@@ -245,7 +237,7 @@ pub unsafe extern "C" fn P_CheckMeleeRange(actor: *mut mobj_t) -> Boolean {
     }
     let pl: *mut mobj_t = (*actor).target;
     let dist: fixed_t = P_AproxDistance((*pl).x - (*actor).x, (*pl).y - (*actor).y);
-    if dist >= MELEERANGE - 20 as c_int * FRACUNIT + (*((*pl).info as *mut MobjInfo)).radius {
+    if dist >= MELEERANGE - 20 as c_int * FRACUNIT + (*(*pl).info).radius {
         return Boolean::FALSE;
     }
     if P_CheckSight(actor, (*actor).target) == 0 {
@@ -287,30 +279,29 @@ pub unsafe extern "C" fn P_CheckMissileRange(actor: *mut mobj_t) -> Boolean {
         (*actor).y - (*(*actor).target).y,
     ) as c_int
         - 64 as c_int * FRACUNIT) as fixed_t;
-    if (*((*actor).info as *mut MobjInfo)).meleestate == 0 {
+    if (*(*actor).info).meleestate == 0 {
         dist -= 128 as c_int * FRACUNIT;
     }
     dist >>= 16 as c_int;
-    if (*actor).mobjtype as c_uint == MT_VILE as c_int as c_uint && dist > 14 as c_int * 64 as c_int
-    {
+    if (*actor).type_ as c_uint == MT_VILE as c_int as c_uint && dist > 14 as c_int * 64 as c_int {
         return Boolean::FALSE;
     }
-    if (*actor).mobjtype as c_uint == MT_UNDEAD as c_int as c_uint {
+    if (*actor).type_ as c_uint == MT_UNDEAD as c_int as c_uint {
         if dist < 196 as c_int {
             return Boolean::FALSE;
         }
         dist >>= 1 as c_int;
     }
-    if (*actor).mobjtype as c_uint == MT_CYBORG as c_int as c_uint
-        || (*actor).mobjtype as c_uint == MT_SPIDER as c_int as c_uint
-        || (*actor).mobjtype as c_uint == MT_SKULL as c_int as c_uint
+    if (*actor).type_ as c_uint == MT_CYBORG as c_int as c_uint
+        || (*actor).type_ as c_uint == MT_SPIDER as c_int as c_uint
+        || (*actor).type_ as c_uint == MT_SKULL as c_int as c_uint
     {
         dist >>= 1 as c_int;
     }
     if dist > 200 as c_int {
         dist = 200 as c_int as fixed_t;
     }
-    if (*actor).mobjtype as c_uint == MT_CYBORG as c_int as c_uint && dist > 160 as c_int {
+    if (*actor).type_ as c_uint == MT_CYBORG as c_int as c_uint && dist > 160 as c_int {
         dist = 160 as c_int as fixed_t;
     }
     if P_Random() < dist {
@@ -374,11 +365,11 @@ pub unsafe extern "C" fn P_Move(actor: *mut mobj_t) -> Boolean {
     if (*actor).movedir as c_uint >= 8 as c_uint {
         i_error!("Weird actor->movedir!");
     }
-    let tryx: fixed_t = (*actor).x
-        + (*((*actor).info as *mut MobjInfo)).speed as fixed_t * xspeed[(*actor).movedir as usize];
-    let tryy: fixed_t = (*actor).y
-        + (*((*actor).info as *mut MobjInfo)).speed as fixed_t * yspeed[(*actor).movedir as usize];
-    let try_ok: Boolean = Boolean::from_raw(P_TryMove(actor as *mut CffiMobj, tryx, tryy));
+    let tryx: fixed_t =
+        (*actor).x + (*(*actor).info).speed as fixed_t * xspeed[(*actor).movedir as usize];
+    let tryy: fixed_t =
+        (*actor).y + (*(*actor).info).speed as fixed_t * yspeed[(*actor).movedir as usize];
+    let try_ok: Boolean = Boolean::from_raw(P_TryMove(actor, tryx, tryy));
     if try_ok.is_false() {
         if (*actor).flags & MF_FLOAT as c_int != 0 && floatok != 0 {
             if (*actor).z < tmfloorz {
@@ -401,12 +392,7 @@ pub unsafe extern "C" fn P_Move(actor: *mut mobj_t) -> Boolean {
                 break;
             }
             ld = spechit[numspechit as usize];
-            if P_UseSpecialLine(
-                actor as *mut c_void,
-                ld as *mut crate::doom::p_lights::line_t,
-                0 as c_int,
-            ) != 0
-            {
+            if P_UseSpecialLine(actor as *mut c_void, ld, 0 as c_int) != 0 {
                 good = Boolean::TRUE;
             }
         }
@@ -582,27 +568,27 @@ pub unsafe extern "C" fn P_LookForPlayers(actor: *mut mobj_t, allaround: Boolean
                 }
                 player = (&raw mut players as *mut PlayerT).offset((*actor).lastlook as isize);
                 if (*player).health > 0 as c_int {
-                    let sight = P_CheckSight(actor, (*player).mo as *mut mobj_t);
+                    let sight = P_CheckSight(actor, (*player).mo);
                     if sight != 0 {
                         if allaround.is_false() {
                             an = R_PointToAngle2(
                                 (*actor).x,
                                 (*actor).y,
-                                (*((*player).mo as *mut mobj_t)).x,
-                                (*((*player).mo as *mut mobj_t)).y,
+                                (*(*player).mo).x,
+                                (*(*player).mo).y,
                             )
                             .wrapping_sub((*actor).angle);
                             if an > ANG90 as angle_t && an < ANG270 {
                                 dist = P_AproxDistance(
-                                    (*((*player).mo as *mut mobj_t)).x - (*actor).x,
-                                    (*((*player).mo as *mut mobj_t)).y - (*actor).y,
+                                    (*(*player).mo).x - (*actor).x,
+                                    (*(*player).mo).y - (*actor).y,
                                 );
                                 if dist > MELEERANGE {
                                     break 's_20;
                                 }
                             }
                         }
-                        (*actor).target = (*player).mo as *mut mobj_t;
+                        (*actor).target = (*player).mo;
                         return Boolean::TRUE;
                     }
                 }
@@ -638,9 +624,9 @@ pub unsafe extern "C" fn A_KeenDie(mo: *mut mobj_t) {
         tag: 0,
         sidenum: [0; 2],
         bbox: [0; 4],
-        slopetype: 0,
-        frontsector: std::ptr::null_mut::<c_void>(),
-        backsector: std::ptr::null_mut::<c_void>(),
+        slopetype: slopetype_t::ST_HORIZONTAL,
+        frontsector: std::ptr::null_mut(),
+        backsector: std::ptr::null_mut(),
         validcount: 0,
         specialdata: std::ptr::null_mut::<c_void>(),
     };
@@ -657,7 +643,7 @@ pub unsafe extern "C" fn A_KeenDie(mo: *mut mobj_t) {
         {
             mo2 = th as *mut mobj_t;
             if mo2 != mo
-                && (*mo2).mobjtype as c_uint == (*mo).mobjtype as c_uint
+                && (*mo2).type_ as c_uint == (*mo).type_ as c_uint
                 && (*mo2).health > 0 as c_int
             {
                 return;
@@ -666,7 +652,7 @@ pub unsafe extern "C" fn A_KeenDie(mo: *mut mobj_t) {
         th = (*th).next;
     }
     junk.tag = 666 as c_short;
-    EV_DoDoor(&mut junk as *mut line_t as *mut PLineThing, vld_open);
+    EV_DoDoor(&mut junk as *mut line_t, vld_open);
 }
 /// State-machine action: monster idle look, waiting to spot a player.
 ///
@@ -683,7 +669,7 @@ pub unsafe extern "C" fn A_KeenDie(mo: *mut mobj_t) {
 #[no_mangle]
 pub unsafe extern "C" fn A_Look(actor: *mut mobj_t) {
     (*actor).threshold = 0 as c_int;
-    let targ: *mut mobj_t = (*(*(*actor).subsector).sector).soundtarget as *mut mobj_t;
+    let targ: *mut mobj_t = (*(*(*actor).subsector).sector).soundtarget;
     '_seeyou: {
         if !targ.is_null() && (*targ).flags & MF_SHOOTABLE as c_int != 0 {
             (*actor).target = targ;
@@ -699,26 +685,23 @@ pub unsafe extern "C" fn A_Look(actor: *mut mobj_t) {
             return;
         }
     }
-    if (*((*actor).info as *mut MobjInfo)).seesound != Sfx::None {
-        let sound = match (*((*actor).info as *mut MobjInfo)).seesound {
+    if (*(*actor).info).seesound != Sfx::None {
+        let sound = match (*(*actor).info).seesound {
             Sfx::Posit1 | Sfx::Posit2 | Sfx::Posit3 => {
                 Sfx::Posit1 as c_int + P_Random() % 3 as c_int
             }
             Sfx::Bgsit1 | Sfx::Bgsit2 => Sfx::Bgsit1 as c_int + P_Random() % 2 as c_int,
             s => s as c_int,
         };
-        if (*actor).mobjtype as c_uint == MT_SPIDER as c_int as c_uint
-            || (*actor).mobjtype as c_uint == MT_CYBORG as c_int as c_uint
+        if (*actor).type_ as c_uint == MT_SPIDER as c_int as c_uint
+            || (*actor).type_ as c_uint == MT_CYBORG as c_int as c_uint
         {
             S_StartSound(std::ptr::null_mut::<c_void>(), sound);
         } else {
             S_StartSound(actor as *mut c_void, sound);
         }
     }
-    P_SetMobjState(
-        actor,
-        (*((*actor).info as *mut MobjInfo)).seestate as statenum_t,
-    );
+    P_SetMobjState(actor, (*(*actor).info).seestate as statenum_t);
 }
 /// State-machine action: monster actively chases its target and attacks when able.
 ///
@@ -767,10 +750,7 @@ pub unsafe extern "C" fn A_Chase(actor: *mut mobj_t) {
         if P_LookForPlayers(actor, Boolean::TRUE).is_truthy() {
             return;
         }
-        P_SetMobjState(
-            actor,
-            (*((*actor).info as *mut MobjInfo)).spawnstate as statenum_t,
-        );
+        P_SetMobjState(actor, (*(*actor).info).spawnstate as statenum_t);
         return;
     }
     if (*actor).flags & MF_JUSTATTACKED as c_int != 0 {
@@ -780,29 +760,20 @@ pub unsafe extern "C" fn A_Chase(actor: *mut mobj_t) {
         }
         return;
     }
-    if (*((*actor).info as *mut MobjInfo)).meleestate != 0 && P_CheckMeleeRange(actor).is_truthy() {
-        if (*((*actor).info as *mut MobjInfo)).attacksound != Sfx::None {
-            S_StartSound(
-                actor as *mut c_void,
-                (*((*actor).info as *mut MobjInfo)).attacksound as c_int,
-            );
+    if (*(*actor).info).meleestate != 0 && P_CheckMeleeRange(actor).is_truthy() {
+        if (*(*actor).info).attacksound != Sfx::None {
+            S_StartSound(actor as *mut c_void, (*(*actor).info).attacksound as c_int);
         }
-        P_SetMobjState(
-            actor,
-            (*((*actor).info as *mut MobjInfo)).meleestate as statenum_t,
-        );
+        P_SetMobjState(actor, (*(*actor).info).meleestate as statenum_t);
         return;
     }
-    if (*((*actor).info as *mut MobjInfo)).missilestate != 0
+    if (*(*actor).info).missilestate != 0
         && !((gameskill as c_int) < sk_nightmare as c_int
             && fastparm == 0
             && (*actor).movecount != 0)
         && P_CheckMissileRange(actor).is_truthy()
     {
-        P_SetMobjState(
-            actor,
-            (*((*actor).info as *mut MobjInfo)).missilestate as statenum_t,
-        );
+        P_SetMobjState(actor, (*(*actor).info).missilestate as statenum_t);
         (*actor).flags |= MF_JUSTATTACKED as c_int;
         return;
     }
@@ -817,11 +788,8 @@ pub unsafe extern "C" fn A_Chase(actor: *mut mobj_t) {
     if (*actor).movecount < 0 as c_int || P_Move(actor).is_false() {
         P_NewChaseDir(actor);
     }
-    if (*((*actor).info as *mut MobjInfo)).activesound != Sfx::None && P_Random() < 3 as c_int {
-        S_StartSound(
-            actor as *mut c_void,
-            (*((*actor).info as *mut MobjInfo)).activesound as c_int,
-        );
+    if (*(*actor).info).activesound != Sfx::None && P_Random() < 3 as c_int {
+        S_StartSound(actor as *mut c_void, (*(*actor).info).activesound as c_int);
     }
 }
 /// Turns `actor` to face its `target` and clears the `MF_AMBUSH` flag.
@@ -868,13 +836,12 @@ pub unsafe extern "C" fn A_PosAttack(actor: *mut mobj_t) {
     }
     A_FaceTarget(actor);
     angle = (*actor).angle as c_int;
-    let slope: c_int =
-        P_AimLineAttack(actor as *mut CffiMobj, angle as angle_t, MISSILERANGE) as c_int;
+    let slope: c_int = P_AimLineAttack(actor, angle as angle_t, MISSILERANGE) as c_int;
     S_StartSound(actor as *mut c_void, Sfx::Pistol as c_int);
     angle = angle.wrapping_add((P_Random() - P_Random()) << 20 as c_int);
     let damage: c_int = (P_Random() % 5 as c_int + 1 as c_int) * 3 as c_int;
     P_LineAttack(
-        actor as *mut CffiMobj,
+        actor,
         angle as angle_t,
         MISSILERANGE,
         slope as fixed_t,
@@ -903,14 +870,13 @@ pub unsafe extern "C" fn A_SPosAttack(actor: *mut mobj_t) {
     S_StartSound(actor as *mut c_void, Sfx::Shotgn as c_int);
     A_FaceTarget(actor);
     let bangle: c_int = (*actor).angle as c_int;
-    let slope: c_int =
-        P_AimLineAttack(actor as *mut CffiMobj, bangle as angle_t, MISSILERANGE) as c_int;
+    let slope: c_int = P_AimLineAttack(actor, bangle as angle_t, MISSILERANGE) as c_int;
     i = 0 as c_int;
     while i < 3 as c_int {
         angle = bangle.wrapping_add((P_Random() - P_Random()) << 20 as c_int);
         damage = (P_Random() % 5 as c_int + 1 as c_int) * 3 as c_int;
         P_LineAttack(
-            actor as *mut CffiMobj,
+            actor,
             angle as angle_t,
             MISSILERANGE,
             slope as fixed_t,
@@ -936,12 +902,11 @@ pub unsafe extern "C" fn A_CPosAttack(actor: *mut mobj_t) {
     S_StartSound(actor as *mut c_void, Sfx::Shotgn as c_int);
     A_FaceTarget(actor);
     let bangle: c_int = (*actor).angle as c_int;
-    let slope: c_int =
-        P_AimLineAttack(actor as *mut CffiMobj, bangle as angle_t, MISSILERANGE) as c_int;
+    let slope: c_int = P_AimLineAttack(actor, bangle as angle_t, MISSILERANGE) as c_int;
     let angle: c_int = bangle.wrapping_add((P_Random() - P_Random()) << 20 as c_int);
     let damage: c_int = (P_Random() % 5 as c_int + 1 as c_int) * 3 as c_int;
     P_LineAttack(
-        actor as *mut CffiMobj,
+        actor,
         angle as angle_t,
         MISSILERANGE,
         slope as fixed_t,
@@ -967,10 +932,7 @@ pub unsafe extern "C" fn A_CPosRefire(actor: *mut mobj_t) {
         || (*(*actor).target).health <= 0 as c_int
         || P_CheckSight(actor, (*actor).target) == 0
     {
-        P_SetMobjState(
-            actor,
-            (*((*actor).info as *mut MobjInfo)).seestate as statenum_t,
-        );
+        P_SetMobjState(actor, (*(*actor).info).seestate as statenum_t);
     }
 }
 /// Refire check for the Spider Mastermind: keeps firing unless the target is gone or hidden.
@@ -991,10 +953,7 @@ pub unsafe extern "C" fn A_SpidRefire(actor: *mut mobj_t) {
         || (*(*actor).target).health <= 0 as c_int
         || P_CheckSight(actor, (*actor).target) == 0
     {
-        P_SetMobjState(
-            actor,
-            (*((*actor).info as *mut MobjInfo)).seestate as statenum_t,
-        );
+        P_SetMobjState(actor, (*(*actor).info).seestate as statenum_t);
     }
 }
 /// Attack action for the Arachnotron: launches one `MT_ARACHPLAZ` plasma ball.
@@ -1193,15 +1152,12 @@ pub unsafe extern "C" fn A_Tracer(actor: *mut mobj_t) {
     }
     exact = (*actor).angle >> ANGLETOFINESHIFT;
     (*actor).momx = FixedMul(
-        (*((*actor).info as *mut MobjInfo)).speed as fixed_t,
+        (*(*actor).info).speed as fixed_t,
         *finecosine.0.add(exact as usize),
     );
-    (*actor).momy = FixedMul(
-        (*((*actor).info as *mut MobjInfo)).speed as fixed_t,
-        finesine[exact as usize],
-    );
+    (*actor).momy = FixedMul((*(*actor).info).speed as fixed_t, finesine[exact as usize]);
     dist = P_AproxDistance((*dest).x - (*actor).x, (*dest).y - (*actor).y);
-    dist = (dist as c_int / (*((*actor).info as *mut MobjInfo)).speed) as fixed_t;
+    dist = (dist as c_int / (*(*actor).info).speed) as fixed_t;
     if dist < 1 as c_int {
         dist = 1 as c_int as fixed_t;
     }
@@ -1280,11 +1236,10 @@ pub unsafe extern "C" fn PIT_VileCheck(thing: *mut mobj_t) -> Boolean {
     if (*thing).tics != -1 as c_int {
         return Boolean::TRUE;
     }
-    if (*((*thing).info as *mut MobjInfo)).raisestate == S_NULL as c_int {
+    if (*(*thing).info).raisestate == S_NULL as c_int {
         return Boolean::TRUE;
     }
-    let maxdist: c_int =
-        (*((*thing).info as *mut MobjInfo)).radius + mobjinfo[MT_VILE as c_int as usize].radius;
+    let maxdist: c_int = (*(*thing).info).radius + mobjinfo[MT_VILE as c_int as usize].radius;
     if ((*thing).x as c_int - viletryx as c_int).abs() > maxdist
         || ((*thing).y as c_int - viletryy as c_int).abs() > maxdist
     {
@@ -1294,11 +1249,8 @@ pub unsafe extern "C" fn PIT_VileCheck(thing: *mut mobj_t) -> Boolean {
     (*corpsehit).momy = 0 as c_int as fixed_t;
     (*corpsehit).momx = (*corpsehit).momy;
     (*corpsehit).height <<= 2 as c_int;
-    let check: Boolean = Boolean::from_raw(P_CheckPosition(
-        corpsehit as *mut CffiMobj,
-        (*corpsehit).x,
-        (*corpsehit).y,
-    ));
+    let check: Boolean =
+        Boolean::from_raw(P_CheckPosition(corpsehit, (*corpsehit).x, (*corpsehit).y));
     (*corpsehit).height >>= 2 as c_int;
     if check.is_false() {
         return Boolean::TRUE;
@@ -1334,12 +1286,10 @@ pub unsafe extern "C" fn A_VileChase(actor: *mut mobj_t) {
     let temp: *mut mobj_t;
 
     if (*actor).movedir != DI_NODIR as c_int {
-        viletryx = (*actor).x
-            + (*((*actor).info as *mut MobjInfo)).speed as fixed_t
-                * xspeed[(*actor).movedir as usize];
-        viletryy = (*actor).y
-            + (*((*actor).info as *mut MobjInfo)).speed as fixed_t
-                * yspeed[(*actor).movedir as usize];
+        viletryx =
+            (*actor).x + (*(*actor).info).speed as fixed_t * xspeed[(*actor).movedir as usize];
+        viletryy =
+            (*actor).y + (*(*actor).info).speed as fixed_t * yspeed[(*actor).movedir as usize];
         xl = (viletryx as c_int - bmaporgx as c_int - 32 as c_int * FRACUNIT * 2 as c_int)
             >> MAPBLOCKSHIFT;
         xh = (viletryx as c_int - bmaporgx as c_int + 32 as c_int * FRACUNIT * 2 as c_int)
@@ -1358,7 +1308,7 @@ pub unsafe extern "C" fn A_VileChase(actor: *mut mobj_t) {
                     by,
                     Some(core::mem::transmute::<
                         unsafe extern "C" fn(*mut mobj_t) -> Boolean,
-                        unsafe extern "C" fn(*mut CffiMobj) -> c_uint,
+                        unsafe extern "C" fn(*mut mobj_t) -> c_uint,
                     >(PIT_VileCheck)),
                 ) == 0
                 {
@@ -1368,7 +1318,7 @@ pub unsafe extern "C" fn A_VileChase(actor: *mut mobj_t) {
                     (*actor).target = temp;
                     P_SetMobjState(actor, S_VILE_HEAL1);
                     S_StartSound(corpsehit as *mut c_void, Sfx::Slop as c_int);
-                    info = (*corpsehit).info as *mut MobjInfo;
+                    info = (*corpsehit).info;
                     P_SetMobjState(corpsehit, (*info).raisestate as statenum_t);
                     (*corpsehit).height <<= 2 as c_int;
                     (*corpsehit).flags = (*info).flags;
@@ -1433,11 +1383,11 @@ pub unsafe extern "C" fn A_Fire(actor: *mut mobj_t) {
         return;
     }
     let an: c_uint = ((*dest).angle >> ANGLETOFINESHIFT) as c_uint;
-    P_UnsetThingPosition(actor as *mut CffiMobj);
+    P_UnsetThingPosition(actor);
     (*actor).x = (*dest).x + FixedMul(24 as fixed_t * FRACUNIT, *finecosine.0.add(an as usize));
     (*actor).y = (*dest).y + FixedMul(24 as fixed_t * FRACUNIT, finesine[an as usize]);
     (*actor).z = (*dest).z;
-    P_SetThingPosition(actor as *mut CffiMobj);
+    P_SetThingPosition(actor);
 }
 /// Archvile attack setup: spawns the `MT_FIRE` hellfire object at the target's location.
 ///
@@ -1493,7 +1443,7 @@ pub unsafe extern "C" fn A_VileAttack(actor: *mut mobj_t) {
     S_StartSound(actor as *mut c_void, Sfx::Barexp as c_int);
     P_DamageMobj((*actor).target, actor, actor, 20 as c_int);
     (*(*actor).target).momz =
-        (1000 as c_int * FRACUNIT / (*((*(*actor).target).info as *mut MobjInfo)).mass) as fixed_t;
+        (1000 as c_int * FRACUNIT / (*(*(*actor).target).info).mass) as fixed_t;
     let an: c_int = ((*actor).angle >> ANGLETOFINESHIFT) as c_int;
     let fire: *mut mobj_t = (*actor).tracer;
     if fire.is_null() {
@@ -1502,7 +1452,7 @@ pub unsafe extern "C" fn A_VileAttack(actor: *mut mobj_t) {
     (*fire).x =
         (*(*actor).target).x - FixedMul(24 as fixed_t * FRACUNIT, *finecosine.0.add(an as usize));
     (*fire).y = (*(*actor).target).y - FixedMul(24 as fixed_t * FRACUNIT, finesine[an as usize]);
-    P_RadiusAttack(fire as *mut CffiMobj, actor as *mut CffiMobj, 70 as c_int);
+    P_RadiusAttack(fire, actor, 70 as c_int);
 }
 /// Mancubus raise/taunt: faces the target and plays the attack preparation sound.
 ///
@@ -1533,13 +1483,10 @@ pub unsafe extern "C" fn A_FatAttack1(actor: *mut mobj_t) {
     (*mo).angle = (*mo).angle.wrapping_add(FATSPREAD as angle_t);
     let an: c_int = ((*mo).angle >> ANGLETOFINESHIFT) as c_int;
     (*mo).momx = FixedMul(
-        (*((*mo).info as *mut MobjInfo)).speed as fixed_t,
+        (*(*mo).info).speed as fixed_t,
         *finecosine.0.add(an as usize),
     );
-    (*mo).momy = FixedMul(
-        (*((*mo).info as *mut MobjInfo)).speed as fixed_t,
-        finesine[an as usize],
-    );
+    (*mo).momy = FixedMul((*(*mo).info).speed as fixed_t, finesine[an as usize]);
 }
 /// Mancubus attack phase 2: two `MT_FATSHOT` fireballs spread to the left.
 ///
@@ -1561,13 +1508,10 @@ pub unsafe extern "C" fn A_FatAttack2(actor: *mut mobj_t) {
         .wrapping_sub((FATSPREAD * 2 as c_int) as angle_t);
     let an: c_int = ((*mo).angle >> ANGLETOFINESHIFT) as c_int;
     (*mo).momx = FixedMul(
-        (*((*mo).info as *mut MobjInfo)).speed as fixed_t,
+        (*(*mo).info).speed as fixed_t,
         *finecosine.0.add(an as usize),
     );
-    (*mo).momy = FixedMul(
-        (*((*mo).info as *mut MobjInfo)).speed as fixed_t,
-        finesine[an as usize],
-    );
+    (*mo).momy = FixedMul((*(*mo).info).speed as fixed_t, finesine[an as usize]);
 }
 /// Mancubus attack phase 3: two `MT_FATSHOT` fireballs spread symmetrically ±FATSPREAD/2.
 ///
@@ -1591,26 +1535,20 @@ pub unsafe extern "C" fn A_FatAttack3(actor: *mut mobj_t) {
         .wrapping_sub((FATSPREAD / 2 as c_int) as angle_t);
     an = ((*mo).angle >> ANGLETOFINESHIFT) as c_int;
     (*mo).momx = FixedMul(
-        (*((*mo).info as *mut MobjInfo)).speed as fixed_t,
+        (*(*mo).info).speed as fixed_t,
         *finecosine.0.add(an as usize),
     );
-    (*mo).momy = FixedMul(
-        (*((*mo).info as *mut MobjInfo)).speed as fixed_t,
-        finesine[an as usize],
-    );
+    (*mo).momy = FixedMul((*(*mo).info).speed as fixed_t, finesine[an as usize]);
     mo = P_SpawnMissile(actor, target, MT_FATSHOT);
     (*mo).angle = (*mo)
         .angle
         .wrapping_add((FATSPREAD / 2 as c_int) as angle_t);
     an = ((*mo).angle >> ANGLETOFINESHIFT) as c_int;
     (*mo).momx = FixedMul(
-        (*((*mo).info as *mut MobjInfo)).speed as fixed_t,
+        (*(*mo).info).speed as fixed_t,
         *finecosine.0.add(an as usize),
     );
-    (*mo).momy = FixedMul(
-        (*((*mo).info as *mut MobjInfo)).speed as fixed_t,
-        finesine[an as usize],
-    );
+    (*mo).momy = FixedMul((*(*mo).info).speed as fixed_t, finesine[an as usize]);
 }
 /// Lost Soul charge attack: sets `MF_SKULLFLY` and launches the actor as a living missile.
 ///
@@ -1630,10 +1568,7 @@ pub unsafe extern "C" fn A_SkullAttack(actor: *mut mobj_t) {
     }
     let dest: *mut mobj_t = (*actor).target;
     (*actor).flags |= MF_SKULLFLY as c_int;
-    S_StartSound(
-        actor as *mut c_void,
-        (*((*actor).info as *mut MobjInfo)).attacksound as c_int,
-    );
+    S_StartSound(actor as *mut c_void, (*(*actor).info).attacksound as c_int);
     A_FaceTarget(actor);
     let an: angle_t = (*actor).angle >> ANGLETOFINESHIFT;
     (*actor).momx = FixedMul(SKULLSPEED, *finecosine.0.add(an as usize));
@@ -1674,7 +1609,7 @@ pub unsafe extern "C" fn A_PainShootSkull(actor: *mut mobj_t, angle: angle_t) {
             >(Some(
                 P_MobjThinker as unsafe extern "C" fn(*mut mobj_t) -> (),
             ))
-            && (*(currentthinker as *mut mobj_t)).mobjtype as c_uint == MT_SKULL as c_int as c_uint
+            && (*(currentthinker as *mut mobj_t)).type_ as c_uint == MT_SKULL as c_int as c_uint
         {
             count += 1;
         }
@@ -1685,15 +1620,13 @@ pub unsafe extern "C" fn A_PainShootSkull(actor: *mut mobj_t, angle: angle_t) {
     }
     let an: angle_t = angle >> ANGLETOFINESHIFT;
     let prestep: c_int = 4 as c_int * FRACUNIT
-        + 3 as c_int
-            * ((*((*actor).info as *mut MobjInfo)).radius
-                + mobjinfo[MT_SKULL as c_int as usize].radius)
+        + 3 as c_int * ((*(*actor).info).radius + mobjinfo[MT_SKULL as c_int as usize].radius)
             / 2 as c_int;
     let x: fixed_t = (*actor).x + FixedMul(prestep as fixed_t, *finecosine.0.add(an as usize));
     let y: fixed_t = (*actor).y + FixedMul(prestep as fixed_t, finesine[an as usize]);
     let z: fixed_t = ((*actor).z as c_int + 8 as c_int * FRACUNIT) as fixed_t;
     let newmobj: *mut mobj_t = P_SpawnMobj(x, y, z, MT_SKULL);
-    if P_TryMove(newmobj as *mut CffiMobj, (*newmobj).x, (*newmobj).y) == 0 {
+    if P_TryMove(newmobj, (*newmobj).x, (*newmobj).y) == 0 {
         P_DamageMobj(newmobj, actor, actor, 10000 as c_int);
         return;
     }
@@ -1739,14 +1672,14 @@ pub unsafe extern "C" fn A_PainDie(actor: *mut mobj_t) {
 /// `actor` must be non-null with a valid `info`. Called from C.
 #[no_mangle]
 pub unsafe extern "C" fn A_Scream(actor: *mut mobj_t) {
-    let sound = match (*((*actor).info as *mut MobjInfo)).deathsound {
+    let sound = match (*(*actor).info).deathsound {
         Sfx::None => return,
         Sfx::Podth1 | Sfx::Podth2 | Sfx::Podth3 => Sfx::Podth1 as c_int + P_Random() % 3 as c_int,
         Sfx::Bgdth1 | Sfx::Bgdth2 => Sfx::Bgdth1 as c_int + P_Random() % 2 as c_int,
         s => s as c_int,
     };
-    if (*actor).mobjtype as c_uint == MT_SPIDER as c_int as c_uint
-        || (*actor).mobjtype as c_uint == MT_CYBORG as c_int as c_uint
+    if (*actor).type_ as c_uint == MT_SPIDER as c_int as c_uint
+        || (*actor).type_ as c_uint == MT_CYBORG as c_int as c_uint
     {
         S_StartSound(std::ptr::null_mut::<c_void>(), sound);
     } else {
@@ -1769,11 +1702,8 @@ pub unsafe extern "C" fn A_XScream(actor: *mut mobj_t) {
 /// `actor` must be non-null with a valid `info`. Called from C.
 #[no_mangle]
 pub unsafe extern "C" fn A_Pain(actor: *mut mobj_t) {
-    if (*((*actor).info as *mut MobjInfo)).painsound != Sfx::None {
-        S_StartSound(
-            actor as *mut c_void,
-            (*((*actor).info as *mut MobjInfo)).painsound as c_int,
-        );
+    if (*(*actor).info).painsound != Sfx::None {
+        S_StartSound(actor as *mut c_void, (*(*actor).info).painsound as c_int);
     }
 }
 /// Clears `MF_SOLID` so the falling corpse can be walked over.
@@ -1796,11 +1726,7 @@ pub unsafe extern "C" fn A_Fall(actor: *mut mobj_t) {
 /// to `P_RadiusAttack`). Called from C.
 #[no_mangle]
 pub unsafe extern "C" fn A_Explode(thingy: *mut mobj_t) {
-    P_RadiusAttack(
-        thingy as *mut CffiMobj,
-        (*thingy).target as *mut CffiMobj,
-        128 as c_int,
-    );
+    P_RadiusAttack(thingy, (*thingy).target, 128 as c_int);
 }
 /// Determines whether the death of a monster of type `motype` should trigger episode-end effects.
 ///
@@ -1848,7 +1774,7 @@ unsafe extern "C" fn CheckBossEnd(motype: mobjtype_t) -> Boolean {
 ///
 /// # Safety
 ///
-/// `mo` must be non-null with a valid `mobjtype`. The thinker list and game-state globals
+/// `mo` must be non-null with a valid `type_`. The thinker list and game-state globals
 /// must be consistent. Called from C via state-machine action pointer.
 #[no_mangle]
 pub unsafe extern "C" fn A_BossDeath(mo: *mut mobj_t) {
@@ -1866,9 +1792,9 @@ pub unsafe extern "C" fn A_BossDeath(mo: *mut mobj_t) {
         tag: 0,
         sidenum: [0; 2],
         bbox: [0; 4],
-        slopetype: 0,
-        frontsector: std::ptr::null_mut::<c_void>(),
-        backsector: std::ptr::null_mut::<c_void>(),
+        slopetype: slopetype_t::ST_HORIZONTAL,
+        frontsector: std::ptr::null_mut(),
+        backsector: std::ptr::null_mut(),
         validcount: 0,
         specialdata: std::ptr::null_mut::<c_void>(),
     };
@@ -1877,12 +1803,12 @@ pub unsafe extern "C" fn A_BossDeath(mo: *mut mobj_t) {
         if gamemap != 7 as c_int {
             return;
         }
-        if (*mo).mobjtype as c_uint != MT_FATSO as c_int as c_uint
-            && (*mo).mobjtype as c_uint != MT_BABY as c_int as c_uint
+        if (*mo).type_ as c_uint != MT_FATSO as c_int as c_uint
+            && (*mo).type_ as c_uint != MT_BABY as c_int as c_uint
         {
             return;
         }
-    } else if CheckBossEnd((*mo).mobjtype).is_false() {
+    } else if CheckBossEnd((*mo).type_).is_false() {
         return;
     }
     let mut i: usize = 0;
@@ -1907,7 +1833,7 @@ pub unsafe extern "C" fn A_BossDeath(mo: *mut mobj_t) {
         {
             mo2 = th as *mut mobj_t;
             if mo2 != mo
-                && (*mo2).mobjtype as c_uint == (*mo).mobjtype as c_uint
+                && (*mo2).type_ as c_uint == (*mo).type_ as c_uint
                 && (*mo2).health > 0 as c_int
             {
                 return;
@@ -1917,17 +1843,14 @@ pub unsafe extern "C" fn A_BossDeath(mo: *mut mobj_t) {
     }
     if gamemode as c_uint == commercial as c_int as c_uint {
         if gamemap == 7 as c_int {
-            if (*mo).mobjtype as c_uint == MT_FATSO as c_int as c_uint {
+            if (*mo).type_ as c_uint == MT_FATSO as c_int as c_uint {
                 junk.tag = 666 as c_short;
-                EV_DoFloor(
-                    &mut junk as *mut line_t as *mut PLineThing,
-                    lowerFloorToLowest,
-                );
+                EV_DoFloor(&mut junk as *mut line_t, lowerFloorToLowest);
                 return;
             }
-            if (*mo).mobjtype as c_uint == MT_BABY as c_int as c_uint {
+            if (*mo).type_ as c_uint == MT_BABY as c_int as c_uint {
                 junk.tag = 667 as c_short;
-                EV_DoFloor(&mut junk as *mut line_t as *mut PLineThing, raiseToTexture);
+                EV_DoFloor(&mut junk as *mut line_t, raiseToTexture);
                 return;
             }
         }
@@ -1935,24 +1858,18 @@ pub unsafe extern "C" fn A_BossDeath(mo: *mut mobj_t) {
         match gameepisode {
             1 => {
                 junk.tag = 666 as c_short;
-                EV_DoFloor(
-                    &mut junk as *mut line_t as *mut PLineThing,
-                    lowerFloorToLowest,
-                );
+                EV_DoFloor(&mut junk as *mut line_t, lowerFloorToLowest);
                 return;
             }
             4 => match gamemap {
                 6 => {
                     junk.tag = 666 as c_short;
-                    EV_DoDoor(&mut junk as *mut line_t as *mut PLineThing, vld_blazeOpen);
+                    EV_DoDoor(&mut junk as *mut line_t, vld_blazeOpen);
                     return;
                 }
                 8 => {
                     junk.tag = 666 as c_short;
-                    EV_DoFloor(
-                        &mut junk as *mut line_t as *mut PLineThing,
-                        lowerFloorToLowest,
-                    );
+                    EV_DoFloor(&mut junk as *mut line_t, lowerFloorToLowest);
                     return;
                 }
                 _ => {}
@@ -2059,7 +1976,7 @@ pub unsafe extern "C" fn A_BrainAwake(_mo: *mut mobj_t) {
             ))
         {
             m = thinker as *mut mobj_t;
-            if (*m).mobjtype as c_uint == MT_BOSSTARGET as c_int as c_uint {
+            if (*m).type_ as c_uint == MT_BOSSTARGET as c_int as c_uint {
                 braintargets[numbraintargets as usize] = m;
                 numbraintargets += 1;
             }
@@ -2168,7 +2085,7 @@ pub unsafe extern "C" fn A_BrainSpit(mo: *mut mobj_t) {
     (*newmobj).target = targ;
     (*newmobj).reactiontime = ((*targ).y as c_int - (*mo).y as c_int)
         / (*newmobj).momy as c_int
-        / (*((*newmobj).state as *mut State)).tics;
+        / (*(*newmobj).state).tics;
     S_StartSound(std::ptr::null_mut::<c_void>(), Sfx::Bospit as c_int);
 }
 /// In-flight cube sound: plays `sfx_boscub` while the cube travels, then calls `A_SpawnFly`.
@@ -2232,12 +2149,9 @@ pub unsafe extern "C" fn A_SpawnFly(mo: *mut mobj_t) {
     }
     let newmobj: *mut mobj_t = P_SpawnMobj((*targ).x, (*targ).y, (*targ).z, type_0);
     if P_LookForPlayers(newmobj, Boolean::TRUE).is_truthy() {
-        P_SetMobjState(
-            newmobj,
-            (*((*newmobj).info as *mut MobjInfo)).seestate as statenum_t,
-        );
+        P_SetMobjState(newmobj, (*(*newmobj).info).seestate as statenum_t);
     }
-    P_TeleportMove(newmobj as *mut CffiMobj, (*newmobj).x, (*newmobj).y);
+    P_TeleportMove(newmobj, (*newmobj).x, (*newmobj).y);
     P_RemoveMobj(mo);
 }
 /// Plays the player death scream; uses the gibbing scream in Doom II when health is below -50.

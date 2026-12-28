@@ -26,10 +26,9 @@ use std::ffi::{c_int, c_uint, c_void};
 use std::ptr;
 
 use crate::doom::c_ffi::{
-    intercept_t, line_t, mobj_t, sector_t, subsector_t, LinedefFlag, DEFAULT_SPECHIT_MAGIC,
-    MAPBLOCKSHIFT, ST_HORIZONTAL, ST_VERTICAL,
+    intercept_t, line_t, mobj_t, sector_t, slopetype_t, LinedefFlag, DEFAULT_SPECHIT_MAGIC,
+    MAPBLOCKSHIFT,
 };
-use crate::doom::info::MobjInfo;
 use crate::doom::m_bbox::BBox;
 use crate::doom::m_fixed::{fixed_t, FixedDiv, FixedMul, FRACBITS, FRACUNIT};
 use crate::doom::m_random::P_Random;
@@ -92,10 +91,6 @@ use crate::doom::p_tick::leveltime;
 use crate::doom::r_sky::skyflatnum;
 use crate::doom::s_sound::S_StartSound;
 use crate::doom::sounds::Sfx;
-
-/// Type alias used when calling functions in `p_telept` that expect its own
-/// local `mobj_t` definition (all `#[repr(C)]` layouts are identical).
-type TeleptMobj = crate::doom::p_telept::mobj_t;
 
 // ---------------------------------------------------------------------------
 // Movement scratchpad globals
@@ -213,12 +208,7 @@ pub unsafe extern "C" fn PIT_StompThing(thing: *mut mobj_t) -> c_uint {
     if (*tmthing).player.is_null() && gamemap != 30 {
         return 0;
     }
-    P_DamageMobj(
-        thing as *const _ as *mut TeleptMobj,
-        tmthing as *mut TeleptMobj,
-        tmthing as *mut TeleptMobj,
-        10000,
-    );
+    P_DamageMobj(thing as *const _ as *mut mobj_t, tmthing, tmthing, 10000);
     1
 }
 
@@ -246,9 +236,9 @@ pub unsafe extern "C" fn P_TeleportMove(thing: *mut mobj_t, x: fixed_t, y: fixed
     tmbbox[BBox::RIGHT] = x + (*tmthing).radius;
     tmbbox[BBox::LEFT] = x - (*tmthing).radius;
 
-    let newsubsec = R_PointInSubsector(x, y) as *mut subsector_t;
+    let newsubsec = R_PointInSubsector(x, y);
     ceilingline = ptr::null_mut();
-    let sec = (*newsubsec).sector as *mut sector_t;
+    let sec = (*newsubsec).sector;
     tmfloorz = (*sec).floorheight;
     tmdropoffz = tmfloorz;
     tmceilingz = (*sec).ceilingheight;
@@ -374,21 +364,13 @@ pub unsafe extern "C" fn PIT_CheckThing(thing: *mut mobj_t) -> c_uint {
 
     // check for skulls slamming into things
     if (*tmthing).flags & MF_SKULLFLY != 0 {
-        let damage = ((P_Random() % 8) + 1) * (*((*tmthing).info as *mut MobjInfo)).damage;
-        P_DamageMobj(
-            thing as *const _ as *mut TeleptMobj,
-            tmthing as *mut TeleptMobj,
-            tmthing as *mut TeleptMobj,
-            damage,
-        );
+        let damage = ((P_Random() % 8) + 1) * (*(*tmthing).info).damage;
+        P_DamageMobj(thing as *const _ as *mut mobj_t, tmthing, tmthing, damage);
         (*tmthing).flags &= !MF_SKULLFLY;
         (*tmthing).momx = 0;
         (*tmthing).momy = 0;
         (*tmthing).momz = 0;
-        P_SetMobjState(
-            tmthing as *mut TeleptMobj,
-            (*((*tmthing).info as *mut MobjInfo)).spawnstate,
-        );
+        P_SetMobjState(tmthing, (*(*tmthing).info).spawnstate);
         return 0;
     }
 
@@ -401,7 +383,7 @@ pub unsafe extern "C" fn PIT_CheckThing(thing: *mut mobj_t) -> c_uint {
             return 1;
         }
         if !(*tmthing).target.is_null() {
-            let target = (*tmthing).target as *mut mobj_t;
+            let target = (*tmthing).target;
             let target_type = (*target).type_;
             let thing_type = thing.type_;
             if target_type == thing_type
@@ -419,14 +401,9 @@ pub unsafe extern "C" fn PIT_CheckThing(thing: *mut mobj_t) -> c_uint {
         if thing.flags & MF_SHOOTABLE == 0 {
             return (thing.flags & MF_SOLID == 0) as c_uint;
         }
-        let damage = ((P_Random() % 8) + 1) * (*((*tmthing).info as *mut MobjInfo)).damage;
-        let target = (*tmthing).target as *mut TeleptMobj;
-        P_DamageMobj(
-            thing as *const _ as *mut TeleptMobj,
-            tmthing as *mut TeleptMobj,
-            target,
-            damage,
-        );
+        let damage = ((P_Random() % 8) + 1) * (*(*tmthing).info).damage;
+        let target = (*tmthing).target;
+        P_DamageMobj(thing as *const _ as *mut mobj_t, tmthing, target, damage);
         return 0;
     }
 
@@ -434,10 +411,7 @@ pub unsafe extern "C" fn PIT_CheckThing(thing: *mut mobj_t) -> c_uint {
     if thing.flags & MF_SPECIAL != 0 {
         let solid = thing.flags & MF_SOLID;
         if tmflags & MF_PICKUP != 0 {
-            P_TouchSpecialThing(
-                thing as *const _ as *mut TeleptMobj,
-                tmthing as *mut TeleptMobj,
-            );
+            P_TouchSpecialThing(thing as *const _ as *mut mobj_t, tmthing);
         }
         return (solid == 0) as c_uint;
     }
@@ -474,9 +448,9 @@ pub unsafe extern "C" fn P_CheckPosition(thing: *mut mobj_t, x: fixed_t, y: fixe
     tmbbox[BBox::RIGHT] = x + (*tmthing).radius;
     tmbbox[BBox::LEFT] = x - (*tmthing).radius;
 
-    let newsubsec = R_PointInSubsector(x, y) as *mut subsector_t;
+    let newsubsec = R_PointInSubsector(x, y);
     ceilingline = ptr::null_mut();
-    let sec = (*newsubsec).sector as *mut sector_t;
+    let sec = (*newsubsec).sector;
     tmfloorz = (*sec).floorheight;
     tmdropoffz = tmfloorz;
     tmceilingz = (*sec).ceilingheight;
@@ -671,11 +645,11 @@ pub static mut tmymove: fixed_t = 0;
 #[no_mangle]
 pub unsafe extern "C" fn P_HitSlideLine(ld: *mut line_t) {
     let ld = &*ld;
-    if ld.slopetype == ST_HORIZONTAL {
+    if ld.slopetype == slopetype_t::ST_HORIZONTAL {
         tmymove = 0;
         return;
     }
-    if ld.slopetype == ST_VERTICAL {
+    if ld.slopetype == slopetype_t::ST_VERTICAL {
         tmxmove = 0;
         return;
     }
@@ -915,8 +889,8 @@ pub unsafe extern "C" fn PTR_AimTraverse(in_: *mut intercept_t) -> c_uint {
             return 0;
         }
         let dist = FixedMul(attackrange, in_.frac);
-        let front = (*li).frontsector as *mut sector_t;
-        let back = (*li).backsector as *mut sector_t;
+        let front = (*li).frontsector;
+        let back = (*li).backsector;
         if back.is_null() || (*front).floorheight != (*back).floorheight {
             let slope = FixedDiv(openbottom - shootz, dist);
             if slope > bottomslope {
@@ -935,7 +909,7 @@ pub unsafe extern "C" fn PTR_AimTraverse(in_: *mut intercept_t) -> c_uint {
         return 1;
     }
 
-    let th = in_.d.thing as *mut mobj_t;
+    let th = in_.d.thing;
     if th == shootthing {
         return 1;
     }
@@ -990,7 +964,7 @@ pub unsafe extern "C" fn PTR_ShootTraverse(in_: *mut intercept_t) -> c_uint {
         if (*li).flags as c_int & LinedefFlag::TWOSIDED as c_int != 0 {
             P_LineOpening(li);
             let dist = FixedMul(attackrange, in_.frac);
-            let back = (*li).backsector as *mut sector_t;
+            let back = (*li).backsector;
             if back.is_null() {
                 let slope = FixedDiv(openbottom - shootz, dist);
                 if slope > aimslope {
@@ -1003,7 +977,7 @@ pub unsafe extern "C" fn PTR_ShootTraverse(in_: *mut intercept_t) -> c_uint {
                     return 0;
                 }
             } else {
-                let front = (*li).frontsector as *mut sector_t;
+                let front = (*li).frontsector;
                 if (*front).floorheight != (*back).floorheight {
                     let slope = FixedDiv(openbottom - shootz, dist);
                     if slope > aimslope {
@@ -1025,7 +999,7 @@ pub unsafe extern "C" fn PTR_ShootTraverse(in_: *mut intercept_t) -> c_uint {
         return 0;
     }
 
-    let th = in_.d.thing as *mut mobj_t;
+    let th = in_.d.thing;
     if th == shootthing {
         return 1;
     }
@@ -1052,12 +1026,7 @@ pub unsafe extern "C" fn PTR_ShootTraverse(in_: *mut intercept_t) -> c_uint {
         P_SpawnBlood(x, y, z, la_damage);
     }
     if la_damage != 0 {
-        P_DamageMobj(
-            th as *mut TeleptMobj,
-            shootthing as *mut TeleptMobj,
-            shootthing as *mut TeleptMobj,
-            la_damage,
-        );
+        P_DamageMobj(th, shootthing, shootthing, la_damage);
     }
     0
 }
@@ -1078,12 +1047,12 @@ unsafe fn goto_hitline(li: *mut line_t, in_: &intercept_t) {
     let x = crate::doom::p_maputl::trace.x + FixedMul(crate::doom::p_maputl::trace.dx, frac);
     let y = crate::doom::p_maputl::trace.y + FixedMul(crate::doom::p_maputl::trace.dy, frac);
     let z = shootz + FixedMul(aimslope, FixedMul(frac, attackrange));
-    let front = (*li).frontsector as *mut sector_t;
+    let front = (*li).frontsector;
     if (*front).ceilingpic as c_int == skyflatnum {
         if z > (*front).ceilingheight {
             return;
         }
-        let back = (*li).backsector as *mut sector_t;
+        let back = (*li).backsector;
         if !back.is_null() && (*back).ceilingpic as c_int == skyflatnum {
             return;
         }
@@ -1108,7 +1077,7 @@ pub unsafe extern "C" fn P_AimLineAttack(
     angle: c_uint,
     distance: fixed_t,
 ) -> fixed_t {
-    let t1 = P_SubstNullMobj(t1 as *mut TeleptMobj) as *mut mobj_t;
+    let t1 = P_SubstNullMobj(t1) as *mut mobj_t;
     let angle = (angle >> ANGLETOFINESHIFT) as usize;
     shootthing = t1;
     let x2 = (*t1).x + ((distance >> FRACBITS) as c_int) * *finecosine.0.add(angle);
@@ -1208,11 +1177,7 @@ pub unsafe extern "C" fn PTR_UseTraverse(in_: *mut intercept_t) -> c_uint {
     if P_PointOnLineSide((*usething).x, (*usething).y, in_.d.line) == 1 {
         side = 1;
     }
-    P_UseSpecialLine(
-        usething as *mut c_void,
-        in_.d.line as *mut crate::doom::p_lights::line_t,
-        side,
-    );
+    P_UseSpecialLine(usething as *mut c_void, in_.d.line, side);
     0
 }
 
@@ -1230,7 +1195,7 @@ pub unsafe extern "C" fn PTR_UseTraverse(in_: *mut intercept_t) -> c_uint {
 #[no_mangle]
 pub unsafe extern "C" fn P_UseLines(player: *mut c_void) {
     let player = player as *mut crate::doom::d_player::PlayerT;
-    let mo = (*player).mo as *mut mobj_t;
+    let mo = (*player).mo;
     usething = mo;
     let angle = ((*mo).angle >> ANGLETOFINESHIFT) as usize;
     let x1 = (*mo).x;
@@ -1298,13 +1263,13 @@ pub unsafe extern "C" fn PIT_RadiusAttack(thing: *mut mobj_t) -> c_uint {
     if dist >= bombdamage {
         return 1;
     }
-    let pt_mobj_t = thing as *const _ as *mut crate::doom::p_telept::mobj_t;
-    let pt_bombspot = bombspot as *mut crate::doom::p_telept::mobj_t;
+    let pt_mobj_t = thing as *const _ as *mut crate::doom::c_ffi::mobj_t;
+    let pt_bombspot = bombspot;
     if P_CheckSight(pt_mobj_t, pt_bombspot) != 0 {
         P_DamageMobj(
-            thing as *const _ as *mut TeleptMobj,
-            bombspot as *mut TeleptMobj,
-            bombsource as *mut TeleptMobj,
+            thing as *const _ as *mut mobj_t,
+            bombspot,
+            bombsource,
             bombdamage - dist,
         );
     }
@@ -1381,14 +1346,14 @@ pub unsafe extern "C" fn PIT_ChangeSector(thing: *mut mobj_t) -> c_uint {
     }
     let thing = &mut *thing;
     if thing.health <= 0 {
-        P_SetMobjState(thing as *const _ as *mut TeleptMobj, S_GIBS);
+        P_SetMobjState(thing as *const _ as *mut mobj_t, S_GIBS);
         thing.flags &= !MF_SOLID;
         thing.height = 0;
         thing.radius = 0;
         return 1;
     }
     if thing.flags & MF_DROPPED != 0 {
-        P_RemoveMobj(thing as *const _ as *mut TeleptMobj);
+        P_RemoveMobj(thing as *const _ as *mut mobj_t);
         return 1;
     }
     if thing.flags & MF_SHOOTABLE == 0 {
@@ -1397,7 +1362,7 @@ pub unsafe extern "C" fn PIT_ChangeSector(thing: *mut mobj_t) -> c_uint {
     nofit = 1;
     if crushchange != 0 && leveltime & 3 == 0 {
         P_DamageMobj(
-            thing as *const _ as *mut TeleptMobj,
+            thing as *const _ as *mut mobj_t,
             ptr::null_mut(),
             ptr::null_mut(),
             10,

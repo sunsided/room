@@ -21,6 +21,7 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::c_ffi::mobj_t;
 use std::ffi::c_char;
 use std::os::raw::c_int;
 
@@ -119,20 +120,6 @@ pub const CF_GODMODE: c_int = 2;
 /// No-momentum debug flag: player cannot move.  Matches `CF_NOMOMENTUM` in `d_player.h`.
 pub const CF_NOMOMENTUM: c_int = 4;
 
-/// Opaque handle for the moving-object (`mobj_t`) C type.
-///
-/// `mobj_t` is defined in `p_mobj.h` and is too large and complex to port
-/// fully yet.  Using an empty enum prevents accidental construction while
-/// still allowing `*mut mobj_t` pointers to cross the FFI boundary.
-pub enum mobj_t {}
-
-/// Opaque handle for the animation-state (`state_t`) C type.
-///
-/// `state_t` is defined in `info.h` (the mobjinfo table).  As with `mobj_t`,
-/// represented as an empty enum so only pointers to it are valid at the
-/// Rust call sites.
-pub enum state_t {}
-
 /// Per-tic command packet: the inputs sampled from one player for one game tic.
 ///
 /// Corresponds to `ticcmd_t` in `d_ticcmd.h`.  One `TiccmdT` is built each
@@ -190,7 +177,7 @@ pub struct TiccmdT {
 #[derive(Clone, Copy, Debug)]
 pub struct PspdefT {
     /// Pointer to the current animation state for this sprite overlay.
-    pub state: *mut state_t,
+    pub state: *mut crate::doom::info::State,
     /// Remaining tics in the current animation state; 0 means advance to next.
     pub tics: c_int,
     /// Screen-space X position of the sprite, in fixed-point pixels.

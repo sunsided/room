@@ -12,10 +12,9 @@ use crate::doom::sounds::Sfx;
 use std::ffi::c_void;
 use std::os::raw::c_int;
 
-use crate::doom::c_ffi as cffi;
+use crate::doom::c_ffi::{line_t, sector_t};
 use crate::doom::m_fixed::{fixed_t, FRACUNIT};
 use crate::doom::p_floor::T_MovePlane;
-use crate::doom::p_lights::{line_t, sector_t};
 use crate::doom::p_setup::sectors;
 use crate::doom::p_spec::{P_FindHighestCeilingSurrounding, P_FindSectorFromLineTag};
 use crate::doom::p_tick::{leveltime, thinker_t, P_AddThinker, P_RemoveThinker};
@@ -137,7 +136,7 @@ pub unsafe extern "C" fn T_MoveCeiling(ceiling: *mut ceiling_t) {
     }
     let up = direction == 1;
     let ceilingtype = (*ceiling).r#type;
-    let soundorg = &(*(*ceiling).sector).soundorg as *const [u8; 40] as *mut c_void;
+    let soundorg = &raw mut (*(*ceiling).sector).soundorg as *mut c_void;
 
     let res = T_MovePlane(
         (*ceiling).sector,
@@ -216,7 +215,7 @@ pub unsafe extern "C" fn EV_DoCeiling(line: *mut line_t, ceilingtype: c_int) -> 
     }
 
     while {
-        secnum = P_FindSectorFromLineTag(line as *mut cffi::line_t, secnum);
+        secnum = P_FindSectorFromLineTag(line, secnum);
         secnum
     } >= 0
     {
@@ -237,7 +236,7 @@ pub unsafe extern "C" fn EV_DoCeiling(line: *mut line_t, ceilingtype: c_int) -> 
             unsafe extern "C" fn(*mut ceiling_t),
             unsafe extern "C" fn(*mut c_void),
         >(T_MoveCeiling));
-        (*ceiling).sector = sec as *mut sector_t;
+        (*ceiling).sector = sec;
         (*ceiling).crush = 0;
 
         match ceilingtype {

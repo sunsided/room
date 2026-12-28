@@ -7,6 +7,7 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::c_ffi::mobj_t;
 use crate::doom::c_ffi::LinedefFlag;
 use crate::doom::p_doors::{
     vld_blazeClose, vld_blazeOpen, vld_blazeRaise, vld_close, vld_normal, vld_open,
@@ -20,10 +21,11 @@ use crate::doom::sounds::Sfx;
 use std::ffi::{c_char, c_int, c_void};
 use std::os::raw::c_short;
 
+use crate::doom::c_ffi::line_t;
 use crate::doom::d_mode;
 use crate::doom::p_ceilng::EV_DoCeiling;
 use crate::doom::p_floor::{EV_BuildStairs, EV_DoFloor};
-use crate::doom::p_lights::{line_t, EV_LightTurnOn};
+use crate::doom::p_lights::EV_LightTurnOn;
 use crate::doom::p_plats::EV_DoPlat;
 use crate::i_error;
 
@@ -395,10 +397,6 @@ use crate::doom::p_spec::EV_DoDonut;
 use crate::doom::r_data::R_TextureNumForName;
 use crate::doom::s_sound::S_StartSound;
 
-// Type aliases for cross-module pointer casts (all #[repr(C)] identical layouts).
-type CffiLine = crate::doom::c_ffi::line_t;
-type CffiMobj = crate::doom::c_ffi::mobj_t;
-
 // ---------------------------------------------------------------------------
 // P_InitSwitchList
 // ---------------------------------------------------------------------------
@@ -474,8 +472,7 @@ pub unsafe extern "C" fn P_StartButton(line: *mut line_t, w: c_int, texture: c_i
             buttonlist[i].where_ = w;
             buttonlist[i].btexture = texture;
             buttonlist[i].btimer = time;
-            buttonlist[i].soundorg =
-                &(*(*line).frontsector).soundorg as *const [u8; 40] as *mut c_void;
+            buttonlist[i].soundorg = &raw mut (*(*line).frontsector).soundorg as *mut c_void;
             return;
         }
     }
@@ -613,14 +610,14 @@ pub unsafe extern "C" fn P_UseSpecialLine(
     match (*line).special {
         // MANUALS
         1 | 26 | 27 | 28 | 31 | 32 | 33 | 34 | 117 | 118 => {
-            EV_VerticalDoor(line, thing as *mut CffiMobj);
+            EV_VerticalDoor(line, thing as *mut mobj_t);
         }
 
         // SWITCHES
         7 if EV_BuildStairs(line, stair_build8) != 0 => {
             P_ChangeSwitchTexture(line, 0);
         }
-        9 if EV_DoDonut(line as *mut CffiLine) != 0 => {
+        9 if EV_DoDonut(line) != 0 => {
             P_ChangeSwitchTexture(line, 0);
         }
         11 => {
@@ -694,7 +691,7 @@ pub unsafe extern "C" fn P_UseSpecialLine(
         131 if EV_DoFloor(line, floor_raiseFloorTurbo) != 0 => {
             P_ChangeSwitchTexture(line, 0);
         }
-        133 | 135 | 137 if EV_DoLockedDoor(line, vld_blazeOpen, thing as *mut CffiMobj) != 0 => {
+        133 | 135 | 137 if EV_DoLockedDoor(line, vld_blazeOpen, thing as *mut mobj_t) != 0 => {
             P_ChangeSwitchTexture(line, 0);
         }
         140 if EV_DoFloor(line, floor_raiseFloor512) != 0 => {
@@ -759,7 +756,7 @@ pub unsafe extern "C" fn P_UseSpecialLine(
         132 if EV_DoFloor(line, floor_raiseFloorTurbo) != 0 => {
             P_ChangeSwitchTexture(line, 1);
         }
-        99 | 134 | 136 if EV_DoLockedDoor(line, vld_blazeOpen, thing as *mut CffiMobj) != 0 => {
+        99 | 134 | 136 if EV_DoLockedDoor(line, vld_blazeOpen, thing as *mut mobj_t) != 0 => {
             P_ChangeSwitchTexture(line, 1);
         }
         138 => {

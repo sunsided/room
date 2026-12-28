@@ -31,7 +31,6 @@ use crate::doom::i_video::I_SetPalette;
 use crate::doom::m_cheat::{cheatseq_t, cht_CheckCheat, cht_GetParam};
 use crate::doom::m_random::M_Random;
 use crate::doom::p_inter::P_GivePower;
-use crate::doom::p_telept::mobj_t;
 use crate::doom::r_main::R_PointToAngle2;
 use crate::doom::s_sound::S_ChangeMusic;
 use crate::doom::st_lib::{
@@ -579,7 +578,7 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> c_int {
                 (*plyr).cheats ^= 2; // CF_GODMODE
                 if (*plyr).cheats & 2 != 0 {
                     if !(*plyr).mo.is_null() {
-                        (*((*plyr).mo as *mut mobj_t)).health = 100;
+                        (*(*plyr).mo).health = 100;
                     }
                     (*plyr).health = 100; // deh_god_mode_health
                     (*plyr).message = STSTR_DQDON;
@@ -673,7 +672,7 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> c_int {
                 (*plyr).message = STSTR_CHOPPERS;
             } else if cht_CheckCheat(&raw mut cheat_mypos, ev.data2 as c_char) != 0 {
                 static mut BUF: [c_char; 52] = [0; 52];
-                let mo = players[consoleplayer as usize].mo as *mut mobj_t;
+                let mo = players[consoleplayer as usize].mo;
                 c_write!(
                     BUF,
                     "ang=0x{:x};x,y=(0x{:x},0x{:x})",
@@ -829,16 +828,16 @@ pub unsafe extern "C" fn ST_updateFaceWidget() {
             st_faceindex = ST_calcPainOffset() + ST_OUCHOFFSET;
         } else {
             let badguyangle = R_PointToAngle2(
-                (*((*plyr).mo as *mut mobj_t)).x,
-                (*((*plyr).mo as *mut mobj_t)).y,
-                (*((*plyr).attacker as *mut mobj_t)).x,
-                (*((*plyr).attacker as *mut mobj_t)).y,
+                (*(*plyr).mo).x,
+                (*(*plyr).mo).y,
+                (*(*plyr).attacker).x,
+                (*(*plyr).attacker).y,
             );
-            if badguyangle > (*((*plyr).mo as *mut mobj_t)).angle {
-                diffang = badguyangle - (*((*plyr).mo as *mut mobj_t)).angle;
+            if badguyangle > (*(*plyr).mo).angle {
+                diffang = badguyangle - (*(*plyr).mo).angle;
                 i = if diffang > ANG180 { 1 } else { 0 };
             } else {
-                diffang = (*((*plyr).mo as *mut mobj_t)).angle - badguyangle;
+                diffang = (*(*plyr).mo).angle - badguyangle;
                 i = if diffang <= ANG180 { 1 } else { 0 };
             }
 
