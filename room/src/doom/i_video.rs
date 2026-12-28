@@ -306,16 +306,13 @@ pub unsafe extern "C" fn I_InitGraphics() {
         }
     }
 
-    // Auto-scaling factor
-    if let Some(value) = arg_value("-scaling") {
-        fb_scaling = libc::atoi(value.as_ptr());
-    } else {
-        fb_scaling = (s_Fb.xres / SCREENWIDTH as u32) as c_int;
-        let y_scale = (s_Fb.yres / SCREENHEIGHT as u32) as c_int;
-        if y_scale < fb_scaling {
-            fb_scaling = y_scale;
-        }
-    }
+    // Use the largest scale that fits. A larger one would write past the end of
+    // the screen buffer.
+    let max_scaling =
+        (s_Fb.xres / SCREENWIDTH as u32).min(s_Fb.yres / SCREENHEIGHT as u32) as c_int;
+    fb_scaling = arg_value("-scaling").map_or(max_scaling, |value| {
+        libc::atoi(value.as_ptr()).clamp(1, max_scaling)
+    });
 
     // Allocate video buffer
     I_VideoBuffer = Z_Malloc(SCREENWIDTH * SCREENHEIGHT, PU_STATIC, ptr::null_mut()) as *mut u8;
