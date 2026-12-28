@@ -1477,8 +1477,8 @@ pub unsafe extern "C" fn A_VileTarget(actor: *mut mobj_t) {
         return;
     }
     A_FaceTarget(actor);
-    // FIXME: p_enemy.c passes `actor->target->x` for the Y argument instead of
-    // `actor->target->y` - this is a vanilla Doom bug reproduced faithfully here.
+    // The second `x` is a bug of the original game, kept so that old demos stay
+    // in sync.
     let fog: *mut mobj_t = P_SpawnMobj(
         (*(*actor).target).x,
         (*(*actor).target).x,

@@ -631,11 +631,8 @@ unsafe fn R_RenderSegLoop() {
 /// silently, so callers need not guard that boundary themselves.  Reads and
 /// writes numerous `static mut` renderer globals; calls [`R_CheckPlane`] and
 /// `R_RenderSegLoop`.
-// FIXME: In R_StoreWallRange the Rust code computes `rw_scalestep` only when
-//        `stop > start`, leaving `rw_scalestep` at its value from the
-//        *previous* seg when `stop == start`.  The C source has the same
-//        behaviour, so this is intentional, but it means `ds_p->scalestep`
-//        may hold a stale value for single-column segs.
+// As in C, `rw_scalestep` keeps the value of the previous seg for a seg that is
+// one column wide. It is harmless: the step only matters from the second column.
 #[no_mangle]
 pub unsafe extern "C" fn R_StoreWallRange(start: c_int, stop: c_int) {
     if ds_p == std::ptr::addr_of_mut!(drawsegs[0]).add(MAXDRAWSEGS) {

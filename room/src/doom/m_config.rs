@@ -624,29 +624,10 @@ unsafe fn get_default_for_name(name: *const c_char) -> *mut Default {
 
 /// Parse an integer parameter as written in a `.cfg` file.
 ///
-/// Recognises `0x` / `0X` hexadecimal prefixes (case-insensitive) and
-/// decimal otherwise. Returns `0` on any parse error. Used for the
-/// `DEFAULT_INT*` / `DEFAULT_KEY` cases. Diverges from C
-/// `ParseIntParameter` in two ways flagged inline below: this port
-/// accepts the upper-case `0X` prefix and drops C's leading-zero octal
-/// fallback.
+/// Like C `ParseIntParameter` (`sscanf` with `%i`): `0x` starts a hexadecimal
+/// number and a leading `0` an octal one. Returns `0` if there is no number.
 fn parse_int_parameter(strparm: &CStr) -> c_int {
-    let bytes = strparm.to_bytes();
-    // FIXME: C `ParseIntParameter` only checks the lowercase `0x` prefix;
-    // accepting `0X` is a Rust-port extension. Verify no `.cfg` file relied
-    // on the C behaviour rejecting upper-case prefixes.
-    if bytes.len() >= 2 && bytes[0] == b'0' && (bytes[1] == b'x' || bytes[1] == b'X') {
-        if let Ok(val) = i32::from_str_radix(std::str::from_utf8(&bytes[2..]).unwrap_or("0"), 16) {
-            return val;
-        }
-    }
-    // FIXME: C `ParseIntParameter` falls back to `sscanf("%i", ...)` which
-    // also recognises leading-zero octal; Rust `parse::<i32>()` rejects it
-    // and returns 0. Octal config values would silently become 0 here.
-    if let Ok(val) = std::str::from_utf8(bytes).unwrap_or("0").parse::<c_int>() {
-        return val;
-    }
-    0
+    unsafe { libc::strtoll(strparm.as_ptr(), std::ptr::null_mut(), 0) as c_int }
 }
 
 /// Apply `value` (raw C string) to the bound location of `def`.
@@ -937,5 +918,27 @@ pub extern "C" fn M_GetSaveGameDir(iwadname: *mut c_char) -> *mut c_char {
         }
         libc::free(topdir as *mut c_void);
         savegamedir
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn integers_are_read_like_sscanf_i() {
+        for (text, value) in [
+            (c"42", 42),
+            (c"-7", -7),
+            (c"0", 0),
+            (c"0x1f", 31),
+            (c"0X1F", 31),
+            (c"0xffffffff", -1),
+            (c"077", 63),
+            (c"12abc", 12),
+            (c"abc", 0),
+        ] {
+            assert_eq!(parse_int_parameter(text), value, "{text:?}");
+        }
     }
 }
