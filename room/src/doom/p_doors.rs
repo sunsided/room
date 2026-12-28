@@ -37,13 +37,13 @@ const vld_close30ThenOpen: c_int = 1;
 /// Door that closes and stays closed (no re-open).
 const vld_close: c_int = 2;
 /// Door that opens and stays open (no auto-close).
-const vld_open: c_int = 3;
+pub(crate) const vld_open: c_int = 3;
 /// Door that starts waiting and raises after 5 minutes.
 const vld_raiseIn5Mins: c_int = 4;
 /// Fast normal door (blaze speed: `VDOORSPEED * 4`), waits then closes.
 const vld_blazeRaise: c_int = 5;
 /// Fast door that opens and stays open.
-const vld_blazeOpen: c_int = 6;
+pub(crate) const vld_blazeOpen: c_int = 6;
 /// Fast door that closes and stays closed.
 const vld_blazeClose: c_int = 7;
 

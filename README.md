@@ -30,9 +30,12 @@ The `lib_sources` list in `doomgeneric-sys/build.rs` is now empty — all engine
 subsystems (`r_draw`, `p_setup`, `z_zone`, `g_game`, `d_main`, and every other
 module) are native Rust.
 
-A regression-test harness (`room/src/doom/c_tests/`) runs the original C
-functions alongside their Rust replacements to verify bit-for-bit behavioural
-compatibility before a module is declared ported.
+The unit tests in `room/src/doom/c_tests/` check constants, tables and struct
+layouts against values from the C headers. The integration tests in
+`room/tests/` run the engine with the shareware WAD: one replays a demo and
+compares it with a recorded Rust baseline, the other checks stairs, ceilings,
+floors, boss deaths, the zone allocator and saving. The C engine itself is no
+longer compiled, so nothing compares the two implementations at run time.
 
 Sound effects and music are implemented via [rodio](https://github.com/RustAudio/rodio). SFX uses stereo panning; music uses the [Roland SC-55 SoundFont](https://github.com/GuihongWang/SC55Soundfont) via [rustysynth](https://github.com/sinshu/rustysynth). A custom soundfont can be specified with `-sf2 <path>`.
 
@@ -56,7 +59,7 @@ room/
         └── doom/
             ├── mod.rs       Rust reimplementations of ported engine modules
             ├── c_ffi.rs     FFI declarations for still-C modules (used by tests)
-            ├── c_tests/     Regression tests comparing C vs Rust behaviour
+            ├── c_tests/     Constant, table and struct layout tests
             ├── d_main.rs    Ported main entry point and game init
             ├── r_draw.rs    Ported renderer core
             ├── p_setup.rs   Ported map loader
@@ -85,6 +88,13 @@ cargo run --release -- -iwad /path/to/doom1.wad
 
 Any arguments after `--` are forwarded to the Doom engine unchanged.
 
+`,` and `.` step left and right; holding Alt turns the arrow keys into side
+steps as well.
+
+Saves are stored per game, for example in `./.savegame/doom.wad/`. Older
+versions kept them directly in `./.savegame/`; move those `doomsav*.dsg` files
+into the folder of the game they belong to.
+
 ## How it works
 
 The engine runs inside the winit event loop:
@@ -105,6 +115,8 @@ The engine runs inside the winit event loop:
 
 - **No mouse support.**  Mouse aiming / strafing are not yet implemented.
 - **No joystick support.**
+- **Settings are not saved.**  Volume, screen size and the other options reset
+  at every start, and keys cannot be changed.  The C version has the same gap.
 - **Single player only.**  Networking (`FEATURE_MULTIPLAYER`) is not compiled in.
 - The renderer performs a nearest-neighbour upscale from the native 640 × 400
   resolution to the window size; the window is currently fixed at 640 × 400.
@@ -195,7 +207,7 @@ fully replaced by Rust code in the `room` crate. Port complete.
 - [x] `i_endoom.c`
 - [x] `i_input.c`
 - [x] `i_joystick.c`
-- [x] `i_scale.c`
+- [x] `i_scale.c` - removed, the engine never used it
 - [x] `i_sound.c`
 - [x] `i_system.c`
 - [x] `i_timer.c`

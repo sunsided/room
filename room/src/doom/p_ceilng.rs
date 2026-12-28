@@ -117,38 +117,16 @@ pub static mut activeceilings: [*mut ceiling_t; MAXCEILINGS] = [std::ptr::null_m
 
 /// Per-tic update for a moving ceiling thinker.
 ///
-/// Calls `T_MovePlane` with the appropriate target height (determined by
-/// `ceiling->direction`), then reacts to the result:
+/// - `direction == 0`: in stasis, nothing happens.
+/// - `direction == 1` (up): moves towards `topheight` without crushing. At the
+///   top, `raiseToHighest` is removed and the crusher types turn downward.
+/// - `direction == -1` (down): moves towards `bottomheight`. At the bottom,
+///   the crusher types turn upward (all but `fastCrushAndRaise` also get their
+///   normal speed back) and `lowerAndCrush` / `lowerToFloor` are removed. When
+///   something is being crushed, all slow types drop to `CEILSPEED / 8`.
 ///
-/// - **`result_pastdest`**: the ceiling reached its target height.
-///   - `raiseToHighest`: remove and free the thinker.
-///   - `silentCrushAndRaise` (downward): play the stop sound, then reverse
-///     direction upward.
-///   - `fastCrushAndRaise` / `crushAndRaise` (downward): reverse direction.
-///   - `lowerAndCrush` / `lowerToFloor` (downward): remove and free the
-///     thinker.
-/// - **`result_crushed`**: the ceiling hit something while moving down.
-///   - `silentCrushAndRaise` / `crushAndRaise` / `lowerAndCrush`: reduce
-///     speed to `CEILSPEED / 8` to avoid shaking the victim rapidly.
-///
-/// Every 8 tics, a movement sound (`sfx_stnmov`) is played at the sector's
-/// sound origin, except for `silentCrushAndRaise` which suppresses it.
-///
-/// # FIXME
-/// The C original uses a `switch(direction)` with explicit `case 0` (stasis,
-/// no-op), `case 1` (up), and `case -1` (down) branches.  The direction
-/// controls which target height is passed to `T_MovePlane` and which
-/// `pastdest` actions apply.  This Rust port passes `direction` to
-/// `T_MovePlane` but does not gate the `pastdest`/`crushed` handling on the
-/// current direction, so those match arms may fire for `direction == 0`
-/// (stasis) or the wrong direction — a minor behavioral divergence from C.
-///
-/// # FIXME
-/// The C `case silentCrushAndRaise` (downward) falls through to
-/// `crushAndRaise`/`fastCrushAndRaise`, which restores speed to `CEILSPEED`
-/// and reverses direction.  This Rust port handles `silentCrushAndRaise`
-/// separately and only plays the stop sound; it does not restore speed or
-/// reverse direction for that variant.
+/// Every 8 tics a movement sound is played, except for `silentCrushAndRaise`,
+/// which only plays a stop sound at each end.
 ///
 /// Corresponds to `T_MoveCeiling` in `p_ceilng.c`.
 ///
@@ -158,54 +136,54 @@ pub static mut activeceilings: [*mut ceiling_t; MAXCEILINGS] = [std::ptr::null_m
 /// currently linked in the thinker list and whose `sector` pointer is valid.
 #[no_mangle]
 pub unsafe extern "C" fn T_MoveCeiling(ceiling: *mut ceiling_t) {
+    let direction = (*ceiling).direction;
+    if direction == 0 {
+        return;
+    }
+    let up = direction == 1;
+    let ceilingtype = (*ceiling).r#type;
+    let soundorg = &(*(*ceiling).sector).soundorg as *const [u8; 40] as *mut c_void;
+
     let res = T_MovePlane(
         (*ceiling).sector,
         (*ceiling).speed,
-        if (*ceiling).direction == 1 {
+        if up {
             (*ceiling).topheight
         } else {
             (*ceiling).bottomheight
         },
-        (*ceiling).crush,
+        if up { 0 } else { (*ceiling).crush },
         1,
-        (*ceiling).direction,
+        direction,
     );
 
-    if (leveltime & 7) == 0 {
-        match (*ceiling).r#type {
-            x if x == silentCrushAndRaise => {}
-            _ => {
-                S_StartSound(
-                    &(*(*ceiling).sector).soundorg as *const [u8; 40] as *mut c_void,
-                    Sfx::Stnmov as c_int,
-                );
-            }
-        }
+    if (leveltime & 7) == 0 && ceilingtype != silentCrushAndRaise {
+        S_StartSound(soundorg, Sfx::Stnmov as c_int);
     }
 
     if res == result_pastdest {
-        match (*ceiling).r#type {
-            x if x == raiseToHighest => {
-                P_RemoveActiveCeiling(ceiling);
+        match ceilingtype {
+            silentCrushAndRaise | crushAndRaise | fastCrushAndRaise => {
+                if ceilingtype == silentCrushAndRaise {
+                    S_StartSound(soundorg, Sfx::Pstop as c_int);
+                }
+                if !up && ceilingtype != fastCrushAndRaise {
+                    (*ceiling).speed = CEILSPEED;
+                }
+                (*ceiling).direction = -direction;
             }
-            x if x == silentCrushAndRaise => {
-                S_StartSound(
-                    &(*(*ceiling).sector).soundorg as *const [u8; 40] as *mut c_void,
-                    Sfx::Pstop as c_int,
-                );
-            }
-            x if x == fastCrushAndRaise || x == crushAndRaise => {
-                (*ceiling).direction = -1;
-            }
+            raiseToHighest if up => P_RemoveActiveCeiling(ceiling),
+            lowerAndCrush | lowerToFloor if !up => P_RemoveActiveCeiling(ceiling),
             _ => {}
         }
-    } else if res == result_crushed {
-        match (*ceiling).r#type {
-            x if x == silentCrushAndRaise || x == crushAndRaise || x == lowerAndCrush => {
-                (*ceiling).speed = CEILSPEED / 8;
-            }
-            _ => {}
-        }
+    } else if res == result_crushed
+        && !up
+        && matches!(
+            ceilingtype,
+            silentCrushAndRaise | crushAndRaise | lowerAndCrush
+        )
+    {
+        (*ceiling).speed = CEILSPEED / 8;
     }
 }
 
@@ -218,9 +196,7 @@ pub unsafe extern "C" fn T_MoveCeiling(ceiling: *mut ceiling_t) {
 /// For each eligible sector (no existing special data):
 /// 1. Allocates and links a new `ceiling_t` thinker.
 /// 2. Sets its parameters based on `ceilingtype` (height targets, speed,
-///    crush flag, direction).  `silentCrushAndRaise` and `crushAndRaise` only
-///    initialise `crush` and `topheight`; `bottomheight` and `direction` keep
-///    their zero-initialised defaults and are set dynamically by `T_MoveCeiling`.
+///    crush flag, direction).
 /// 3. Registers it in [`activeceilings`].
 ///
 /// Returns `1` if at least one ceiling was activated, `0` otherwise.
@@ -277,11 +253,11 @@ pub unsafe extern "C" fn EV_DoCeiling(line: *mut line_t, ceilingtype: c_int) -> 
                 (*ceiling).direction = -1;
                 (*ceiling).speed = CEILSPEED * 2;
             }
-            x if x == silentCrushAndRaise || x == crushAndRaise => {
-                (*ceiling).crush = 1;
-                (*ceiling).topheight = (*sec).ceilingheight;
-            }
-            x if x == lowerAndCrush || x == lowerToFloor => {
+            silentCrushAndRaise | crushAndRaise | lowerAndCrush | lowerToFloor => {
+                if ceilingtype == silentCrushAndRaise || ceilingtype == crushAndRaise {
+                    (*ceiling).crush = 1;
+                    (*ceiling).topheight = (*sec).ceilingheight;
+                }
                 (*ceiling).bottomheight = (*sec).floorheight;
                 if ceilingtype != lowerToFloor {
                     (*ceiling).bottomheight += 8 * FRACUNIT;

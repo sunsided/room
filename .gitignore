@@ -1,8 +1,8 @@
 /target/
+/c2rust-intermediate/
 .gitnexus
 *.log
 *.savegame
 *.json
 session-*.md
 *.bak
-

@@ -197,14 +197,12 @@ pub extern "C" fn I_ConsoleStdout() -> c_int {
     0
 }
 
-/// Walk the `exit_funcs` list and invoke every registered callback.
+/// Run every registered exit callback, then end the process with code 0.
 ///
-/// Unlike the C version this does **not** call `SDL_Quit` or
-/// `std::process::exit`: the C source only does so when `ORIGCODE` is
-/// defined. The caller is expected to terminate after `I_Quit`
-/// returns. Mirrors `I_Quit` from `i_system.c`.
+/// `D_Endoom` normally exits first; the final `exit` covers the cases where it
+/// returns early (for example with `-testcontrols`).
 #[no_mangle]
-pub extern "C" fn I_Quit() {
+pub extern "C" fn I_Quit() -> ! {
     unsafe {
         let mut entry = exit_funcs;
         while !entry.is_null() {
@@ -212,6 +210,7 @@ pub extern "C" fn I_Quit() {
             entry = (*entry).next;
         }
     }
+    std::process::exit(0)
 }
 
 /// Probe whether the Zenity GUI dialog binary is available on this
@@ -277,7 +276,7 @@ unsafe fn ZenityErrorBox(message: *const c_char) -> c_int {
 /// pre-formatted C string - the `i_error!` macro takes care of
 /// formatting on the caller side.
 #[no_mangle]
-pub extern "C" fn I_Error(msg: *const c_char) {
+pub extern "C" fn I_Error(msg: *const c_char) -> ! {
     unsafe {
         static mut already_quitting: bool = false;
 
@@ -314,8 +313,8 @@ pub extern "C" fn I_Error(msg: *const c_char) {
 /// in this port the `i_error!` macro produces a formatted C string
 /// and forwards to this function. Identical behaviour to `I_Error`.
 #[no_mangle]
-pub extern "C" fn I_ErrorV(msg: *const c_char) {
-    I_Error(msg);
+pub extern "C" fn I_ErrorV(msg: *const c_char) -> ! {
+    I_Error(msg)
 }
 
 /// Length, in bytes, of the simulated low-memory dump exposed via
@@ -448,34 +447,4 @@ pub extern "C" fn I_GetMemoryValue(offset: c_uint, value: *mut c_void, size: c_i
             _ => 0,
         }
     }
-}
-/// Empty exit callback referenced only by `I_System_Link_Anchor` to
-/// give `I_AtExit` something to take the address of.
-extern "C" fn dummy_atexit() {}
-
-/// Link anchor that references every public C entry point of this
-/// module so the linker cannot drop them as dead code.
-///
-/// Not part of the original Doom API; exists purely so the
-/// statically-linked C side can find every `#[no_mangle]` symbol when
-/// the Rust crate is built as a library. Never call this; it would
-/// allocate and then exit through `I_Error`.
-///
-/// # Safety
-///
-/// All arguments are null/zero, so calling this would dereference
-/// null pointers in every wrapped entry. Treat as link-only.
-#[no_mangle]
-pub unsafe extern "C" fn I_System_Link_Anchor() {
-    I_AtExit(dummy_atexit, Boolean::FALSE);
-    I_Tactile(0, 0, 0);
-    let mut size: c_int = 0;
-    I_ZoneBase(&mut size);
-    I_ConsoleStdout();
-    I_Quit();
-    I_GetMemoryValue(0, ptr::null_mut(), 0);
-    I_PrintBanner(ptr::null_mut());
-    I_PrintDivider();
-    I_PrintStartupBanner(ptr::null_mut());
-    I_ErrorV(ptr::null());
 }

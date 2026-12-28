@@ -371,7 +371,6 @@ pub extern "C" fn M_StringReplace(
         let result = malloc(result_len) as *mut c_char;
         if result.is_null() {
             i_error!("M_StringReplace: Failed to allocate new string");
-            return std::ptr::null_mut();
         }
         let mut dst = result;
         let mut dst_len = result_len;
@@ -483,7 +482,6 @@ pub extern "C" fn M_StringJoinA(strs: *const *const c_char) -> *mut c_char {
         let result = malloc(result_len) as *mut c_char;
         if result.is_null() {
             i_error!("M_StringJoinA: Failed to allocate new string");
-            return std::ptr::null_mut();
         }
 
         let mut dst = result;

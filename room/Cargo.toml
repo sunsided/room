@@ -18,7 +18,6 @@ path = "src/main.rs"
 
 [features]
 dhat-heap = ["dep:dhat"]
-rangecheck = []
 
 [dependencies]
 # Cross-platform window creation and event handling.
@@ -28,10 +27,7 @@ winit = "0.30"
 wgpu = { version = "30", features = ["wgsl"] }
 
 # Blocking async executor – used to wait for wgpu futures.
-pollster = "0.4"
-
-# Safe transmutation between byte slices and typed buffers.
-bytemuck = { version = "1", features = ["derive"] }
+pollster = "1.0"
 
 # Logging facade.
 log = "0.4"

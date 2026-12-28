@@ -37,7 +37,7 @@
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
 use crate::doom::sounds::Sfx;
-use std::ffi::{c_char, c_int, c_uint, c_void};
+use std::ffi::{c_char, c_int, c_uint, c_void, CStr};
 
 use std::ptr;
 
@@ -654,12 +654,11 @@ extern "C" {
     /// actually invoked from this module (turbo banner and demo-version text).
     fn snprintf(buf: *mut c_char, len: usize, fmt: *const c_char, ...) -> c_int;
 
-    /// Engine-wide fatal error from `i_system.c`. Kept variadic because call
-    /// sites pass `printf`-style format arguments.
-    fn I_Error(format: *const c_char, ...) -> !;
-    /// Engine-wide clean shutdown from `i_system.c` (used by single demos).
-    fn I_Quit() -> !;
 }
+
+/// Engine-wide fatal error and clean shutdown (the latter for single demos).
+use crate::doom::i_system::I_Quit;
+use crate::i_error;
 
 /// `gametic` is the global engine tic counter; `ticdup` is the demo dup factor.
 /// Both originate from `d_loop.c`.
@@ -1559,10 +1558,10 @@ pub unsafe extern "C" fn G_Ticker() {
 
             if netgame != 0 && netdemo == 0 && (gametic % ticdup) == 0 {
                 if gametic > BACKUPTICS as c_int && consistancy[i][buf] != (*cmd).consistancy {
-                    I_Error(
-                        c"consistency failure (%i should be %i)".as_ptr(),
-                        (*cmd).consistancy as c_int,
-                        consistancy[i][buf] as c_int,
+                    i_error!(
+                        "consistency failure ({} should be {})",
+                        (*cmd).consistancy,
+                        consistancy[i][buf]
                     );
                 }
                 let mo = players[i].mo as *mut mobj_t;
@@ -1807,7 +1806,7 @@ pub unsafe extern "C" fn G_CheckSpot(playernum: c_int, mthing: *mut mapthing_t) 
             ya = finesine[an_raw as usize];
         }
         _ => {
-            I_Error(c"G_CheckSpot: unexpected angle %d\n".as_ptr(), an_raw);
+            i_error!("G_CheckSpot: unexpected angle {}", an_raw);
         }
     }
 
@@ -1840,7 +1839,7 @@ pub unsafe extern "C" fn G_CheckSpot(playernum: c_int, mthing: *mut mapthing_t) 
 pub unsafe extern "C" fn G_DeathMatchSpawnPlayer(playernum: c_int) {
     let selections = deathmatch_p.offset_from(std::ptr::addr_of!(deathmatchstarts[0])) as c_int;
     if selections < 4 {
-        I_Error(c"Only %i deathmatch spots, 4 required".as_ptr(), selections);
+        i_error!("Only {} deathmatch spots, 4 required", selections);
     }
 
     for _ in 0..20 {
@@ -2211,8 +2210,8 @@ pub unsafe extern "C" fn G_DoLoadGame() {
     P_UnArchiveThinkers();
     P_UnArchiveSpecials();
 
-    if P_ReadSaveGameEOF() == 0 {
-        I_Error(c"Bad savegame".as_ptr());
+    if P_ReadSaveGameEOF() == 0 || savegame_error != 0 {
+        i_error!("Bad savegame");
     }
 
     libc::fclose(save_stream);
@@ -2246,7 +2245,7 @@ pub unsafe extern "C" fn G_SaveGame(slot: c_int, description: *const c_char) {
 /// Execute the deferred `ga_savegame` action.
 ///
 /// Writes to a temporary file first, then renames it over the real savegame
-/// path so a crash mid-save cannot destroy an older save. On
+/// path so a crash or a full disk cannot destroy an older save. On
 /// `fopen`-failure, a recovery file in the temp directory is opened instead;
 /// if both fail, `I_Error` aborts the engine.
 ///
@@ -2271,10 +2270,10 @@ pub unsafe extern "C" fn G_DoSaveGame() {
         recovery_savegame_file = recovery;
         save_stream = libc::fopen(recovery, c"wb".as_ptr() as *const libc::c_char);
         if save_stream.is_null() {
-            I_Error(
-                c"Failed to open either '%s' or '%s' to write savegame.".as_ptr() as *const c_char,
-                temp_savegame_file,
-                recovery_savegame_file,
+            i_error!(
+                "Failed to open either '{}' or '{}' to write savegame.",
+                CStr::from_ptr(temp_savegame_file).to_string_lossy(),
+                CStr::from_ptr(recovery_savegame_file).to_string_lossy()
             );
         }
     } else {
@@ -2291,26 +2290,51 @@ pub unsafe extern "C" fn G_DoSaveGame() {
     P_WriteSaveGameEOF();
 
     if vanilla_savegame_limit != 0 && libc::ftell(save_stream) > SAVEGAMESIZE {
-        I_Error(c"Savegame buffer overrun".as_ptr());
+        i_error!("Savegame buffer overrun");
     }
 
-    libc::fclose(save_stream);
+    // `fclose` writes the last buffered bytes, so it can be what fails.
+    let close_failed = libc::fclose(save_stream) != 0;
+    let write_failed = savegame_error != 0 || close_failed;
+    let temp_path = CStr::from_ptr(temp_savegame_file).to_string_lossy();
 
     if !recovery_savegame_file.is_null() {
-        I_Error(
-            c"Failed to open savegame file '%s' for writing.\nBut your game has been saved to '%s' for recovery.".as_ptr(),
-            temp_savegame_file,
-            recovery_savegame_file,
+        let recovery_path = CStr::from_ptr(recovery_savegame_file).to_string_lossy();
+        if write_failed {
+            i_error!(
+                "Failed to open savegame file '{}' for writing.\nSaving to '{}' for recovery failed as well.",
+                temp_path,
+                recovery_path
+            );
+        }
+        i_error!(
+            "Failed to open savegame file '{}' for writing.\nBut your game has been saved to '{}' for recovery.",
+            temp_path,
+            recovery_path
         );
     }
 
-    libc::remove(savegame_file);
-    libc::rename(temp_savegame_file, savegame_file);
+    // `std::fs::rename` replaces the old save in one step, so it is only gone
+    // once the new one is complete.
+    let saved = !write_failed
+        && std::fs::rename(
+            &*temp_path,
+            &*CStr::from_ptr(savegame_file).to_string_lossy(),
+        )
+        .is_ok();
+    if write_failed {
+        libc::remove(temp_savegame_file);
+    }
 
     gameaction = ga_nothing;
     M_StringCopy(std::ptr::addr_of_mut!(SAVEDESCRIPTION[0]), c"".as_ptr(), 32);
 
-    players[consoleplayer as usize].message = DEH_String(c"game saved.".as_ptr()) as *mut c_char;
+    let message = if saved {
+        c"game saved."
+    } else {
+        c"saving failed! the old save was kept."
+    };
+    players[consoleplayer as usize].message = DEH_String(message.as_ptr()) as *mut c_char;
 
     R_FillBackScreen();
 }
@@ -2738,9 +2762,7 @@ pub unsafe extern "C" fn G_VanillaVersionCode() -> c_int {
 /// exercise the table directly.
 fn g_vanilla_version_code_for(gv: c_int) -> c_int {
     match gv {
-        v if v == exe_doom_1_2 => unsafe {
-            I_Error(c"Doom 1.2 does not have a version code!".as_ptr())
-        },
+        v if v == exe_doom_1_2 => i_error!("Doom 1.2 does not have a version code!"),
         v if v == exe_doom_1_666 => 106,
         v if v == exe_doom_1_7 => 107,
         v if v == exe_doom_1_8 => 108,
@@ -2921,10 +2943,9 @@ pub unsafe extern "C" fn G_DoPlayDemo() {
     consoleplayer = *demo_p as c_int;
     demo_p = demo_p.add(1);
     if consoleplayer < 0 || consoleplayer >= MAXPLAYERS as c_int {
-        I_Error(
-            c"G_DoPlayDemo: consoleplayer %d out of range\n".as_ptr(),
-            consoleplayer,
-        );
+        i_error!("G_DoPlayDemo: consoleplayer {} out of range", {
+            consoleplayer
+        });
     }
 
     for i in 0..MAXPLAYERS {
@@ -3002,17 +3023,19 @@ pub unsafe extern "C" fn G_CheckDemoStatus() -> boolean {
         let fps = (gametic as f32 * 35.0) / realtics as f32;
         timingdemo = 0;
         demoplayback = 0;
-        I_Error(
-            c"timed %i gametics in %i realtics (%f fps)".as_ptr(),
-            gametic,
+        i_error!(
+            "timed {} gametics in {} realtics ({:.6} fps)",
+            { gametic },
             realtics,
-            fps as f64,
+            fps
         );
     }
 
     if demoplayback != 0 {
-        W_ReleaseLumpName(defdemoname);
+        // Cleared first: this also runs as an exit handler, and an error in
+        // the release would otherwise lead straight back here.
         demoplayback = 0;
+        W_ReleaseLumpName(defdemoname);
         netdemo = 0;
         netgame = 0;
         deathmatch = 0;
@@ -3033,6 +3056,8 @@ pub unsafe extern "C" fn G_CheckDemoStatus() -> boolean {
     }
 
     if demorecording != 0 {
+        // Cleared first for the same reason as above.
+        demorecording = 0;
         *demo_p = DEMOMARKER;
         demo_p = demo_p.add(1);
         M_WriteFile(
@@ -3041,8 +3066,10 @@ pub unsafe extern "C" fn G_CheckDemoStatus() -> boolean {
             demo_p.offset_from(demobuffer) as c_int,
         );
         Z_Free(demobuffer as *mut c_void);
-        demorecording = 0;
-        I_Error(c"Demo %s recorded".as_ptr(), demoname);
+        i_error!(
+            "Demo {} recorded",
+            CStr::from_ptr(demoname).to_string_lossy()
+        );
     }
 
     0

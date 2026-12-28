@@ -86,7 +86,7 @@ const MAXDRAWSEGS: usize = 256;
 use crate::doom::r_bsp::{backsector, curline, drawsegs, ds_p, frontsector, linedef, sidedef};
 use crate::doom::r_data::{textureheight, texturetranslation, R_GetColumn};
 use crate::doom::r_draw::{
-    dc_colormap, dc_iscale, dc_source, dc_texturemid, dc_x, dc_yh, dc_yl, viewheight,
+    dc_colormap, dc_iscale, dc_source, dc_texturemid, dc_x, dc_yh, dc_yl, viewheight, viewwidth,
 };
 use crate::doom::r_main::{
     centeryfrac, colfunc, extralight, fixedcolormap, scalelight, viewangle, viewz, xtoviewangle,
@@ -631,12 +631,9 @@ pub unsafe extern "C" fn R_StoreWallRange(start: c_int, stop: c_int) {
         return;
     }
 
-    #[cfg(feature = "rangecheck")]
-    {
-        if start >= viewwidth || start > stop {
-            // Would call I_Error — skip in Rust for now
-            return;
-        }
+    if start >= viewwidth || start > stop {
+        // Would call I_Error; skipping is enough here
+        return;
     }
 
     sidedef = (*curline).sidedef;

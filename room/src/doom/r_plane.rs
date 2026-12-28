@@ -27,6 +27,7 @@ use super::m_fixed::{fixed_t, FixedDiv, FixedMul};
 use super::r_sky;
 use super::tables;
 use super::tables::{ANG90, ANGLETOFINESHIFT, FINEMASK};
+use crate::i_error;
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -41,7 +42,7 @@ const SCREENHEIGHT: usize = crate::doom::i_video::SCREENHEIGHT as usize;
 /// Maximum number of simultaneous visplanes per frame.
 ///
 /// Doom aborts with `I_Error` when this limit is exceeded.  The Rust port
-/// currently returns a null pointer instead (see [`R_FindPlane`]).
+/// aborts via [`i_error!`] when exceeded (see [`R_FindPlane`]).
 const MAXVISPLANES: usize = 128;
 
 /// Maximum number of `c_short` slots in the [`openings`] array.
@@ -432,17 +433,13 @@ pub extern "C" fn R_InitPlanes() {
 ///
 /// Reads and writes numerous `static mut` renderer globals.  All pointers
 /// (`planezlight`, `spanfunc`, `fixedcolormap`) must be valid when called.
-/// The range-check feature gate guards against out-of-bounds `x1`/`x2`/`y`
-/// values; without it the caller is responsible for passing valid coordinates.
+/// Spans with out-of-bounds `x1`/`x2`/`y` values are skipped.
 #[no_mangle]
 pub extern "C" fn R_MapPlane(y: c_int, x1: c_int, x2: c_int) {
     unsafe {
-        #[cfg(feature = "rangecheck")]
-        {
-            if x2 < x1 || x1 < 0 || x2 >= viewwidth || y > viewheight {
-                // Would call I_Error — skip in Rust for now
-                return;
-            }
+        if x2 < x1 || x1 < 0 || x2 >= viewwidth || y > viewheight {
+            // Would call I_Error; skipping is enough here
+            return;
         }
 
         let y_usize = y as usize;
@@ -546,8 +543,8 @@ pub extern "C" fn R_ClearPlanes() {
 /// All sky flats (`picnum == skyflatnum`) share a single visplane at height 0
 /// and light level 0.
 ///
-/// Returns a null pointer if the visplane pool (128 entries) is exhausted
-/// (the C source would call `I_Error` instead).
+/// Aborts via [`crate::i_error!`] if the visplane pool (128 entries) is exhausted
+/// (matches the C source `I_Error` path).
 ///
 /// Exported as `#[no_mangle]` for C callers.
 ///
@@ -556,9 +553,6 @@ pub extern "C" fn R_ClearPlanes() {
 /// Reads and writes the `static mut` globals [`visplanes`], [`lastvisplane`],
 /// and [`r_sky::skyflatnum`].  The returned pointer is valid for the lifetime
 /// of the current frame (until the next [`R_ClearPlanes`] call).
-// FIXME: C aborts with I_Error on MAXVISPLANES overflow; Rust returns null.
-//        Callers in r_segs dereference the result unconditionally, which will
-//        cause undefined behavior if the limit is hit.
 #[no_mangle]
 pub extern "C" fn R_FindPlane(
     height: fixed_t,
@@ -591,8 +585,9 @@ pub extern "C" fn R_FindPlane(
             / std::mem::size_of::<visplane_t>()
             >= MAXVISPLANES
         {
-            // Would call I_Error — for now just return null
-            return ptr::null_mut();
+            // Match C doomgeneric: abort rather than hand callers a null
+            // visplane pointer (they dereference unconditionally).
+            i_error!("R_FindPlane: no more visplanes");
         }
 
         let new_vp = lastvisplane;

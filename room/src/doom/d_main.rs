@@ -363,11 +363,11 @@ extern "C" {
 
 // g_game.rs
 use crate::doom::g_game::{
-    deathmatch, demoplayback, demorecording, displayplayer, forwardmove, gameaction, gamestate,
-    netgame, nodrawers, paused, sidemove, singledemo, testcontrols, testcontrols_mousespeed,
-    usergame, vanilla_demo_limit, vanilla_savegame_limit, viewactive, G_BeginRecording,
-    G_DeferedPlayDemo, G_InitNew, G_LoadGame, G_RecordDemo, G_Responder, G_TimeDemo,
-    G_VanillaVersionCode,
+    deathmatch, demo_p, demoplayback, demorecording, displayplayer, forwardmove, gameaction,
+    gamestate, netgame, nodrawers, paused, sidemove, singledemo, testcontrols,
+    testcontrols_mousespeed, timelimit, timingdemo, usergame, vanilla_demo_limit,
+    vanilla_savegame_limit, viewactive, G_BeginRecording, G_CheckDemoStatus, G_DeferedPlayDemo,
+    G_InitNew, G_LoadGame, G_RecordDemo, G_Responder, G_TimeDemo, G_VanillaVersionCode,
 };
 
 // am_map.rs
@@ -686,6 +686,9 @@ pub extern "C" fn D_Display() {
             if dp < MAXPLAYERS {
                 R_RenderPlayerView(std::ptr::addr_of_mut!(players[dp]));
             }
+        }
+        // Also drawn over the automap (map title and messages).
+        if gamestate == GS_LEVEL && gametic != 0 {
             HU_Drawer();
         }
 
@@ -1512,6 +1515,19 @@ extern "C" fn D_Endoom() {
 // D_DoomMain
 // ---------------------------------------------------------------------------
 
+/// Exit handler: finish a running demo recording or timing run.
+///
+/// Plain playback has nothing to finish, and `G_CheckDemoStatus` would call
+/// `I_Quit`, which turns the exit code of a fatal error into 0. `demo_p` is
+/// null if the game fails before `G_BeginRecording`.
+extern "C" fn check_demo_status_at_exit() {
+    unsafe {
+        if timingdemo != 0 || (demorecording != 0 && !demo_p.is_null()) {
+            G_CheckDemoStatus();
+        }
+    }
+}
+
 /// Main entry point — initializes all subsystems.
 #[no_mangle]
 pub extern "C" fn D_DoomMain() {
@@ -1651,7 +1667,8 @@ pub extern "C" fn D_DoomMain() {
             println!("Playing demo {}.", c_str_to_str(file.as_ptr()));
         }
 
-        // Note: G_CheckDemoStatus atexit registration is handled via the game flow.
+        // Writes a demo that is still being recorded.
+        I_AtExit(check_demo_status_at_exit, Boolean::TRUE);
 
         W_GenerateHashTable();
 
@@ -1736,17 +1753,15 @@ pub extern "C" fn D_DoomMain() {
             autostart = 1;
         }
 
-        let mut _timelimit: c_int = 0;
-
         // -timer
         let p = M_CheckParmWithArgs(c"-timer".as_ptr().cast_mut(), 1);
         if p > 0 {
-            _timelimit = atoi(*myargv.add((p + 1) as usize));
+            timelimit = atoi(*myargv.add((p + 1) as usize));
         }
 
         // -avg
         if M_CheckParm(c"-avg".as_ptr().cast_mut()) != 0 {
-            _timelimit = 20;
+            timelimit = 20;
         }
 
         // -warp
