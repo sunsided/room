@@ -1270,7 +1270,8 @@ pub unsafe extern "C" fn P_UpdateSpecials() {
         let line = linespeciallist[i];
         if (*line).special as c_int == 48 {
             let sidenum = (*line).sidenum[0] as isize;
-            (*sides.offset(sidenum)).textureoffset += FRACUNIT;
+            let side = sides.offset(sidenum);
+            (*side).textureoffset = (*side).textureoffset.wrapping_add(FRACUNIT);
         }
     }
 

@@ -1198,7 +1198,8 @@ pub unsafe extern "C" fn P_DamageMobj(
     {
         let mut ang = R_PointToAngle2((*inflictor).x, (*inflictor).y, (*target).x, (*target).y);
         let info = (*target).info as *mut MobjInfo;
-        let mut thrust = damage * (FRACUNIT >> 3) * 100 / (*info).mass;
+        // Telefrags (damage 10000) overflow here; C relies on the wrap.
+        let mut thrust = damage.wrapping_mul(FRACUNIT >> 3).wrapping_mul(100) / (*info).mass;
 
         if damage < 40
             && damage > (*target).health
