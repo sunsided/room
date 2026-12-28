@@ -393,8 +393,6 @@ use crate::doom::p_setup::P_Init;
 // p_saveg.rs
 use crate::doom::p_saveg::P_SaveGameFile;
 
-// statdump.rs
-
 // d_net.rs
 use crate::doom::d_net::{D_CheckNetGame, D_ConnectNetGame};
 
@@ -1630,11 +1628,6 @@ pub extern "C" fn D_DoomMain() {
         // Store demo check
         if gamemode == d_mode::commercial && W_CheckNumForName(c"map01".as_ptr()) < 0 {
             storedemo = 1;
-        }
-
-        // -statdump
-        if arg_value("-statdump").is_some() {
-            println!("External statistics registered.");
         }
 
         // -record

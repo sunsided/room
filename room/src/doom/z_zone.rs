@@ -620,26 +620,3 @@ pub unsafe extern "C" fn Z_FileDumpHeap(_f: *mut libc::FILE) {
 pub unsafe extern "C" fn Z_ZoneSize() -> u32 {
     (*mainzone).size as u32
 }
-/// Link-anchor shim: references every `Z_*` symbol so the static linker
-/// cannot dead-strip them. No runtime callers; only the C side calls the
-/// individual entry points, but Rust's GC of unused `extern "C"` items
-/// would otherwise drop them in release builds.
-///
-/// # Safety
-/// - Calls every wrapped function with placeholder null/zero arguments.
-///   Must never actually be invoked at runtime (it would corrupt the
-///   Zone immediately).
-#[no_mangle]
-pub unsafe extern "C" fn Z_Zone_Link_Anchor() {
-    Z_Init();
-    Z_Free(ptr::null_mut());
-    Z_Malloc(0, 0, ptr::null_mut());
-    Z_FreeTags(0, 0);
-    Z_DumpHeap(0, 0);
-    Z_FileDumpHeap(ptr::null_mut());
-    Z_CheckHeap();
-    Z_ChangeTag2(ptr::null_mut(), 0, ptr::null(), 0);
-    Z_ChangeUser(ptr::null_mut(), ptr::null_mut());
-    Z_FreeMemory();
-    Z_ZoneSize();
-}

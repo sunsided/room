@@ -584,40 +584,6 @@ pub unsafe extern "C" fn I_DisplayFPSDots(_dots_on: Boolean) {}
 #[no_mangle]
 pub unsafe extern "C" fn I_CheckIsScreensaver() {}
 
-/// Link anchor referencing every public C symbol in this module so
-/// the linker keeps them all. Not part of the original Doom API.
-///
-/// # Safety
-///
-/// Passes null pointers everywhere and would crash if called.
-/// Treat as link-only.
-#[no_mangle]
-pub unsafe extern "C" fn I_Video_Link_Anchor() {
-    I_InitGraphics();
-    I_ShutdownGraphics();
-    I_StartFrame();
-    I_StartTic();
-    I_UpdateNoBlit();
-    I_FinishUpdate();
-    I_ReadScreen(ptr::null_mut());
-    I_SetPalette(ptr::null_mut());
-    I_GetPaletteIndex(0, 0, 0);
-    I_BeginRead();
-    I_EndRead();
-    I_SetWindowTitle(ptr::null_mut());
-    I_GraphicsCheckCommandLine();
-    /// Inert mouse-grab callback used only to take a function pointer for
-    /// `I_SetGrabMouseCallback`; never invoked at runtime.
-    extern "C" fn _grab_anchor() -> Boolean {
-        Boolean::FALSE
-    }
-    I_SetGrabMouseCallback(_grab_anchor);
-    I_EnableLoadingDisk();
-    I_BindVideoVariables();
-    I_DisplayFPSDots(Boolean::FALSE);
-    I_CheckIsScreensaver();
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

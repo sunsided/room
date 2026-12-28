@@ -660,23 +660,6 @@ pub unsafe extern "C" fn P_SpawnDoorRaiseIn5Mins(sec: *mut sector_t, _secnum: c_
     (*door).topcountdown = 5 * 60 * TICRATE;
 }
 
-/// Anchor function referenced from `doomgeneric_Create` to ensure all
-/// `#[no_mangle]` door functions survive link-time dead-code elimination.
-///
-/// # Safety
-///
-/// Must only be called during engine initialisation before any thinker
-/// dispatch occurs; taking the address of each function is always safe.
-#[no_mangle]
-pub unsafe extern "C" fn P_Doors_Link_Anchor() {
-    let _ = T_VerticalDoor as *const () as usize;
-    let _ = EV_DoLockedDoor as *const () as usize;
-    let _ = EV_DoDoor as *const () as usize;
-    let _ = EV_VerticalDoor as *const () as usize;
-    let _ = P_SpawnDoorCloseIn30 as *const () as usize;
-    let _ = P_SpawnDoorRaiseIn5Mins as *const () as usize;
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

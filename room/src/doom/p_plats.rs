@@ -482,21 +482,6 @@ pub extern "C" fn P_RemoveActivePlat(plat: *mut plat_t) {
     }
 }
 
-/// Link anchor that prevents dead-code elimination of exported platform symbols.
-///
-/// Referenced from the engine initialisation path so the linker keeps every
-/// platform function in the final binary even if no Rust caller uses them
-/// directly.
-#[no_mangle]
-pub extern "C" fn P_Plats_Link_Anchor() {
-    let _ = T_PlatRaise as *const () as usize;
-    let _ = EV_DoPlat as *const () as usize;
-    let _ = P_ActivateInStasis as *const () as usize;
-    let _ = EV_StopPlat as *const () as usize;
-    let _ = P_AddActivePlat as *const () as usize;
-    let _ = P_RemoveActivePlat as *const () as usize;
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

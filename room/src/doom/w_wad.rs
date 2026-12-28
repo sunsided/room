@@ -562,29 +562,6 @@ pub extern "C" fn W_CheckCorrectIWAD(mission: c_int) {
         }
     }
 }
-/// Link anchor referencing every public C symbol in this module so
-/// the linker keeps them all. Not part of the original Doom API.
-///
-/// # Safety
-///
-/// Passes null pointers everywhere and would crash if called.
-/// Treat as link-only.
-#[no_mangle]
-pub unsafe extern "C" fn W_Wad_Link_Anchor() {
-    W_LumpNameHash(ptr::null());
-    W_AddFile(ptr::null_mut());
-    W_NumLumps();
-    W_CheckNumForName(ptr::null());
-    W_GetNumForName(ptr::null());
-    W_LumpLength(0);
-    W_ReadLump(0, ptr::null_mut());
-    W_CacheLumpNum(0, 0);
-    W_CacheLumpName(ptr::null(), 0);
-    W_ReleaseLumpNum(0);
-    W_ReleaseLumpName(ptr::null());
-    W_GenerateHashTable();
-    W_CheckCorrectIWAD(0);
-}
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1546,35 +1546,6 @@ pub unsafe extern "C" fn P_SpawnSpecials() {
 // Link anchor
 // ---------------------------------------------------------------------------
 
-/// Forces all public symbols in this module to be included in the final binary.
-///
-/// The linker may discard `pub unsafe extern "C"` functions that are not
-/// referenced from Rust code.  This anchor function takes the address of every
-/// exported symbol to prevent dead-code elimination.  It is itself exported
-/// with C linkage and called from the C-side link anchor in p_spec.c (or the
-/// equivalent build glue).
-#[no_mangle]
-pub unsafe extern "C" fn P_Spec_Link_Anchor() {
-    let _ = P_InitPicAnims as *const () as usize;
-    let _ = P_SpawnSpecials as *const () as usize;
-    let _ = P_UpdateSpecials as *const () as usize;
-    let _ = P_CrossSpecialLine as *const () as usize;
-    let _ = P_ShootSpecialLine as *const () as usize;
-    let _ = P_PlayerInSpecialSector as *const () as usize;
-    let _ = EV_DoDonut as *const () as usize;
-    let _ = getSide as *const () as usize;
-    let _ = getSector as *const () as usize;
-    let _ = twoSided as *const () as usize;
-    let _ = getNextSector as *const () as usize;
-    let _ = P_FindLowestFloorSurrounding as *const () as usize;
-    let _ = P_FindHighestFloorSurrounding as *const () as usize;
-    let _ = P_FindNextHighestFloor as *const () as usize;
-    let _ = P_FindLowestCeilingSurrounding as *const () as usize;
-    let _ = P_FindHighestCeilingSurrounding as *const () as usize;
-    let _ = P_FindSectorFromLineTag as *const () as usize;
-    let _ = P_FindMinSurroundingLight as *const () as usize;
-}
-
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------

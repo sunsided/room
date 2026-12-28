@@ -383,21 +383,6 @@ pub extern "C" fn EV_CeilingCrushStop(line: *mut line_t) -> c_int {
     }
 }
 
-/// Link anchor that prevents dead-code elimination of exported ceiling symbols.
-///
-/// Referenced from the engine initialisation path so the linker keeps every
-/// ceiling function in the final binary even if no Rust caller uses them
-/// directly.
-#[no_mangle]
-pub extern "C" fn P_Ceilng_Link_Anchor() {
-    let _ = T_MoveCeiling as *const () as usize;
-    let _ = EV_DoCeiling as *const () as usize;
-    let _ = P_AddActiveCeiling as *const () as usize;
-    let _ = P_RemoveActiveCeiling as *const () as usize;
-    let _ = P_ActivateInStasisCeiling as *const () as usize;
-    let _ = EV_CeilingCrushStop as *const () as usize;
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

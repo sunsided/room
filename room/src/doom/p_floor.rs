@@ -617,18 +617,6 @@ pub unsafe extern "C" fn EV_BuildStairs(line: *mut line_t, stype: c_int) -> c_in
     rtn
 }
 
-/// Anchor function ensuring all `#[no_mangle]` floor functions survive
-/// link-time dead-code elimination.
-///
-/// Referenced from `doomgeneric_Create` during engine initialisation.
-#[no_mangle]
-pub extern "C" fn P_Floor_Link_Anchor() {
-    let _ = T_MovePlane as *const () as usize;
-    let _ = T_MoveFloor as *const () as usize;
-    let _ = EV_DoFloor as *const () as usize;
-    let _ = EV_BuildStairs as *const () as usize;
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

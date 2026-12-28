@@ -23,8 +23,8 @@
 //!   pointer; pointer arithmetic is replaced by array indexing.
 //! * The `DEH_printf` diagnostic prints present in `D_CheckNetGame` in C are
 //!   omitted in this port.
-//! * `deh_sha1sum` in `InitConnectData` is left zeroed (the C original called
-//!   `DEH_Checksum`), guarded by `#if ORIGCODE` in the vendor source.
+//! * `NetConnectDataT` has no WAD and DeHackEd checksums, as there is no server
+//!   to compare them.
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
@@ -42,12 +42,6 @@ use crate::doom::m_argv::has_arg;
 /// per-game `MAXPLAYERS` constant (e.g., 4 for Doom). Corresponds to the C
 /// macro `NET_MAXPLAYERS` in `net_defs.h`.
 const NET_MAXPLAYERS: usize = 8;
-
-/// Byte length of a SHA-1 message digest.
-///
-/// Used to size the `wad_sha1sum` and `deh_sha1sum` fields in
-/// [`NetConnectDataT`]. Corresponds to `SHA1_DIGEST_SIZE` in `sha1.h`.
-const SHA1_DIGEST_SIZE: usize = 20;
 
 /// Data sent by a client to the server when establishing a net connection.
 ///
@@ -76,11 +70,6 @@ pub struct NetConnectDataT {
     /// Non-zero when the loaded IWAD is Freedoom (detected by the `FREEDOOM`
     /// lump name).
     pub is_freedoom: c_int,
-    /// SHA-1 digest of the WAD directory, used for net-consistency checks.
-    pub wad_sha1sum: [u8; SHA1_DIGEST_SIZE],
-    /// SHA-1 digest of any loaded DeHackEd patches. Always zeroed in this
-    /// port; the C original called `DEH_Checksum` (guarded by `#if ORIGCODE`).
-    pub deh_sha1sum: [u8; SHA1_DIGEST_SIZE],
     /// Player class (used by Hexen). Always 0 for Doom/Heretic.
     pub player_class: c_int,
 }
@@ -205,9 +194,6 @@ extern "C" {
     /// Starts the network game, exchanging settings with the server (or stub).
     /// From the C side of `vendor/doomgeneric/d_net.c`.
     fn D_StartNetGame(settings: *mut NetGameSettingsT, callback: *const ());
-    /// Computes a SHA-1 checksum of the WAD directory into `digest` for
-    /// net-consistency checks. From `vendor/doomgeneric/w_checksum.c`.
-    fn W_Checksum(digest: *mut u8);
     /// Returns the lump number for the given name, or -1 if not found.
     /// From `vendor/doomgeneric/w_wad.c`.
     fn W_CheckNumForName(name: *const c_char) -> c_int;
@@ -423,10 +409,8 @@ unsafe fn SaveGameSettings(settings: *mut NetGameSettingsT) {
 
 /// Populate a `NetConnectDataT` from the current engine state and command line.
 ///
-/// Fills in game mode/mission, drone flags, low-resolution turn mode, the WAD
-/// SHA-1 checksum, and the Freedoom detection flag. The `deh_sha1sum` field is
-/// left zeroed; in the original C it was filled by `DEH_Checksum`, which is
-/// guarded by `#if ORIGCODE` in the vendor source.
+/// Fills in game mode/mission, drone flags, low-resolution turn mode and
+/// the Freedoom detection flag.
 ///
 /// The `-left` flag sets `viewangleoffset` to 90 degrees (ANG90 =
 /// `0x40000000`) and marks the client as a drone; `-right` sets it to 270
@@ -461,8 +445,6 @@ unsafe fn InitConnectData(connect_data: *mut NetConnectDataT) {
     } else {
         0
     };
-
-    W_Checksum((*connect_data).wad_sha1sum.as_mut_ptr());
 
     let name = b"FREEDOOM\0";
     (*connect_data).is_freedoom = if W_CheckNumForName(name.as_ptr() as *const c_char) >= 0 {
@@ -553,21 +535,8 @@ mod tests {
 
     static LOCK: Mutex<()> = Mutex::new(());
 
-    const NET_CONNECT_DATA_T_SIZEOF: usize = 68;
     const NET_GAMESETTINGS_T_SIZEOF: usize = 100;
     const LOOP_INTERFACE_T_SIZEOF: usize = 32;
-
-    #[test]
-    fn net_connect_data_t_size_matches_c() {
-        let _g = LOCK.lock().unwrap();
-        assert_eq!(
-            std::mem::size_of::<NetConnectDataT>(),
-            NET_CONNECT_DATA_T_SIZEOF,
-            "NetConnectDataT size mismatch: Rust={}, expected={}",
-            std::mem::size_of::<NetConnectDataT>(),
-            NET_CONNECT_DATA_T_SIZEOF,
-        );
-    }
 
     #[test]
     fn net_gamesettings_t_size_matches_c() {

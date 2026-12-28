@@ -488,20 +488,6 @@ pub extern "C" fn P_PlayerThink(player: *mut PlayerT) {
     }
 }
 
-/// Anchor function referenced from `doomgeneric_Create` to ensure all
-/// `#[no_mangle]` exports survive link-time dead-code elimination.
-#[no_mangle]
-pub extern "C" fn P_User_Link_Anchor() {
-    unsafe {
-        let _ = onground as usize;
-    }
-    let _ = P_Thrust as *const () as usize;
-    let _ = P_CalcHeight as *const () as usize;
-    let _ = P_MovePlayer as *const () as usize;
-    let _ = P_DeathThink as *const () as usize;
-    let _ = P_PlayerThink as *const () as usize;
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

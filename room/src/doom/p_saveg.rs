@@ -2096,29 +2096,6 @@ pub unsafe extern "C" fn P_UnArchiveSpecials() {
 // Link anchor
 // ---------------------------------------------------------------------------
 
-/// Forces all public `extern "C"` functions in this module to be included in
-/// the final binary by taking their addresses.
-///
-/// Without this anchor the linker may dead-strip functions that are only called
-/// from C translation units, since Rust does not see those call sites.
-#[no_mangle]
-pub extern "C" fn P_Saveg_Link_Anchor() {
-    let _ = P_TempSaveGameFile as *const () as usize;
-    let _ = P_SaveGameFile as *const () as usize;
-    let _ = P_WriteSaveGameHeader as *const () as usize;
-    let _ = P_ReadSaveGameHeader as *const () as usize;
-    let _ = P_ReadSaveGameEOF as *const () as usize;
-    let _ = P_WriteSaveGameEOF as *const () as usize;
-    let _ = P_ArchivePlayers as *const () as usize;
-    let _ = P_UnArchivePlayers as *const () as usize;
-    let _ = P_ArchiveWorld as *const () as usize;
-    let _ = P_UnArchiveWorld as *const () as usize;
-    let _ = P_ArchiveThinkers as *const () as usize;
-    let _ = P_UnArchiveThinkers as *const () as usize;
-    let _ = P_ArchiveSpecials as *const () as usize;
-    let _ = P_UnArchiveSpecials as *const () as usize;
-}
-
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------

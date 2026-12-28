@@ -934,50 +934,6 @@ pub unsafe extern "C" fn P_MovePsprites(player: *mut PlayerT) {
     (*player).psprites[1].sy = (*player).psprites[0].sy;
 }
 
-/// Dummy function whose body references every `#[no_mangle]` symbol exported
-/// by this module so that link-time dead-code elimination cannot strip them.
-///
-/// Must be reachable from at least one path the linker considers live; it is
-/// never actually called at runtime.
-#[no_mangle]
-pub extern "C" fn P_Pspr_Link_Anchor() {
-    unsafe {
-        let _ = swingx as usize;
-        let _ = swingy as usize;
-        let _ = bulletslope as usize;
-    }
-    let _ = P_SetPsprite as *const () as usize;
-    let _ = P_CalcSwing as *const () as usize;
-    let _ = P_BringUpWeapon as *const () as usize;
-    let _ = P_CheckAmmo as *const () as usize;
-    let _ = P_FireWeapon as *const () as usize;
-    let _ = P_DropWeapon as *const () as usize;
-    let _ = A_WeaponReady as *const () as usize;
-    let _ = A_ReFire as *const () as usize;
-    let _ = A_CheckReload as *const () as usize;
-    let _ = A_Lower as *const () as usize;
-    let _ = A_Raise as *const () as usize;
-    let _ = A_GunFlash as *const () as usize;
-    let _ = A_Punch as *const () as usize;
-    let _ = A_Saw as *const () as usize;
-    let _ = A_FireMissile as *const () as usize;
-    let _ = A_FireBFG as *const () as usize;
-    let _ = A_FirePlasma as *const () as usize;
-    let _ = P_BulletSlope as *const () as usize;
-    let _ = P_GunShot as *const () as usize;
-    let _ = A_FirePistol as *const () as usize;
-    let _ = A_FireShotgun as *const () as usize;
-    let _ = A_FireShotgun2 as *const () as usize;
-    let _ = A_FireCGun as *const () as usize;
-    let _ = A_Light0 as *const () as usize;
-    let _ = A_Light1 as *const () as usize;
-    let _ = A_Light2 as *const () as usize;
-    let _ = A_BFGSpray as *const () as usize;
-    let _ = A_BFGsound as *const () as usize;
-    let _ = P_SetupPsprites as *const () as usize;
-    let _ = P_MovePsprites as *const () as usize;
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

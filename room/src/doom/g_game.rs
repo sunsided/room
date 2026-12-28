@@ -731,9 +731,6 @@ use crate::doom::m_argv::{arg_value, has_arg};
 /// `rndindex` consistency-check cookie and seed reset from `m_random.c`.
 use crate::doom::m_random::{rndindex, M_ClearRandom};
 
-/// Statistics-dump hook used after a level completes, from `statdump.c`.
-use crate::doom::statdump::StatCopy;
-
 /// Screenshot grabber from `v_video.c`.
 use crate::doom::v_video::V_ScreenShot;
 
@@ -2065,7 +2062,6 @@ pub unsafe extern "C" fn G_DoCompleted() {
     viewactive = 0;
     automapactive = 0;
 
-    StatCopy(&raw mut wminfo as *mut _ as *mut crate::doom::statdump::wbstartstruct_t);
     WI_Start(&raw mut wminfo);
 }
 
