@@ -129,14 +129,10 @@ const sk_nightmare: c_int = 4;
 /// Skill level index for Easy (Hey Not Too Rough) difficulty; mirrors `sk_easy` from `doomdef.h`.
 const sk_easy: c_int = 1;
 
-/// `EV_DoFloor` floor type: lower floor to the lowest adjacent floor; mirrors `lowerFloorToLowest`.
-const lowerFloorToLowest: c_int = 5;
-/// `EV_DoFloor` floor type: raise floor to nearest texture height; mirrors `raiseToTexture`.
-const raiseToTexture: c_int = 8;
-/// `EV_DoDoor` door type: blaze-open (fast open); mirrors `vld_blazeOpen`.
-const vld_blazeOpen: c_int = 5;
-/// `EV_DoDoor` door type: normal open; mirrors `vld_open`.
-const vld_open: c_int = 0;
+use crate::doom::p_doors::{vld_blazeOpen, vld_open};
+use crate::doom::p_floor::{
+    floor_lowerFloorToLowest as lowerFloorToLowest, floor_raiseToTexture as raiseToTexture,
+};
 
 /// `mobjtype_t` index for the player map object; mirrors `MT_PLAYER` from `info.h`.
 const MT_PLAYER: c_int = 0;

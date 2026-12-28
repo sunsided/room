@@ -42,7 +42,7 @@ const result_pastdest: c_int = 2;
 /// Lower floor to the highest surrounding floor height.
 const floor_lowerFloor: c_int = 0;
 /// Lower floor to the lowest surrounding floor height.
-const floor_lowerFloorToLowest: c_int = 1;
+pub(crate) const floor_lowerFloorToLowest: c_int = 1;
 /// Lower floor at 4x speed, rising 8 units above the highest surrounding floor.
 const floor_turboLower: c_int = 2;
 /// Raise floor to the lowest surrounding ceiling minus 8 units (crush variant sets crush flag).
@@ -50,7 +50,7 @@ const floor_raiseFloor: c_int = 3;
 /// Raise floor to the next-highest surrounding floor.
 const floor_raiseFloorToNearest: c_int = 4;
 /// Raise floor by the height of the shortest lower texture on its linedefs.
-const floor_raiseToTexture: c_int = 5;
+pub(crate) const floor_raiseToTexture: c_int = 5;
 /// Lower floor to the lowest surrounding floor and transfer texture/special from neighbor.
 const floor_lowerAndChange: c_int = 6;
 /// Raise floor 24 units.
@@ -412,14 +412,8 @@ pub unsafe extern "C" fn EV_DoFloor(line: *mut line_t, floortype: c_int) -> c_in
                     (*floor).floordestheight += 8 * FRACUNIT;
                 }
             }
-            floor_raiseFloorCrush => {
-                // FIXME: In C, `raiseFloorCrush` falls through into `raiseFloor`,
-                // so it sets crush = true AND then configures direction/speed/dest.
-                // Here the arms are separate: only crush is set; the floor never
-                // actually moves. This diverges from the C original.
-                (*floor).crush = 1;
-            }
-            floor_raiseFloor => {
+            floor_raiseFloorCrush | floor_raiseFloor => {
+                (*floor).crush = (floortype == floor_raiseFloorCrush) as c_int;
                 (*floor).direction = 1;
                 (*floor).sector = sec as *mut sector_t;
                 (*floor).speed = FLOORSPEED;
@@ -612,7 +606,7 @@ pub unsafe extern "C" fn EV_BuildStairs(line: *mut line_t, stype: c_int) -> c_in
                 }
 
                 sec = tsec as *mut cffi::sector_t;
-                let _secnum_new = newsecnum;
+                secnum = newsecnum;
                 floor = Z_Malloc(
                     std::mem::size_of::<floormove_t>() as c_int,
                     PU_LEVSPEC,
