@@ -88,6 +88,13 @@ cargo run --release -- -iwad /path/to/doom1.wad
 
 Any arguments after `--` are forwarded to the Doom engine unchanged.
 
+`,` and `.` step left and right; holding Alt turns the arrow keys into side
+steps as well.
+
+Saves are stored per game, for example in `./.savegame/doom.wad/`. Older
+versions kept them directly in `./.savegame/`; move those `doomsav*.dsg` files
+into the folder of the game they belong to.
+
 ## How it works
 
 The engine runs inside the winit event loop:
@@ -108,6 +115,8 @@ The engine runs inside the winit event loop:
 
 - **No mouse support.**  Mouse aiming / strafing are not yet implemented.
 - **No joystick support.**
+- **Settings are not saved.**  Volume, screen size and the other options reset
+  at every start, and keys cannot be changed.  The C version has the same gap.
 - **Single player only.**  Networking (`FEATURE_MULTIPLAYER`) is not compiled in.
 - The renderer performs a nearest-neighbour upscale from the native 640 × 400
   resolution to the window size; the window is currently fixed at 640 × 400.
