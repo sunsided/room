@@ -1304,9 +1304,8 @@ unsafe fn P_LoadReject(lumpnum: c_int) {
 /// but are unused; skill filtering is handled by `P_SpawnMapThing`.
 ///
 /// C callers: `G_DoLoadLevel` in `g_game.c`.
-// FIXME: C uses DEH_snprintf for lump name construction, allowing DeHackEd
-// patches to rename map lumps. The Rust port uses format! and does not apply
-// DEH patches to the lump name, which may break modded WADs that rely on this.
+// C builds the Doom 2 lump names with DEH_snprintf, which equals a plain
+// snprintf without DeHackEd support.
 #[no_mangle]
 pub extern "C" fn P_SetupLevel(episode: c_int, map: c_int, _playermask: c_int, _skill: c_int) {
     unsafe {

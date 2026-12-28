@@ -660,12 +660,8 @@ pub extern "C" fn R_DrawSpan() {
 /// The logical span coordinates (`ds_x1`, `ds_x2`) are doubled to address the
 /// correct pixels; the texture-space walk is unchanged.
 ///
-/// # FIXME
-/// In the original C (`r_draw.c`) `ds_x1` and `ds_x2` are mutated in-place
-/// (`ds_x1 <<= 1; ds_x2 <<= 1`), leaving the globals modified after the call.
-/// This Rust port uses a local `ds_x1_low` and leaves the globals unchanged,
-/// so callers that read `ds_x1`/`ds_x2` after `R_DrawSpanLow` see different
-/// values than they would after the C version.
+/// C doubles the globals `ds_x1` and `ds_x2` in place. This port leaves them
+/// unchanged; `R_MapPlane` sets both again before every span.
 #[no_mangle]
 pub extern "C" fn R_DrawSpanLow() {
     unsafe {
