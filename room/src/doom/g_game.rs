@@ -158,7 +158,7 @@ const DEH_INITIAL_HEALTH: c_int = 100;
 const DEH_INITIAL_BULLETS: c_int = 50;
 
 /// Re-export of [`event_t`] from `d_event.rs` for input handling.
-use crate::doom::d_event::event_t;
+use crate::doom::d_event::{event_t, EventType};
 
 // ---------------------------------------------------------------------------
 // Weapon ordering table (for prev/next weapon cycling)
@@ -1272,7 +1272,7 @@ pub unsafe extern "C" fn G_Responder(ev: *mut event_t) -> boolean {
 
     // Spy mode changes even during demo
     if gamestate == GameState::Level
-        && ev.type_ == 0 // ev_keydown
+        && ev.type_ == EventType::KeyDown
         && ev.data1 == key_spy
         && (singledemo != 0 || deathmatch == 0)
     {
@@ -1293,10 +1293,9 @@ pub unsafe extern "C" fn G_Responder(ev: *mut event_t) -> boolean {
         && singledemo == 0
         && (demoplayback != 0 || gamestate == GameState::DemoScreen)
     {
-        if ev.type_ == 0 // ev_keydown
-            || (ev.type_ == 2 && ev.data1 != 0) // ev_mouse with buttons
-            || (ev.type_ == 3 && ev.data1 != 0)
-        // ev_joystick with buttons
+        if ev.type_ == EventType::KeyDown
+            || (ev.type_ == EventType::Mouse && ev.data1 != 0)
+            || (ev.type_ == EventType::Joystick && ev.data1 != 0)
         {
             M_StartControlPanel();
             return 1;
@@ -1320,53 +1319,47 @@ pub unsafe extern "C" fn G_Responder(ev: *mut event_t) -> boolean {
         return 1;
     }
 
-    if testcontrols != 0 && ev.type_ == 2 {
-        // ev_mouse
+    if testcontrols != 0 && ev.type_ == EventType::Mouse {
         testcontrols_mousespeed = ev.data2.abs();
     }
 
     // Prev/next weapon keys
-    if ev.type_ == 0 && ev.data1 == key_prevweapon {
+    if ev.type_ == EventType::KeyDown && ev.data1 == key_prevweapon {
         NEXT_WEAPON = -1;
-    } else if ev.type_ == 0 && ev.data1 == key_nextweapon {
+    } else if ev.type_ == EventType::KeyDown && ev.data1 == key_nextweapon {
         NEXT_WEAPON = 1;
     }
 
     match ev.type_ {
-        0 => {
-            // ev_keydown
+        EventType::KeyDown => {
             if ev.data1 == key_pause {
                 sendpause = 1;
             } else if (ev.data1 as usize) < NUMKEYS {
                 GAMEKEYDOWN[ev.data1 as usize] = 1;
             }
-            return 1;
+            1
         }
-        1 => {
-            // ev_keyup
+        EventType::KeyUp => {
             if (ev.data1 as usize) < NUMKEYS {
                 GAMEKEYDOWN[ev.data1 as usize] = 0;
             }
-            return 0;
+            0
         }
-        2 => {
-            // ev_mouse
+        EventType::Mouse => {
             set_mouse_buttons(ev.data1 as c_uint);
             MOUSEX = ev.data2 * (mouseSensitivity + 5) / 10;
             MOUSEY = ev.data3 * (mouseSensitivity + 5) / 10;
-            return 1;
+            1
         }
-        3 => {
-            // ev_joystick
+        EventType::Joystick => {
             set_joy_buttons(ev.data1 as c_uint);
             JOYXMOVE = ev.data2;
             JOYYMOVE = ev.data3;
             JOYSTRAFEMOVE = ev.data4;
-            return 1;
+            1
         }
-        _ => {}
+        EventType::Quit => 0,
     }
-    0
 }
 
 // ---------------------------------------------------------------------------

@@ -9,7 +9,7 @@ use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::Path;
 
 use room::doom::c_ffi::{line_t, mobj_t, sector_t};
-use room::doom::d_event::event_t;
+use room::doom::d_event::{event_t, EventType};
 use room::doom::d_player::{PlayerState, TiccmdT, Weapon};
 use room::doom::g_game::GameState;
 use room::doom::info::MobjType;
@@ -526,7 +526,11 @@ unsafe fn missing_demo4_is_skipped() {
 /// Send a key to the game: pressed or released.
 unsafe fn key(key: c_int, pressed: bool) {
     let event = event_t {
-        type_: c_int::from(!pressed),
+        type_: if pressed {
+            EventType::KeyDown
+        } else {
+            EventType::KeyUp
+        },
         data1: key,
         data2: 0,
         data3: 0,

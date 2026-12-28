@@ -21,7 +21,7 @@ use std::ptr;
 
 use crate::c_write;
 use crate::doom::am_map::automapactive;
-use crate::doom::d_event::event_t;
+use crate::doom::d_event::{event_t, EventType};
 use crate::doom::d_items::weaponinfo;
 use crate::doom::d_player::{PlayerT, MAXPLAYERS, NUMAMMO, NUMCARDS, NUMWEAPONS};
 use crate::doom::doomstat::{gamemission, gamemode, gameversion};
@@ -538,8 +538,8 @@ pub unsafe extern "C" fn ST_refreshBackground() {
 pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> c_int {
     let ev = &*ev;
 
-    if ev.type_ == 1 && (ev.data1 as u32 & 0xffff0000) == AM_MSGHEADER as u32 {
-        // ev_keyup + automap message
+    if ev.type_ == EventType::KeyUp && (ev.data1 as u32 & 0xffff0000) == AM_MSGHEADER as u32 {
+        // A message from the automap.
         match ev.data1 {
             AM_MSGENTERED => {
                 st_gamestate = 0; // AutomapState
@@ -550,8 +550,7 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> c_int {
             }
             _ => {}
         }
-    } else if ev.type_ == 0 {
-        // ev_keydown
+    } else if ev.type_ == EventType::KeyDown {
         if netgame == 0 && gameskill != Some(Skill::Nightmare) {
             if cht_CheckCheat(&raw mut cheat_god, ev.data2 as c_char) != 0 {
                 (*plyr).cheats ^= 2; // CF_GODMODE

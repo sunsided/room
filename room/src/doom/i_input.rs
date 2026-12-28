@@ -13,7 +13,7 @@
 
 use std::os::raw::c_int;
 
-use crate::doom::d_event::event_t;
+use crate::doom::d_event::{event_t, EventType};
 use crate::doom::doomkeys::KEY_RSHIFT;
 use crate::doom::i_video::{mouse_acceleration, mouse_threshold};
 
@@ -147,8 +147,8 @@ fn UpdateShiftStatus(pressed: c_int, key: u8) {
 #[no_mangle]
 pub extern "C" fn I_InitInput() {}
 
-/// Pumps the platform key queue, posting one `ev_keydown` event per pressed
-/// key and a single `ev_keyup` event before returning.
+/// Pumps the platform key queue, posting one key-down event per pressed
+/// key and a single key-up event before returning.
 ///
 /// Mirrors the C control flow exactly: keydown events are posted in a loop
 /// (so multiple keys pressed in the same frame all flow through), but the
@@ -164,7 +164,7 @@ pub extern "C" fn I_GetEvent() {
             UpdateShiftStatus(pressed, key);
 
             let mut event = event_t {
-                type_: 0,
+                type_: EventType::KeyDown,
                 data1: 0,
                 data2: 0,
                 data3: 0,
@@ -172,14 +172,14 @@ pub extern "C" fn I_GetEvent() {
             };
 
             if pressed != 0 {
-                event.type_ = 0; // ev_keydown
+                event.type_ = EventType::KeyDown;
                 event.data1 = TranslateKey(key) as c_int;
                 event.data2 = GetTypedChar(key) as c_int;
                 if event.data1 != 0 {
                     D_PostEvent(&event);
                 }
             } else {
-                event.type_ = 1; // ev_keyup
+                event.type_ = EventType::KeyUp;
                 event.data1 = TranslateKey(key) as c_int;
                 event.data2 = 0;
                 if event.data1 != 0 {
@@ -189,7 +189,7 @@ pub extern "C" fn I_GetEvent() {
             }
         }
 
-        // Mouse: one ev_mouse event per tic carrying the current button
+        // Mouse: one mouse event per tic carrying the current button
         // mask and relative motion. Sign convention matches the classic
         // ports' i_input.c: positive data2 turns right, positive data3
         // moves forward (hence the Y-axis flip; the OS reports
@@ -199,7 +199,7 @@ pub extern "C" fn I_GetEvent() {
         let mut dy: c_int = 0;
         if DG_GetMouse(&mut buttons, &mut dx, &mut dy) != 0 {
             let event = event_t {
-                type_: 2, // ev_mouse
+                type_: EventType::Mouse,
                 data1: buttons,
                 data2: AccelerateMouse(dx),
                 data3: -AccelerateMouse(dy),

@@ -1,7 +1,7 @@
 //! Rust port of vendor/doomgeneric/i_joystick.c.
 //!
 //! Stub for the SDL joystick backend. Chocolate-doom uses SDL_joystick to
-//! open a device, read axes / buttons / hats and post `ev_joystick` events
+//! open a device, read axes / buttons / hats and post joystick events
 //! into the input queue. Doomgeneric compiles all of that out behind
 //! `#ifdef ORIGCODE`; only the [`I_BindJoystickVariables`] entry point
 //! survives so the configuration file format remains compatible. The Rust
@@ -63,7 +63,7 @@ pub extern "C" fn I_InitJoystick() {}
 #[no_mangle]
 pub extern "C" fn I_ShutdownJoystick() {}
 
-/// Sample the joystick state and post an `ev_joystick` event into the
+/// Sample the joystick state and post a joystick event into the
 /// input queue.
 ///
 /// No-op stub. The original read button mask plus three axes and called

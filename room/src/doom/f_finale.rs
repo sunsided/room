@@ -32,7 +32,7 @@ use std::ffi::{c_char, c_int, c_uint};
 use std::ptr;
 
 use crate::c_write;
-use crate::doom::d_event::event_t;
+use crate::doom::d_event::{event_t, EventType};
 use crate::doom::doomstat::{gamemission, gameversion};
 use crate::doom::hu_stuff::{hu_font, HU_FONTSIZE, HU_FONTSTART};
 use crate::doom::info::*;
@@ -55,11 +55,6 @@ const TEXTSPEED: c_int = 3;
 ///
 /// C origin: `TEXTWAIT` in f_finale.c.
 const TEXTWAIT: c_int = 250;
-
-/// `event_t.type_` value for key-down events.
-///
-/// C origin: `ev_keydown` in `d_event.h`.
-const ev_keydown: c_int = 0;
 
 // ---------------------------------------------------------------------------
 // Finale text strings (from d_englsh.h)
@@ -980,7 +975,7 @@ unsafe fn goto_stopattack() {
 pub extern "C" fn F_CastResponder(ev: *mut event_t) -> c_int {
     unsafe {
         let event = &*ev;
-        if event.type_ != ev_keydown {
+        if event.type_ != EventType::KeyDown {
             return 0;
         }
         if castdeath != 0 {

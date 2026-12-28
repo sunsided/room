@@ -25,7 +25,7 @@ use crate::doom::sounds::Sfx;
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr;
 
-use crate::doom::d_event::event_t;
+use crate::doom::d_event::{event_t, EventType};
 use crate::doom::d_player::{PlayerT, MAXPLAYERS};
 use crate::doom::doomkeys::{KEY_ENTER, KEY_ESCAPE, KEY_LALT, KEY_RALT, KEY_RSHIFT};
 use crate::doom::doomstat::{gamemission, gamemode, gameversion};
@@ -695,12 +695,11 @@ pub extern "C" fn HU_Responder(ev: *mut event_t) -> c_int {
         if ev.data1 == KEY_RSHIFT as c_int {
             return 0;
         } else if ev.data1 == KEY_RALT as c_int || ev.data1 == KEY_LALT as c_int {
-            altdown = ev.type_ == 0; // ev_keydown
+            altdown = ev.type_ == EventType::KeyDown;
             return 0;
         }
 
-        if ev.type_ != 0 {
-            // not ev_keydown
+        if ev.type_ != EventType::KeyDown {
             return 0;
         }
 

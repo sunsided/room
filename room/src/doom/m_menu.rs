@@ -25,7 +25,7 @@ use std::ptr;
 
 use crate::types::Boolean;
 
-use super::d_event::event_t;
+use super::d_event::{event_t, EventType};
 use super::d_player::M_Menu_SetPlayerMessage;
 use super::doomstat::{gamemission, gamemode, gameversion};
 use crate::{c_write, i_error};
@@ -41,17 +41,6 @@ const HU_FONTSTART: c_int = crate::doom::hu_stuff::HU_FONTSTART as c_int;
 const HU_FONTEND: c_int = crate::doom::hu_stuff::HU_FONTEND as c_int;
 
 use crate::doom::i_video::{SCREENHEIGHT, SCREENWIDTH};
-
-/// Event type: key-down (matches C `ev_keydown`).
-const EV_KEYDOWN: c_int = 0;
-/// Event type: key-up (matches C `ev_keyup`).
-const EV_KEYUP: c_int = 1;
-/// Event type: mouse motion or button (matches C `ev_mouse`).
-const EV_MOUSE: c_int = 2;
-/// Event type: joystick input (matches C `ev_joystick`).
-const EV_JOYSTICK: c_int = 3;
-/// Event type: window close / quit request (matches C `ev_quit`).
-const EV_QUIT: c_int = 4;
 
 /// Key code for the Escape key (ASCII 27).
 const KEY_ESCAPE: c_int = crate::doom::doomkeys::KEY_ESCAPE as c_int;
@@ -1473,8 +1462,8 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
 
         // testcontrols mode
         if testcontrols != 0 {
-            if ev.type_ == EV_QUIT
-                || (ev.type_ == EV_KEYDOWN
+            if ev.type_ == EventType::Quit
+                || (ev.type_ == EventType::KeyDown
                     && (ev.data1 == key_menu_activate || ev.data1 == key_menu_quit))
             {
                 I_Quit();
@@ -1483,7 +1472,7 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
         }
 
         // window close button
-        if ev.type_ == EV_QUIT {
+        if ev.type_ == EventType::Quit {
             if menuactive != 0
                 && messageToPrint != 0
                 && messageRoutine.map(|f| f as usize).unwrap_or(0)
@@ -1500,7 +1489,7 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
         let mut ch: c_int = 0;
         let mut key: c_int = -1;
 
-        if ev.type_ == EV_JOYSTICK && RESP_joywait < I_GetTime() {
+        if ev.type_ == EventType::Joystick && RESP_joywait < I_GetTime() {
             if ev.data3 < 0 {
                 key = key_menu_up;
                 RESP_joywait = I_GetTime() + 5;
@@ -1527,7 +1516,7 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
                 key = key_menu_activate;
                 RESP_joywait = I_GetTime() + 5;
             }
-        } else if ev.type_ == EV_MOUSE && RESP_mousewait < I_GetTime() {
+        } else if ev.type_ == EventType::Mouse && RESP_mousewait < I_GetTime() {
             RESP_mousey += ev.data3;
             if RESP_mousey < RESP_lasty - 30 {
                 key = key_menu_down;
@@ -1562,7 +1551,7 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
                 key = key_menu_back;
                 RESP_mousewait = I_GetTime() + 15;
             }
-        } else if ev.type_ == EV_KEYDOWN {
+        } else if ev.type_ == EventType::KeyDown {
             key = ev.data1;
             ch = ev.data2;
         }
