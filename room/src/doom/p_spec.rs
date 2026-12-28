@@ -29,7 +29,7 @@ use crate::doom::i_timer::TICRATE;
 use crate::doom::info::{MT_BFG, MT_BRUISERSHOT, MT_HEADSHOT, MT_PLASMA, MT_ROCKET, MT_TROOPSHOT};
 use crate::doom::m_argv::args_after;
 use crate::doom::m_fixed::FRACUNIT;
-use crate::doom::m_misc::M_StrToInt;
+use crate::doom::m_misc::str_to_int;
 use crate::doom::m_random::P_Random;
 use crate::doom::p_floor::floormove_t;
 use crate::doom::p_setup::{lines, numlines, numsectors, sectors, sides};
@@ -1321,8 +1321,8 @@ unsafe fn DonutOverrun(
         tmp_s3_floorpic = 0x16;
 
         if let Some(args) = args_after("-donut", 2) {
-            M_StrToInt(args[0].as_ptr(), &raw mut tmp_s3_floorheight);
-            M_StrToInt(args[1].as_ptr(), &raw mut tmp_s3_floorpic);
+            tmp_s3_floorheight = str_to_int(&args[0]).unwrap_or(tmp_s3_floorheight);
+            tmp_s3_floorpic = str_to_int(&args[1]).unwrap_or(tmp_s3_floorpic);
             if tmp_s3_floorpic >= numflats {
                 eprintln!(
                     "DonutOverrun: The second parameter for \"-donut\" switch should be greater than 0 and less than number of flats ({}). Using default value ({}) instead. ",

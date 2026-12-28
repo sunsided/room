@@ -1496,7 +1496,7 @@ pub extern "C" fn D_DoomMain() {
         D_SetGameDescription();
 
         // Savegame directory
-        savegamedir = M_GetSaveGameDir(save_game_iwad_name(gamemission).as_ptr().cast_mut());
+        savegamedir = M_GetSaveGameDir(save_game_iwad_name(gamemission));
 
         // Check for -file in shareware
         if modifiedgame.is_truthy() {

@@ -22,7 +22,7 @@ use crate::doom::w_file::{wad_file_t, W_OpenFile, W_Read};
 use crate::doom::d_iwad::game_name;
 use crate::doom::d_mode::D_GameMissionString;
 use crate::doom::i_video::{I_BeginRead, I_EndRead};
-use crate::doom::m_misc::M_ExtractFileBase;
+use crate::doom::m_misc::extract_file_base;
 use crate::doom::z_zone::{Z_ChangeTag2, Z_ChangeUser, Z_Free, Z_Malloc, PU_CACHE, PU_STATIC};
 
 /// One entry in the global lump directory. Mirrors `lumpinfo_t` in
@@ -213,7 +213,7 @@ pub extern "C" fn W_AddFile(filename: *mut c_char) -> *mut wad_file_t {
             ) as *mut filelump_t;
             (*fileinfo).filepos = 0;
             (*fileinfo).size = (*wad_file).length as c_int;
-            M_ExtractFileBase(filename, (*fileinfo).name.as_mut_ptr());
+            (*fileinfo).name = extract_file_base(CStr::from_ptr(filename));
             newnumlumps += 1;
         } else {
             // WAD file

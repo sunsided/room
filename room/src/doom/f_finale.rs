@@ -25,13 +25,13 @@ use crate::doom::sounds::Sfx;
 use std::ffi::{c_char, c_int, c_short, c_uint};
 use std::ptr;
 
+use crate::c_write;
 use crate::doom::d_event::event_t;
 use crate::doom::d_mode;
 use crate::doom::doomstat::{gamemission, gameversion};
 use crate::doom::hu_stuff::{hu_font, HU_FONTSIZE, HU_FONTSTART};
 use crate::doom::info::*;
 use crate::doom::v_video::patch_t;
-use crate::DEH_snprintf;
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -1233,7 +1233,7 @@ pub extern "C" fn F_BunnyScroll() {
         }
 
         let mut namebuf: [c_char; 10] = [0; 10];
-        DEH_snprintf!(namebuf, "END{}", stage);
+        c_write!(namebuf, "END{}", stage);
         V_DrawPatch(
             (SCREENWIDTH - 13 * 8) / 2,
             (SCREENHEIGHT - 8 * 8) / 2,

@@ -12,7 +12,6 @@ use crate::doom::i_video::{
     SCREENWIDTH,
 };
 use crate::doom::m_bbox::M_AddToBox;
-use crate::doom::m_misc::{M_FileExists, M_WriteFile};
 use crate::doom::w_wad::W_CacheLumpName;
 use crate::doom::z_zone::{Z_Free, Z_Malloc, PU_CACHE, PU_STATIC};
 use crate::i_error;
@@ -485,14 +484,8 @@ pub extern "C" fn V_RestoreBuffer() {
     }
 }
 
-#[no_mangle]
-pub extern "C" fn WritePCXfile(
-    filename: *mut c_char,
-    data: *mut u8,
-    width: c_int,
-    height: c_int,
-    palette: *mut u8,
-) {
+/// Writes `data` as a PCX picture to `filename`.
+pub fn WritePCXfile(filename: &str, data: *mut u8, width: c_int, height: c_int, palette: *mut u8) {
     unsafe {
         let pcx = Z_Malloc(width * height * 2 + 1000, PU_STATIC, ptr::null_mut()) as *mut pcx_t;
 
@@ -545,41 +538,30 @@ pub extern "C" fn WritePCXfile(
             i += 1;
         }
 
-        let length = pack.offset_from(pcx as *mut u8) as c_int;
-        M_WriteFile(filename, pcx as *mut c_void, length);
+        let length = pack.offset_from(pcx as *mut u8) as usize;
+        if let Err(e) = std::fs::write(
+            filename,
+            std::slice::from_raw_parts(pcx as *const u8, length),
+        ) {
+            eprintln!("Couldn't write {filename}: {e}");
+        }
 
         Z_Free(pcx as *mut c_void);
     }
 }
 
-/// Build a screenshot filename for index `i`: `"DOOM{i:02}.pcx"` in a 16-byte null-padded buffer.
-/// The only real caller always passes `"DOOM%02i.%s"` as format, so the pattern is fixed.
-fn screenshot_filename(i: i32) -> [u8; 16] {
-    let s = format!("DOOM{:02}.pcx", i);
-    let mut buf = [0u8; 16];
-    buf[..s.len()].copy_from_slice(s.as_bytes());
-    buf
-}
-
 #[no_mangle]
 pub extern "C" fn V_ScreenShot(_format: *mut c_char) {
     unsafe {
-        let mut i = 0;
-        while i <= 99 {
-            let mut lbmname = screenshot_filename(i);
-            if M_FileExists(lbmname.as_mut_ptr() as *mut c_char) == 0 {
-                break;
-            }
-            i += 1;
-        }
-
-        if i == 100 {
+        // The first free name.
+        let Some(name) = (0..100)
+            .map(|i| format!("DOOM{i:02}.pcx"))
+            .find(|name| !std::path::Path::new(name).exists())
+        else {
             i_error!("V_ScreenShot: Couldn't create a PCX");
-        }
-
-        let mut lbmname = screenshot_filename(i);
+        };
         WritePCXfile(
-            lbmname.as_mut_ptr() as *mut c_char,
+            &name,
             I_VideoBuffer,
             SCREENWIDTH,
             SCREENHEIGHT,
@@ -698,31 +680,7 @@ pub unsafe extern "C" fn V_Video_Link_Anchor() {
     V_Init();
     V_UseBuffer(ptr::null_mut());
     V_RestoreBuffer();
-    WritePCXfile(ptr::null_mut(), ptr::null_mut(), 0, 0, ptr::null_mut());
+    WritePCXfile("", ptr::null_mut(), 0, 0, ptr::null_mut());
     V_ScreenShot(ptr::null_mut());
     V_DrawMouseSpeedBox(0);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn screenshot_filename_zero_padded() {
-        let name = screenshot_filename(0);
-        assert_eq!(&name[..10], b"DOOM00.pcx");
-        assert_eq!(name[10], 0);
-    }
-
-    #[test]
-    fn screenshot_filename_two_digit() {
-        let name = screenshot_filename(42);
-        assert_eq!(&name[..10], b"DOOM42.pcx");
-    }
-
-    #[test]
-    fn screenshot_filename_max() {
-        let name = screenshot_filename(99);
-        assert_eq!(&name[..10], b"DOOM99.pcx");
-    }
 }
