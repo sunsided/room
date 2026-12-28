@@ -19,7 +19,7 @@
 #![allow(clippy::manual_c_str_literals)]
 
 use crate::i_error;
-use std::ffi::{c_char, c_float, c_int, c_void, CStr};
+use std::ffi::{c_char, c_float, c_int, c_void, CStr, CString};
 use std::ptr;
 
 /// Type tag for a configuration variable.
@@ -76,7 +76,7 @@ struct DefaultCollection {
     /// Number of entries in the `defaults` array.
     numdefaults: c_int,
     /// Filename used by [`M_LoadDefaults`] / [`M_SaveDefaults`]. NULL until
-    /// set, owned by the caller's argv or by [`M_StringJoinA`].
+    /// set, and never freed.
     filename: *mut c_char,
 }
 
@@ -109,7 +109,6 @@ extern "C" {
 }
 
 use crate::doom::m_argv::arg_value;
-use crate::doom::m_misc::{M_MakeDirectory, M_StringJoinA};
 
 /// Global configuration directory (mirrors C `char *configdir`).
 ///
@@ -571,10 +570,6 @@ const SCANTOKEY: [c_int; 128] = [
     0,
 ];
 
-/// Unix directory separator string with trailing NUL (C
-/// `DIR_SEPARATOR_S = "/"`). Used by [`M_GetSaveGameDir`].
-const DIR_SEPARATOR_S: &[u8] = b"/\0";
-
 /// Linear search for the entry named `name` in a [`DefaultCollection`].
 ///
 /// Returns a raw pointer to the matching entry or NULL if no match exists.
@@ -715,6 +710,12 @@ pub extern "C" fn M_SaveDefaultsAlternate(main: *mut c_char, extra: *mut c_char)
     }
 }
 
+/// Joins two C strings into a new one that is never freed.
+unsafe fn join(a: *const c_char, b: *const c_char) -> *mut c_char {
+    let bytes = [CStr::from_ptr(a).to_bytes(), CStr::from_ptr(b).to_bytes()].concat();
+    CString::new(bytes).unwrap().into_raw()
+}
+
 /// Compute filenames for the main/extra config files and announce them.
 ///
 /// Mirrors C `M_LoadDefaults` up to (but not including) the actual file
@@ -730,9 +731,7 @@ pub extern "C" fn M_LoadDefaults() {
             doom_defaults.filename = name.as_ptr().cast_mut();
             printf(c"\tdefault file: %s\n".as_ptr(), doom_defaults.filename);
         } else {
-            let strs: [*const c_char; 3] = [configdir, default_main_config, std::ptr::null()];
-            // SAFETY: null-terminated pointer array; result lives for the duration of the program.
-            doom_defaults.filename = M_StringJoinA(strs.as_ptr());
+            doom_defaults.filename = join(configdir, default_main_config);
         }
 
         printf(c"saving config in %s\n".as_ptr(), doom_defaults.filename);
@@ -744,9 +743,7 @@ pub extern "C" fn M_LoadDefaults() {
                 extra_defaults.filename,
             );
         } else {
-            let strs: [*const c_char; 3] = [configdir, default_extra_config, std::ptr::null()];
-            // SAFETY: null-terminated pointer array; result lives for the duration of the program.
-            extra_defaults.filename = M_StringJoinA(strs.as_ptr());
+            extra_defaults.filename = join(configdir, default_extra_config);
         }
 
         // No-ops because ORIGCODE is undefined
@@ -852,11 +849,17 @@ unsafe fn GetDefaultConfigDir() -> *mut c_char {
     result
 }
 
+/// Create the directory `path`. Errors are ignored: usually it already exists,
+/// and otherwise saving reports the problem.
+fn make_directory(path: &str) {
+    let _ = std::fs::create_dir(path);
+}
+
 /// Set the global [`configdir`] and create the directory if needed.
 ///
 /// Passing NULL falls back to `GetDefaultConfigDir`. A non-empty path is
 /// echoed to the console. The path is created (recursive parents are NOT
-/// created - matches C semantics) via [`M_MakeDirectory`]. Mirrors C
+/// created - matches C semantics) via [`make_directory`]. Mirrors C
 /// `M_SetConfigDir`.
 #[no_mangle]
 pub extern "C" fn M_SetConfigDir(dir: *mut c_char) {
@@ -874,49 +877,34 @@ pub extern "C" fn M_SetConfigDir(dir: *mut c_char) {
             );
         }
 
-        M_MakeDirectory(configdir);
+        make_directory(&CStr::from_ptr(configdir).to_string_lossy());
     }
 }
 
 /// Compute and create the directory used to store save games.
 ///
-/// Returns a heap-allocated path of the form
+/// Returns a path of the form
 /// `"<configdir>/.savegame/<iwadname>/"`, so games do not share save slots.
-/// Returns an empty `strdup("")` if `configdir` is empty (Windows-style "no
-/// config dir" mode). The returned pointer is owned by the caller and must be
-/// freed.
+/// Returns an empty string if `configdir` is empty (Windows-style "no config
+/// dir" mode). The string is never freed.
 ///
 /// Older versions kept all saves directly in `.savegame/`. Which game those
 /// belong to is unknown, so they are left alone and only reported.
-#[no_mangle]
-pub extern "C" fn M_GetSaveGameDir(iwadname: *mut c_char) -> *mut c_char {
-    unsafe {
-        if strcmp(configdir, c"".as_ptr()) == 0 {
-            return strdup(c"".as_ptr());
-        }
-        let separator = DIR_SEPARATOR_S.as_ptr() as *const c_char;
-        let parent: [*const c_char; 4] = [
-            configdir,
-            separator,
-            c".savegame/".as_ptr(),
-            std::ptr::null(),
-        ];
-        // SAFETY: null-terminated pointer arrays; ownership transferred to caller via return.
-        let topdir = M_StringJoinA(parent.as_ptr());
-        M_MakeDirectory(topdir);
-        let path: [*const c_char; 4] = [topdir, iwadname, separator, std::ptr::null()];
-        let savegamedir = M_StringJoinA(path.as_ptr());
-        M_MakeDirectory(savegamedir);
-
-        let top = CStr::from_ptr(topdir).to_string_lossy();
-        let dir = CStr::from_ptr(savegamedir).to_string_lossy();
-        println!("Using {dir} for savegames");
-        if (0..8).any(|slot| std::path::Path::new(&format!("{top}doomsav{slot}.dsg")).exists()) {
-            println!("Saves from an older version found in {top}. Move them to {dir} to use them.");
-        }
-        libc::free(topdir as *mut c_void);
-        savegamedir
+pub fn M_GetSaveGameDir(iwadname: &CStr) -> *mut c_char {
+    let config = unsafe { CStr::from_ptr(configdir) }.to_string_lossy();
+    if config.is_empty() {
+        return CString::default().into_raw();
     }
+    let top = format!("{config}/.savegame/");
+    make_directory(&top);
+    let dir = format!("{top}{}/", iwadname.to_string_lossy());
+    make_directory(&dir);
+
+    println!("Using {dir} for savegames");
+    if (0..8).any(|slot| std::path::Path::new(&format!("{top}doomsav{slot}.dsg")).exists()) {
+        println!("Saves from an older version found in {top}. Move them to {dir} to use them.");
+    }
+    CString::new(dir).unwrap().into_raw()
 }
 
 #[cfg(test)]

@@ -125,7 +125,7 @@ const DEH_DEFAULT_SPECIES_INFIGHTING: c_int = 0;
 
 use crate::doom::g_game::gamemap;
 use crate::doom::m_argv::arg_value;
-use crate::doom::m_misc::M_StrToInt;
+use crate::doom::m_misc::str_to_int;
 use crate::doom::p_inter::{P_DamageMobj, P_TouchSpecialThing};
 use crate::doom::p_mobj::{
     P_RemoveMobj, P_SetMobjState, P_SpawnBlood, P_SpawnMobj, P_SpawnPuff, P_SubstNullMobj,
@@ -1504,7 +1504,7 @@ unsafe fn SpechitOverrun(ld: *mut line_t) {
     static mut baseaddr: c_uint = 0;
     if baseaddr == 0 {
         if let Some(value) = arg_value("-spechit") {
-            M_StrToInt(value.as_ptr(), &raw mut baseaddr as *mut c_int);
+            baseaddr = str_to_int(value).unwrap_or(0) as c_uint;
         } else {
             baseaddr = DEFAULT_SPECHIT_MAGIC;
         }

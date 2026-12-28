@@ -15,7 +15,7 @@
 use std::ffi::{c_char, c_int, c_long, c_uint, c_void};
 use std::ptr;
 
-use libc::{fclose, fopen, fread, fseek, FILE, SEEK_SET};
+use libc::{fclose, fopen, fread, fseek, ftell, FILE, SEEK_END, SEEK_SET};
 
 /// Vtable describing how to open / close / read one flavour of WAD-file
 /// backing store. Mirrors the C `wad_file_class_t`. `#[repr(C)]` so the
@@ -62,7 +62,6 @@ struct stdc_wad_file_t {
     fstream: *mut FILE,
 }
 
-use crate::doom::m_misc::{M_FileLength, FILE as MiscFILE};
 use crate::doom::z_zone::{Z_Free, Z_Malloc, PU_STATIC};
 
 /// Stdio-backed `OpenFile` implementation. Opens `path` for reading in
@@ -94,7 +93,9 @@ unsafe extern "C" fn W_StdC_OpenFile(path: *mut c_char) -> *mut wad_file_t {
 
     (*result).wad.file_class = std::ptr::addr_of_mut!(stdc_wad_file);
     (*result).wad.mapped = ptr::null_mut();
-    (*result).wad.length = M_FileLength(fstream as *mut MiscFILE) as c_uint;
+    // W_StdC_Read always seeks first, so the position does not matter.
+    fseek(fstream, 0, SEEK_END);
+    (*result).wad.length = ftell(fstream) as c_uint;
     (*result).fstream = fstream;
 
     &mut (*result).wad

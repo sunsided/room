@@ -13,7 +13,7 @@
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
 use crate::doom::m_argv::{arg_value, args_after, has_arg};
-use crate::doom::m_misc::M_StrToInt;
+use crate::doom::m_misc::str_to_int;
 use std::ffi::{c_char, c_int, c_uint, c_void, CStr};
 use std::ptr;
 
@@ -389,9 +389,7 @@ pub extern "C" fn I_GetMemoryValue(offset: c_uint, value: *mut c_void, size: c_i
                     _ => {
                         let values = args.iter().take_while(|a| !a.to_bytes().starts_with(b"-"));
                         for (i, value) in values.take(DOS_MEM_DUMP_SIZE).enumerate() {
-                            let mut val: c_int = 0;
-                            M_StrToInt(value.as_ptr(), &mut val);
-                            MEM_DUMP_CUSTOM[i] = val as u8;
+                            MEM_DUMP_CUSTOM[i] = str_to_int(value).unwrap_or(0) as u8;
                         }
                         dos_mem_dump = DosMemDump::Custom;
                     }

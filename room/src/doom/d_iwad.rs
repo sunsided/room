@@ -13,7 +13,6 @@ use std::ffi::{c_int, CStr};
 
 use crate::doom::d_mode;
 use crate::doom::m_argv::arg_value;
-use crate::doom::m_misc::M_FileExists;
 use crate::i_error;
 
 /// A known IWAD file. Corresponds to `iwad_t` in `d_iwad.h`.
@@ -126,9 +125,9 @@ fn identify_iwad(path: &CStr) -> c_int {
         .map_or(d_mode::none, |iwad| iwad.mission)
 }
 
-/// Whether the file `path` exists.
+/// Whether the file `path` exists and can be read.
 fn exists(path: &CStr) -> bool {
-    M_FileExists(path.as_ptr().cast_mut()) != 0
+    std::fs::File::open(&*path.to_string_lossy()).is_ok()
 }
 
 /// Finds the IWAD to play and returns its path and game mission.

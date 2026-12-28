@@ -403,10 +403,8 @@ pub static mut totalitems: c_int = 0;
 #[no_mangle]
 pub static mut totalsecret: c_int = 0;
 
-/// File name of the demo currently being recorded (Z_Malloc'd).
-/// Exported as `#[no_mangle]` for C callers.
-#[no_mangle]
-pub static mut demoname: *mut c_char = ptr::null_mut();
+/// File name of the demo currently being recorded.
+static mut demoname: String = String::new();
 
 /// Non-zero while a `.lmp` demo is being written from input.
 /// Exported as `#[no_mangle]` for C callers.
@@ -649,16 +647,9 @@ static mut DEMOVERSIONBUF: [c_char; 16] = [0; 16];
 // External function and variable declarations
 // ---------------------------------------------------------------------------
 
-extern "C" {
-    /// libc `snprintf` - variadic; only the buffer-pointer / length form is
-    /// actually invoked from this module (turbo banner and demo-version text).
-    fn snprintf(buf: *mut c_char, len: usize, fmt: *const c_char, ...) -> c_int;
-
-}
-
 /// Engine-wide fatal error and clean shutdown (the latter for single demos).
 use crate::doom::i_system::I_Quit;
-use crate::i_error;
+use crate::{c_write, i_error};
 
 /// `gametic` is the global engine tic counter; `ticdup` is the demo dup factor.
 /// Both originate from `d_loop.c`.
@@ -731,8 +722,8 @@ use crate::doom::s_sound::{S_PauseSound, S_ResumeSound, S_StartSound};
 /// Mouse-sensitivity slider and main-menu opener from `m_menu.c`.
 use crate::doom::m_menu::{mouseSensitivity, M_StartControlPanel};
 
-/// String / file / formatted-print utilities from `m_misc.c`.
-use crate::doom::m_misc::{M_StringCopy, M_TempFile, M_WriteFile, M_snprintf_clamp};
+/// Bounded string copy from `m_misc.c`.
+use crate::doom::m_misc::M_StringCopy;
 
 /// Command-line argument table and lookup helpers from `m_argv.c`.
 use crate::doom::m_argv::{arg_value, has_arg};
@@ -1524,15 +1515,10 @@ pub unsafe extern "C" fn G_Ticker() {
                 && ((gametic >> 5) % MAXPLAYERS as c_int) == i as c_int
                 && turbodetected[i] != 0
             {
-                M_snprintf_clamp(
-                    std::ptr::addr_of_mut!(TURBOMESSAGE[0]),
-                    80,
-                    snprintf(
-                        std::ptr::addr_of_mut!(TURBOMESSAGE[0]),
-                        80,
-                        c"%s is turbo!".as_ptr(),
-                        player_names[i],
-                    ),
+                c_write!(
+                    TURBOMESSAGE,
+                    "{} is turbo!",
+                    CStr::from_ptr(player_names[i]).to_string_lossy()
                 );
                 players[consoleplayer as usize].message = std::ptr::addr_of_mut!(TURBOMESSAGE[0]);
                 turbodetected[i] = 0;
@@ -2248,7 +2234,7 @@ pub unsafe extern "C" fn G_DoSaveGame() {
     save_stream = libc::fopen(temp_savegame_file, c"wb".as_ptr() as *const libc::c_char);
 
     if save_stream.is_null() {
-        let recovery = M_TempFile(c"recovery.dsg".as_ptr().cast_mut());
+        let recovery = c"/tmp/recovery.dsg".as_ptr().cast_mut();
         recovery_savegame_file = recovery;
         save_stream = libc::fopen(recovery, c"wb".as_ptr() as *const libc::c_char);
         if save_stream.is_null() {
@@ -2708,14 +2694,7 @@ pub unsafe extern "C" fn G_WriteDemoTiccmd(cmd: *mut TiccmdT) {
 #[no_mangle]
 pub unsafe extern "C" fn G_RecordDemo(name: *mut c_char) {
     usergame = 0;
-    let name_len = libc::strlen(name);
-    let demoname_size = name_len + 5;
-    demoname = Z_Malloc(demoname_size as c_int, PU_STATIC, ptr::null_mut()) as *mut c_char;
-    M_snprintf_clamp(
-        demoname,
-        demoname_size,
-        snprintf(demoname, demoname_size, c"%s.lmp".as_ptr(), name),
-    );
+    demoname = format!("{}.lmp", CStr::from_ptr(name).to_string_lossy());
     let mut maxsize: c_int = 0x20000;
     if let Some(value) = arg_value("-maxdemo") {
         maxsize = libc::atoi(value.as_ptr());
@@ -2841,16 +2820,11 @@ unsafe fn demo_version_description(version: c_int) -> *const c_char {
             if (0..=4).contains(&version) {
                 c"v1.0/v1.1/v1.2".as_ptr()
             } else {
-                M_snprintf_clamp(
-                    std::ptr::addr_of_mut!(DEMOVERSIONBUF[0]),
-                    16,
-                    snprintf(
-                        std::ptr::addr_of_mut!(DEMOVERSIONBUF[0]),
-                        16,
-                        c"%i.%i (unknown)".as_ptr(),
-                        version / 100,
-                        version % 100,
-                    ),
+                c_write!(
+                    DEMOVERSIONBUF,
+                    "{}.{} (unknown)",
+                    version / 100,
+                    version % 100
                 );
                 std::ptr::addr_of!(DEMOVERSIONBUF[0])
             }
@@ -2986,7 +2960,7 @@ pub unsafe extern "C" fn G_TimeDemo(name: *mut c_char) {
 ///   and either `I_Quit()` (singledemo) or `D_AdvanceDemo()` (loop). Returns
 ///   `1`.
 /// * **Recording**: append `DEMOMARKER`, flush the buffer to `demoname` via
-///   `M_WriteFile`, free the buffer and raise `I_Error("Demo %s recorded")`.
+///   `std::fs::write`, free the buffer and raise `I_Error("Demo %s recorded")`.
 ///
 /// Returns `0` when the call was a no-op (none of the conditions matched).
 ///
@@ -3038,16 +3012,13 @@ pub unsafe extern "C" fn G_CheckDemoStatus() -> boolean {
         demorecording = 0;
         *demo_p = DEMOMARKER;
         demo_p = demo_p.add(1);
-        M_WriteFile(
-            demoname,
-            demobuffer as *mut c_void,
-            demo_p.offset_from(demobuffer) as c_int,
-        );
+        let demo = std::slice::from_raw_parts(demobuffer, demo_p.offset_from(demobuffer) as usize);
+        let name = &*(&raw const demoname);
+        if let Err(e) = std::fs::write(name, demo) {
+            i_error!("Couldn't write demo {}: {}", name, e);
+        }
         Z_Free(demobuffer as *mut c_void);
-        i_error!(
-            "Demo {} recorded",
-            CStr::from_ptr(demoname).to_string_lossy()
-        );
+        i_error!("Demo {} recorded", name);
     }
 
     0

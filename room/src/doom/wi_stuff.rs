@@ -32,6 +32,7 @@ use std::cell::UnsafeCell;
 use std::ffi::{c_char, c_int};
 use std::ptr;
 
+use crate::c_write;
 use crate::doom::d_event::event_t;
 use crate::doom::d_mode;
 use crate::doom::d_player::MAXPLAYERS;
@@ -47,7 +48,6 @@ use crate::doom::v_video::patch_t;
 use crate::doom::v_video::V_DrawPatch;
 use crate::doom::w_wad::{W_CacheLumpName, W_CheckNumForName, W_ReleaseLumpName};
 use crate::doom::z_zone::{Z_Malloc, PU_STATIC};
-use crate::{c_write, DEH_snprintf};
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -1929,7 +1929,7 @@ unsafe fn WI_loadUnloadData(callback: LoadCallback) {
 
     if gamemode == d_mode::commercial {
         for i in 0..NUMCMAPS {
-            DEH_snprintf!(name, "CWILV{:02}", i);
+            c_write!(name, "CWILV{:02}", i);
             callback(name.as_mut_ptr(), lnames.offset(i as isize));
         }
     } else {
@@ -1962,7 +1962,7 @@ unsafe fn WI_loadUnloadData(callback: LoadCallback) {
     callback(c"WIMINUS".as_ptr().cast_mut(), &mut wiminus);
 
     for i in 0..10i32 {
-        DEH_snprintf!(name, "WINUM{}", i);
+        c_write!(name, "WINUM{}", i);
         callback(name.as_mut_ptr(), &mut num[i as usize]);
     }
 
@@ -1993,9 +1993,9 @@ unsafe fn WI_loadUnloadData(callback: LoadCallback) {
     callback(c"WIMSTT".as_ptr().cast_mut(), &mut total);
 
     for i in 0..MAXPLAYERS {
-        DEH_snprintf!(name, "STPB{}", i);
+        c_write!(name, "STPB{}", i);
         callback(name.as_mut_ptr(), &mut p[i]);
-        DEH_snprintf!(name, "WIBP{}", i + 1);
+        c_write!(name, "WIBP{}", i + 1);
         callback(name.as_mut_ptr(), &mut bp[i]);
     }
 
@@ -2006,7 +2006,7 @@ unsafe fn WI_loadUnloadData(callback: LoadCallback) {
             name.len(),
         );
     } else {
-        DEH_snprintf!(name, "WIMAP{}", (*wbs).epsd);
+        c_write!(name, "WIMAP{}", (*wbs).epsd);
     }
 
     callback(name.as_mut_ptr(), &mut background);
