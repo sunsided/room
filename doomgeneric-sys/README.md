@@ -1,26 +1,15 @@
 # doomgeneric-sys
 
-Raw FFI bindings to the [doomgeneric](https://github.com/ozkl/doomgeneric)
-Doom engine.
+Test support for the `room` crate, which only uses it as a dev-dependency. The
+engine itself is written in Rust and lives in `room/src/doom/`; no C engine code
+is compiled here.
 
-This crate compiles the vendored doomgeneric C source (located in
-`../vendor/doomgeneric`) into a static library using the
-[`cc`](https://docs.rs/cc) crate, and exposes the minimal set of C symbols
-needed to drive the engine from Rust:
+- `test_helpers.c` returns constants, enum values and struct sizes from the
+  original headers in `../vendor/doomgeneric`. The tests compare them with the
+  Rust versions. This is the only C file that is compiled.
+- `src/lib.rs` declares these helpers. It also declares `doomgeneric_Create`,
+  `doomgeneric_Tick` and `DG_ScreenBuffer`, which are implemented in the `room`
+  crate.
 
-| Symbol | Description |
-|--------|-------------|
-| `DG_ScreenBuffer` | Pointer to the 640 × 400 BGRA frame buffer |
-| `doomgeneric_Create` | Initialise the engine (call once) |
-| `doomgeneric_Tick` | Advance the engine by one tick |
-
-Platform callbacks (`DG_Init`, `DG_DrawFrame`, `DG_SleepMs`, `DG_GetTicksMs`,
-`DG_GetKey`, `DG_SetWindowTitle`) must be provided by the linking binary as
-`#[no_mangle] pub extern "C"` functions.  The `room` crate provides these.
-
-## Build flags
-
-The C source is compiled with `-DNORMALUNIX -DLINUX -D_DEFAULT_SOURCE`.
-`FEATURE_MULTIPLAYER` and `FEATURE_SOUND` are intentionally *not* defined,
-which causes the networking and sound subsystems to be compiled out via
-`#ifdef` guards in the engine source.
+Building it needs a C compiler. Set `ASAN=1` to compile the C file with
+AddressSanitizer.
