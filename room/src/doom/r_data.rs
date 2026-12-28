@@ -61,19 +61,6 @@ fn LONG(x: c_int) -> c_int {
     x
 }
 
-/// Pass-through for DeHackEd string substitution (not implemented in this port).
-///
-/// In the upstream Chocolate Doom source `DEH_String` allows patch files to
-/// override lump names at runtime.  This port does not support DeHackEd, so
-/// the function returns its argument unchanged.
-///
-/// # Safety
-///
-/// `s` must be a valid, null-terminated C string for the lifetime of the call.
-unsafe fn DEH_String(s: *const c_char) -> *const c_char {
-    s
-}
-
 // ---------------------------------------------------------------------------
 // Internal types
 // ---------------------------------------------------------------------------
@@ -756,7 +743,7 @@ unsafe fn GenerateTextureHashTable() {
 pub unsafe extern "C" fn R_InitTextures() {
     let mut name: [c_char; 9] = [0; 9];
 
-    let names = W_CacheLumpName(DEH_String(c"PNAMES".as_ptr()), PU_STATIC) as *mut c_int;
+    let names = W_CacheLumpName(c"PNAMES".as_ptr(), PU_STATIC) as *mut c_int;
     let nummappatches = LONG(*names);
     let name_p = names.add(1) as *mut c_char;
 
@@ -770,21 +757,21 @@ pub unsafe extern "C" fn R_InitTextures() {
         M_StringCopy(name.as_mut_ptr(), name_p.add(i * 8), name.len());
         *patchlookup.add(i) = W_CheckNumForName(name.as_mut_ptr());
     }
-    W_ReleaseLumpName(DEH_String(c"PNAMES".as_ptr()));
+    W_ReleaseLumpName(c"PNAMES".as_ptr());
 
-    let maptex1 = W_CacheLumpName(DEH_String(c"TEXTURE1".as_ptr()), PU_STATIC) as *mut c_int;
+    let maptex1 = W_CacheLumpName(c"TEXTURE1".as_ptr(), PU_STATIC) as *mut c_int;
     let numtextures1 = LONG(*maptex1);
-    let maxoff = W_LumpLength(W_GetNumForName(DEH_String(c"TEXTURE1".as_ptr())) as c_uint);
+    let maxoff = W_LumpLength(W_GetNumForName(c"TEXTURE1".as_ptr()) as c_uint);
     let directory = maptex1.add(1);
 
     let mut maptex2: *mut c_int = ptr::null_mut();
     let mut numtextures2: c_int = 0;
     let mut maxoff2: c_int = 0;
 
-    if W_CheckNumForName(DEH_String(c"TEXTURE2".as_ptr())) != -1 {
-        maptex2 = W_CacheLumpName(DEH_String(c"TEXTURE2".as_ptr()), PU_STATIC) as *mut c_int;
+    if W_CheckNumForName(c"TEXTURE2".as_ptr()) != -1 {
+        maptex2 = W_CacheLumpName(c"TEXTURE2".as_ptr(), PU_STATIC) as *mut c_int;
         numtextures2 = LONG(*maptex2);
-        maxoff2 = W_LumpLength(W_GetNumForName(DEH_String(c"TEXTURE2".as_ptr())) as c_uint);
+        maxoff2 = W_LumpLength(W_GetNumForName(c"TEXTURE2".as_ptr()) as c_uint);
     }
 
     numtextures = numtextures1 + numtextures2;
@@ -825,8 +812,8 @@ pub unsafe extern "C" fn R_InitTextures() {
         ptr::null_mut(),
     ) as *mut c_int;
 
-    let temp1 = W_GetNumForName(DEH_String(c"S_START".as_ptr()));
-    let temp2 = W_GetNumForName(DEH_String(c"S_END".as_ptr())) - 1;
+    let temp1 = W_GetNumForName(c"S_START".as_ptr());
+    let temp2 = W_GetNumForName(c"S_END".as_ptr()) - 1;
     let temp3 = ((temp2 - temp1 + 63) / 64) + ((numtextures + 63) / 64);
 
     if I_ConsoleStdout() != 0 {
@@ -913,9 +900,9 @@ pub unsafe extern "C" fn R_InitTextures() {
     }
 
     Z_Free(patchlookup as *mut c_void);
-    W_ReleaseLumpName(DEH_String(c"TEXTURE1".as_ptr()));
+    W_ReleaseLumpName(c"TEXTURE1".as_ptr());
     if !maptex2.is_null() {
-        W_ReleaseLumpName(DEH_String(c"TEXTURE2".as_ptr()));
+        W_ReleaseLumpName(c"TEXTURE2".as_ptr());
     }
 
     for i in 0..numtextures as usize {
@@ -952,8 +939,8 @@ pub unsafe extern "C" fn R_InitTextures() {
 /// - Must be called exactly once per process lifetime.
 #[no_mangle]
 pub unsafe extern "C" fn R_InitFlats() {
-    firstflat = W_GetNumForName(DEH_String(c"F_START".as_ptr())) + 1;
-    lastflat = W_GetNumForName(DEH_String(c"F_END".as_ptr())) - 1;
+    firstflat = W_GetNumForName(c"F_START".as_ptr()) + 1;
+    lastflat = W_GetNumForName(c"F_END".as_ptr()) - 1;
     numflats = lastflat - firstflat + 1;
 
     flattranslation = Z_Malloc(
@@ -991,8 +978,8 @@ pub unsafe extern "C" fn R_InitFlats() {
 /// - Must be called exactly once per process lifetime.
 #[no_mangle]
 pub unsafe extern "C" fn R_InitSpriteLumps() {
-    firstspritelump = W_GetNumForName(DEH_String(c"S_START".as_ptr())) + 1;
-    lastspritelump = W_GetNumForName(DEH_String(c"S_END".as_ptr())) - 1;
+    firstspritelump = W_GetNumForName(c"S_START".as_ptr()) + 1;
+    lastspritelump = W_GetNumForName(c"S_END".as_ptr()) - 1;
     numspritelumps = lastspritelump - firstspritelump + 1;
 
     spritewidth = Z_Malloc(
@@ -1042,7 +1029,7 @@ pub unsafe extern "C" fn R_InitSpriteLumps() {
 /// - Must be called exactly once per process lifetime.
 #[no_mangle]
 pub unsafe extern "C" fn R_InitColormaps() {
-    let lump = W_GetNumForName(DEH_String(c"COLORMAP".as_ptr()));
+    let lump = W_GetNumForName(c"COLORMAP".as_ptr());
     colormaps = W_CacheLumpNum(lump, PU_STATIC) as *mut u8;
 }
 

@@ -600,8 +600,7 @@ macro_rules! c_write {
 /// Rust replacement for the C `DEH_snprintf` helper.
 ///
 /// Formats into a null-terminated `[c_char]` buffer using Rust format syntax.
-/// `DEH_String` is identity in this build; the format string is passed as a
-/// Rust literal instead of a `*const c_char`.
+/// The format string is passed as a Rust literal instead of a `*const c_char`.
 #[macro_export]
 macro_rules! DEH_snprintf {
     ($buf:expr, $fmt:literal $(, $arg:expr)* $(,)?) => {{

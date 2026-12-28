@@ -14,8 +14,6 @@
 //! C side of the engine.
 //!
 //! Notable Rust-vs-C differences:
-//! * The `DEH_String` macro (Dehacked string substitution) is omitted; all
-//!   string literals are used directly.
 //! * C `boolean` maps to `c_int`; the `always_off` local uses `c_int` rather
 //!   than `bool` to keep the ABI identical.
 //! * The `SHORT` macro (little-endian swap) is an identity function on x86_64.
@@ -509,7 +507,6 @@ pub extern "C" fn HU_Start() {
             s = mapnames[(gamemap - 1) as usize];
         }
 
-        // dehacked substitution is identity in this build
         while *s != 0 {
             HUlib_addCharToTextLine(&raw mut w_title, *s);
             s = s.add(1);

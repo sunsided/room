@@ -8,8 +8,6 @@
 //! Notable Rust-vs-C differences:
 //! - Cheat-sequence tables are built at compile time with `const fn` helpers
 //!   instead of being initialised by `ST_Start`.
-//! - `DEH_String` is an identity shim; Dehacked string replacement is not yet
-//!   wired up.
 //! - `logical_gamemission` is duplicated here (it also lives in `st_stuff.c`
 //!   as a macro) to keep the file self-contained.
 
@@ -254,26 +252,6 @@ const STSTR_BEHOLDX: *mut c_char = c"Power-up Toggled".as_ptr().cast_mut();
 const STSTR_CHOPPERS: *mut c_char = c"... doesn't suck - GM".as_ptr().cast_mut();
 /// Message shown when the level-change cheat (`idclev`) fires (C `STSTR_CLEV`).
 const STSTR_CLEV: *mut c_char = c"Changing Level...".as_ptr().cast_mut();
-
-// ---------------------------------------------------------------------------
-// DEH_String shim — identity when dehacked is disabled.
-// ---------------------------------------------------------------------------
-
-/// Pass-through shim for Dehacked string replacement.
-///
-/// In the C codebase, `DEH_String` may substitute a string that was patched by
-/// a `.deh` file. This port does not yet support Dehacked, so the function
-/// returns its argument unchanged.
-///
-/// # Safety
-///
-/// Caller must ensure `s` is either null or a valid C-string pointer; this
-/// implementation does not dereference it and simply returns the pointer
-/// unchanged.
-#[inline(always)]
-unsafe fn DEH_String(s: *mut c_char) -> *mut c_char {
-    s
-}
 
 // ---------------------------------------------------------------------------
 // Replicate the C `logical_gamemission` macro from `doomstat.h`.
@@ -610,9 +588,9 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> c_int {
                         (*((*plyr).mo as *mut mobj_t)).health = 100;
                     }
                     (*plyr).health = 100; // deh_god_mode_health
-                    (*plyr).message = DEH_String(STSTR_DQDON);
+                    (*plyr).message = STSTR_DQDON;
                 } else {
-                    (*plyr).message = DEH_String(STSTR_DQDOFF);
+                    (*plyr).message = STSTR_DQDOFF;
                 }
             } else if cht_CheckCheat(&raw mut cheat_ammonokey, ev.data2 as c_char) != 0 {
                 (*plyr).armorpoints = 200; // deh_idfa_armor
@@ -623,7 +601,7 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> c_int {
                 for i in 0..NUMAMMO {
                     (*plyr).ammo[i] = (*plyr).maxammo[i];
                 }
-                (*plyr).message = DEH_String(STSTR_FAADDED);
+                (*plyr).message = STSTR_FAADDED;
             } else if cht_CheckCheat(&raw mut cheat_ammo, ev.data2 as c_char) != 0 {
                 (*plyr).armorpoints = 200; // deh_idkfa_armor
                 (*plyr).armortype = 2; // deh_idkfa_armor_class
@@ -636,11 +614,11 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> c_int {
                 for i in 0..NUMCARDS {
                     (*plyr).cards[i] = 1;
                 }
-                (*plyr).message = DEH_String(STSTR_KFAADDED);
+                (*plyr).message = STSTR_KFAADDED;
             } else if cht_CheckCheat(&raw mut cheat_mus, ev.data2 as c_char) != 0 {
                 let mut buf = [0i8; 3];
                 let musnum: c_int;
-                (*plyr).message = DEH_String(STSTR_MUS);
+                (*plyr).message = STSTR_MUS;
                 cht_GetParam(&raw mut cheat_mus, buf.as_mut_ptr());
 
                 if gamemode == d_mode::commercial || gameversion < d_mode::exe_ultimate {
@@ -651,7 +629,7 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> c_int {
                     if ((buf[0] as c_int - '0' as c_int) * 10 + (buf[1] as c_int - '0' as c_int))
                         > 35
                     {
-                        (*plyr).message = DEH_String(STSTR_NOMUS);
+                        (*plyr).message = STSTR_NOMUS;
                     } else {
                         S_ChangeMusic(musnum, 1);
                     }
@@ -661,7 +639,7 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> c_int {
                     if ((buf[0] as c_int - '1' as c_int) * 9 + (buf[1] as c_int - '1' as c_int))
                         > 31
                     {
-                        (*plyr).message = DEH_String(STSTR_NOMUS);
+                        (*plyr).message = STSTR_NOMUS;
                     } else {
                         S_ChangeMusic(musnum, 1);
                     }
@@ -673,9 +651,9 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> c_int {
             {
                 (*plyr).cheats ^= 1; // CF_NOCLIP
                 if (*plyr).cheats & 1 != 0 {
-                    (*plyr).message = DEH_String(STSTR_NCON);
+                    (*plyr).message = STSTR_NCON;
                 } else {
-                    (*plyr).message = DEH_String(STSTR_NCOFF);
+                    (*plyr).message = STSTR_NCOFF;
                 }
             }
 
@@ -689,16 +667,16 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> c_int {
                     } else {
                         (*plyr).powers[i] = 0;
                     }
-                    (*plyr).message = DEH_String(STSTR_BEHOLDX);
+                    (*plyr).message = STSTR_BEHOLDX;
                 }
             }
 
             if cht_CheckCheat(&mut cheat_powerup[6], ev.data2 as c_char) != 0 {
-                (*plyr).message = DEH_String(STSTR_BEHOLD);
+                (*plyr).message = STSTR_BEHOLD;
             } else if cht_CheckCheat(&raw mut cheat_choppers, ev.data2 as c_char) != 0 {
                 (*plyr).weaponowned[7] = 1; // wp_chainsaw
                 (*plyr).powers[0] = 1; // pw_invulnerability
-                (*plyr).message = DEH_String(STSTR_CHOPPERS);
+                (*plyr).message = STSTR_CHOPPERS;
             } else if cht_CheckCheat(&raw mut cheat_mypos, ev.data2 as c_char) != 0 {
                 static mut BUF: [c_char; 52] = [0; 52];
                 let mo = players[consoleplayer as usize].mo as *mut mobj_t;
@@ -750,7 +728,7 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> c_int {
                 return 0;
             }
 
-            (*plyr).message = DEH_String(STSTR_CLEV);
+            (*plyr).message = STSTR_CLEV;
             G_DeferedInitNew(gameskill, epsd, map);
         }
     }

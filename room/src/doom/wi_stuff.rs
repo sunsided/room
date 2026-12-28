@@ -11,8 +11,8 @@
 //!   data and makes borrowing semantics clearer.
 //! - `AnimStateTable` wraps `UnsafeCell` to give interior mutability to the state
 //!   arrays, which must be `Sync` for use as module-level statics.
-//! - `DEH_String` and `SHORT` are identity shims (Dehacked and endianness
-//!   conversion are not yet active in this port).
+//! - `SHORT` is an identity shim (endianness conversion is not yet active in
+//!   this port).
 
 #![allow(
     non_upper_case_globals,
@@ -693,18 +693,6 @@ static mut snl_pointeron: bool = false;
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-/// Pass-through shim for Dehacked string replacement (not yet active in this port).
-///
-/// # Safety
-///
-/// Caller must ensure `s` is either null or a valid C-string pointer; this
-/// implementation does not dereference it and simply returns the pointer
-/// unchanged.
-#[inline(always)]
-unsafe fn DEH_String(s: *mut c_char) -> *mut c_char {
-    s
-}
 
 /// Identity endian-swap shim; this port runs on little-endian hosts matching the WAD format.
 #[inline(always)]
@@ -1950,9 +1938,9 @@ unsafe fn WI_loadUnloadData(callback: LoadCallback) {
             callback(name.as_mut_ptr(), lnames.offset(i as isize));
         }
 
-        callback(DEH_String(c"WIURH0".as_ptr().cast_mut()), &mut yah[0]);
-        callback(DEH_String(c"WIURH1".as_ptr().cast_mut()), &mut yah[1]);
-        callback(DEH_String(c"WISPLAT".as_ptr().cast_mut()), &mut splat[0]);
+        callback(c"WIURH0".as_ptr().cast_mut(), &mut yah[0]);
+        callback(c"WIURH1".as_ptr().cast_mut(), &mut yah[1]);
+        callback(c"WISPLAT".as_ptr().cast_mut(), &mut splat[0]);
 
         if (*wbs).epsd < 3 {
             let epsd = (*wbs).epsd as usize;
@@ -1971,38 +1959,38 @@ unsafe fn WI_loadUnloadData(callback: LoadCallback) {
         }
     }
 
-    callback(DEH_String(c"WIMINUS".as_ptr().cast_mut()), &mut wiminus);
+    callback(c"WIMINUS".as_ptr().cast_mut(), &mut wiminus);
 
     for i in 0..10i32 {
         DEH_snprintf!(name, "WINUM{}", i);
         callback(name.as_mut_ptr(), &mut num[i as usize]);
     }
 
-    callback(DEH_String(c"WIPCNT".as_ptr().cast_mut()), &mut percent);
-    callback(DEH_String(c"WIF".as_ptr().cast_mut()), &mut finished);
-    callback(DEH_String(c"WIENTER".as_ptr().cast_mut()), &mut entering);
-    callback(DEH_String(c"WIOSTK".as_ptr().cast_mut()), &mut kills);
-    callback(DEH_String(c"WIOSTS".as_ptr().cast_mut()), &mut secret);
-    callback(DEH_String(c"WISCRT2".as_ptr().cast_mut()), &mut sp_secret);
+    callback(c"WIPCNT".as_ptr().cast_mut(), &mut percent);
+    callback(c"WIF".as_ptr().cast_mut(), &mut finished);
+    callback(c"WIENTER".as_ptr().cast_mut(), &mut entering);
+    callback(c"WIOSTK".as_ptr().cast_mut(), &mut kills);
+    callback(c"WIOSTS".as_ptr().cast_mut(), &mut secret);
+    callback(c"WISCRT2".as_ptr().cast_mut(), &mut sp_secret);
 
-    if W_CheckNumForName(DEH_String(c"WIOBJ".as_ptr().cast_mut())) >= 0 {
+    if W_CheckNumForName(c"WIOBJ".as_ptr().cast_mut()) >= 0 {
         if netgame != 0 && deathmatch == 0 {
-            callback(DEH_String(c"WIOBJ".as_ptr().cast_mut()), &mut items);
+            callback(c"WIOBJ".as_ptr().cast_mut(), &mut items);
         } else {
-            callback(DEH_String(c"WIOSTI".as_ptr().cast_mut()), &mut items);
+            callback(c"WIOSTI".as_ptr().cast_mut(), &mut items);
         }
     } else {
-        callback(DEH_String(c"WIOSTI".as_ptr().cast_mut()), &mut items);
+        callback(c"WIOSTI".as_ptr().cast_mut(), &mut items);
     }
 
-    callback(DEH_String(c"WIFRGS".as_ptr().cast_mut()), &mut frags);
-    callback(DEH_String(c"WICOLON".as_ptr().cast_mut()), &mut colon);
-    callback(DEH_String(c"WITIME".as_ptr().cast_mut()), &mut timepatch);
-    callback(DEH_String(c"WISUCKS".as_ptr().cast_mut()), &mut sucks);
-    callback(DEH_String(c"WIPAR".as_ptr().cast_mut()), &mut par);
-    callback(DEH_String(c"WIKILRS".as_ptr().cast_mut()), &mut killers);
-    callback(DEH_String(c"WIVCTMS".as_ptr().cast_mut()), &mut victims);
-    callback(DEH_String(c"WIMSTT".as_ptr().cast_mut()), &mut total);
+    callback(c"WIFRGS".as_ptr().cast_mut(), &mut frags);
+    callback(c"WICOLON".as_ptr().cast_mut(), &mut colon);
+    callback(c"WITIME".as_ptr().cast_mut(), &mut timepatch);
+    callback(c"WISUCKS".as_ptr().cast_mut(), &mut sucks);
+    callback(c"WIPAR".as_ptr().cast_mut(), &mut par);
+    callback(c"WIKILRS".as_ptr().cast_mut(), &mut killers);
+    callback(c"WIVCTMS".as_ptr().cast_mut(), &mut victims);
+    callback(c"WIMSTT".as_ptr().cast_mut(), &mut total);
 
     for i in 0..MAXPLAYERS {
         DEH_snprintf!(name, "STPB{}", i);
@@ -2014,7 +2002,7 @@ unsafe fn WI_loadUnloadData(callback: LoadCallback) {
     if gamemode == d_mode::commercial || (gamemode == d_mode::retail && (*wbs).epsd == 3) {
         M_StringCopy(
             name.as_mut_ptr(),
-            DEH_String(c"INTERPIC".as_ptr().cast_mut()),
+            c"INTERPIC".as_ptr().cast_mut(),
             name.len(),
         );
     } else {
@@ -2067,8 +2055,8 @@ pub unsafe extern "C" fn WI_loadData() {
 
     WI_loadUnloadData(WI_loadCallback);
 
-    star = W_CacheLumpName(DEH_String(c"STFST01".as_ptr().cast_mut()), PU_STATIC) as *mut patch_t;
-    bstar = W_CacheLumpName(DEH_String(c"STFDEAD0".as_ptr().cast_mut()), PU_STATIC) as *mut patch_t;
+    star = W_CacheLumpName(c"STFST01".as_ptr().cast_mut(), PU_STATIC) as *mut patch_t;
+    bstar = W_CacheLumpName(c"STFDEAD0".as_ptr().cast_mut(), PU_STATIC) as *mut patch_t;
 }
 
 /// Unload callback: release the named lump from the WAD cache and null the pointer.

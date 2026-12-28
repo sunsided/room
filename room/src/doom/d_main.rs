@@ -3,6 +3,9 @@
 //! Main initialization (`D_DoomMain`) and game loop (`D_DoomLoop`),
 //! plus demo sequence management, display rendering, and command-line
 //! parameter processing.
+//!
+//! DeHackEd patches are not supported anywhere in this port, so the C calls to
+//! `DEH_String` are left out.
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
@@ -16,7 +19,6 @@ use crate::doom::i_timer::TICRATE;
 use crate::doom::i_video::I_StartFrame;
 use crate::doom::i_video::{SCREENHEIGHT, SCREENWIDTH};
 use crate::doom::m_config::M_SaveDefaults;
-use crate::doom::m_misc::M_snprintf_clamp;
 use crate::types::Boolean;
 use crate::{c_write, i_error};
 
@@ -204,26 +206,6 @@ static mut D_DISP_BORDERDRAWCOUNT: c_int = 0;
 /// Title string printed at startup.
 static mut title: [c_char; 128] = [0; 128];
 
-/// Startup banner strings (may be replaced by dehacked).
-/// These contain embedded \0 bytes (part of the format) so cannot use c"" literals.
-#[allow(clippy::manual_c_str_literals)]
-static mut banners: [*const c_char; 7] = [
-    b"                         \0DOOM 2: Hell on Earth v%i.%i\0                           \0"
-        .as_ptr() as *const c_char,
-    b"                            \0DOOM Shareware Startup v%i.%i\0                           \0"
-        .as_ptr() as *const c_char,
-    b"                            \0DOOM Registered Startup v%i.%i\0                           \0"
-        .as_ptr() as *const c_char,
-    b"                          \0DOOM System Startup v%i.%i\0                          \0".as_ptr()
-        as *const c_char,
-    b"                         \0The Ultimate DOOM Startup v%i.%i\0                        \0"
-        .as_ptr() as *const c_char,
-    b"                     \0DOOM 2: TNT - Evilution v%i.%i\0                           \0".as_ptr()
-        as *const c_char,
-    b"                   \0DOOM 2: Plutonia Experiment v%i.%i\0                           \0"
-        .as_ptr() as *const c_char,
-];
-
 /// Newtype wrapper that makes a raw C-string pointer `Sync` for use in statics.
 struct SyncPtr(*const c_char);
 unsafe impl Sync for SyncPtr {}
@@ -355,10 +337,6 @@ extern "C" {
     fn atoi(nptr: *const c_char) -> c_int;
     /// Terminates the process with the given exit `status` code.
     fn exit(status: c_int) -> !;
-    /// Returns non-zero if `c` is a whitespace character per the current locale.
-    fn isspace(c: c_int) -> c_int;
-    /// Copies `n` bytes from `src` to `dest`, handling overlapping regions correctly.
-    fn memmove(dest: *mut c_void, src: *const c_void, n: usize) -> *mut c_void;
 }
 
 // g_game.rs
@@ -367,7 +345,7 @@ use crate::doom::g_game::{
     gamestate, netgame, nodrawers, paused, sidemove, singledemo, testcontrols,
     testcontrols_mousespeed, timelimit, timingdemo, usergame, vanilla_demo_limit,
     vanilla_savegame_limit, viewactive, G_BeginRecording, G_CheckDemoStatus, G_DeferedPlayDemo,
-    G_InitNew, G_LoadGame, G_RecordDemo, G_Responder, G_TimeDemo, G_VanillaVersionCode,
+    G_InitNew, G_LoadGame, G_RecordDemo, G_Responder, G_TimeDemo,
 };
 
 // am_map.rs
@@ -434,7 +412,7 @@ use crate::doom::d_loop::{gametic, D_StartGameLoop, NetUpdate, TryRunTics};
 use crate::doom::d_iwad::{D_FindIWAD, D_SaveGameIWADName};
 
 // z_zone.rs
-use crate::doom::z_zone::{Z_Init, Z_Malloc};
+use crate::doom::z_zone::Z_Init;
 
 // w_main.rs
 use crate::doom::w_main::W_ParseCommandLine;
@@ -525,18 +503,6 @@ static IWAD_CHECK_NAMES: [SyncPtr; 23] = [
     sp(b"cybra1\0"),
     sp(b"spida1d1\0"),
 ];
-
-// ---------------------------------------------------------------------------
-// Helper: DEH_String passthrough
-// ---------------------------------------------------------------------------
-
-/// Return the string as-is.  In the original C code this could be replaced
-/// by dehacked patches, but since FEATURE_DEHACKED is not defined we
-/// simply return the original pointer.
-#[inline]
-fn DEH_String(s: *const c_char) -> *const c_char {
-    s
-}
 
 /// Return `true` if the C string `s` ends with `suffix` (case-insensitive).
 /// Returns `false` for null pointers.
@@ -694,7 +660,7 @@ pub extern "C" fn D_Display() {
 
         // Set palette on state change (non-level states)
         if gamestate != GS_LEVEL && gamestate != D_DISP_OLD_GAMESTATE {
-            I_SetPalette(W_CacheLumpName(DEH_String(c"PLAYPAL".as_ptr()), PU_CACHE) as *mut byte);
+            I_SetPalette(W_CacheLumpName(c"PLAYPAL".as_ptr(), PU_CACHE) as *mut byte);
         }
 
         // See if the border needs to be initially drawn
@@ -736,7 +702,7 @@ pub extern "C" fn D_Display() {
             V_DrawPatchDirect(
                 viewwindowx + (scaledviewwidth - 68) / 2,
                 y,
-                W_CacheLumpName(DEH_String(c"M_PAUSE".as_ptr()), PU_CACHE) as *mut patch_t,
+                W_CacheLumpName(c"M_PAUSE".as_ptr(), PU_CACHE) as *mut patch_t,
             );
         }
 
@@ -1105,74 +1071,6 @@ pub extern "C" fn D_StartTitle() {
 }
 
 // ---------------------------------------------------------------------------
-// GetGameName
-// ---------------------------------------------------------------------------
-
-/// Return the game name string.
-///
-/// If any startup banner has been replaced by a DEH patch, the patched string is formatted and
-/// returned (allocated from the zone heap). Otherwise `gamename` is returned unchanged.
-///
-/// # Safety
-///
-/// `gamename` must be a valid, null-terminated C string pointer that remains live for the
-/// duration of the call. Each element of the `banners` static array must be a valid,
-/// null-terminated C string (guaranteed for the compile-time string literals stored there).
-unsafe fn GetGameName(gamename: *mut c_char) -> *mut c_char {
-    for i in 0..7 {
-        let banner = banners[i];
-        let deh_sub = DEH_String(banner);
-
-        // Has been replaced?
-        if !std::ptr::eq(deh_sub, banner) {
-            let gamename_size = strlen(deh_sub) + 10;
-            let expanded =
-                Z_Malloc(gamename_size as c_int, PU_STATIC, ptr::null_mut()) as *mut c_char;
-
-            let version = G_VanillaVersionCode();
-            // SAFETY: `deh_sub` is a valid, null-terminated C string allocated by Z_Malloc via
-            // DEH_String and live for the duration of this call. The format string always contains
-            // exactly two `%i` specifiers (matching the banner patterns), and `version/100` /
-            // `version%100` are both `c_int` values that satisfy them. `expanded` has room for
-            // `gamename_size` bytes. Dynamic format from DEH — cannot use c_write! (not a literal).
-            let result = libc::snprintf(
-                expanded,
-                gamename_size,
-                deh_sub,
-                version / 100,
-                version % 100,
-            );
-            M_snprintf_clamp(expanded, gamename_size, result);
-
-            // Trim leading spaces
-            let mut start = 0;
-            while *expanded.add(start) != 0 && isspace(*expanded.add(start) as c_int) != 0 {
-                start += 1;
-            }
-            if start > 0 {
-                let remaining = strlen(expanded).wrapping_sub(start) + 1;
-                memmove(
-                    expanded as *mut c_void,
-                    expanded.add(start) as *const c_void,
-                    remaining,
-                );
-            }
-
-            // Trim trailing spaces
-            let mut len = strlen(expanded);
-            while len > 0 && isspace(*expanded.add(len.wrapping_sub(1)) as c_int) != 0 {
-                *expanded.add(len.wrapping_sub(1)) = 0;
-                len -= 1;
-            }
-
-            return expanded;
-        }
-    }
-
-    gamename
-}
-
-// ---------------------------------------------------------------------------
 // SetMissionForPackName
 // ---------------------------------------------------------------------------
 
@@ -1286,28 +1184,28 @@ pub extern "C" fn D_SetGameDescription() {
         if logical_mission == d_mode::doom {
             // Doom 1. But which version?
             if is_freedoom {
-                gamedescription = GetGameName(c"Freedoom: Phase 1".as_ptr().cast_mut());
+                gamedescription = c"Freedoom: Phase 1".as_ptr().cast_mut();
             } else if gamemode == d_mode::retail {
-                gamedescription = GetGameName(c"The Ultimate DOOM".as_ptr().cast_mut());
+                gamedescription = c"The Ultimate DOOM".as_ptr().cast_mut();
             } else if gamemode == d_mode::registered {
-                gamedescription = GetGameName(c"DOOM Registered".as_ptr().cast_mut());
+                gamedescription = c"DOOM Registered".as_ptr().cast_mut();
             } else if gamemode == d_mode::shareware {
-                gamedescription = GetGameName(c"DOOM Shareware".as_ptr().cast_mut());
+                gamedescription = c"DOOM Shareware".as_ptr().cast_mut();
             }
         } else {
             // Doom 2 of some kind.
             if is_freedoom {
                 if is_freedm {
-                    gamedescription = GetGameName(c"FreeDM".as_ptr().cast_mut());
+                    gamedescription = c"FreeDM".as_ptr().cast_mut();
                 } else {
-                    gamedescription = GetGameName(c"Freedoom: Phase 2".as_ptr().cast_mut());
+                    gamedescription = c"Freedoom: Phase 2".as_ptr().cast_mut();
                 }
             } else if logical_mission == d_mode::doom2 {
-                gamedescription = GetGameName(c"DOOM 2: Hell on Earth".as_ptr().cast_mut());
+                gamedescription = c"DOOM 2: Hell on Earth".as_ptr().cast_mut();
             } else if logical_mission == d_mode::pack_plut {
-                gamedescription = GetGameName(c"DOOM 2: Plutonia Experiment".as_ptr().cast_mut());
+                gamedescription = c"DOOM 2: Plutonia Experiment".as_ptr().cast_mut();
             } else if logical_mission == d_mode::pack_tnt {
-                gamedescription = GetGameName(c"DOOM 2: TNT - Evilution".as_ptr().cast_mut());
+                gamedescription = c"DOOM 2: TNT - Evilution".as_ptr().cast_mut();
             }
         }
     }
@@ -1329,55 +1227,6 @@ unsafe fn D_AddFile(filename: *mut c_char) -> bool {
     println!(" adding {}", c_str_to_str(filename));
     let handle = W_AddFile(filename);
     !handle.is_null()
-}
-
-// ---------------------------------------------------------------------------
-// PrintDehackedBanners
-// ---------------------------------------------------------------------------
-
-/// Copyright notice strings that are printed when replaced by DEH patches.
-static COPYRIGHT_BANNERS: [SyncPtr; 3] = [
-    sp(
-        b"===========================================================================\n\
-ATTENTION:  This version of DOOM has been modified.  If you would like to\n\
-get a copy of the original game, call 1-800-IDGAMES or see the readme file.\n\
-        You will not receive technical support for modified games.\n\
-                      press enter to continue\n\
-===========================================================================\n\0",
-    ),
-    sp(
-        b"===========================================================================\n\
-                 Commercial product - do not distribute!\n\
-         Please report software piracy to the SPA: 1-800-388-PIR8\n\
-===========================================================================\n\0",
-    ),
-    sp(
-        b"===========================================================================\n\
-                                Shareware!\n\
-===========================================================================\n\0",
-    ),
-];
-
-/// Print any copyright banners that have been replaced by DEH patches.
-///
-/// # Safety
-///
-/// Reads the `COPYRIGHT_BANNERS` static; must be called after the DEH subsystem is initialized.
-unsafe fn PrintDehackedBanners() {
-    for i in 0..COPYRIGHT_BANNERS.len() {
-        let banner = COPYRIGHT_BANNERS[i].0;
-        let deh_s = DEH_String(banner);
-
-        if !std::ptr::eq(deh_s, banner) {
-            print!("{}", c_str_to_str(deh_s));
-
-            // Ensure modified banner ends in newline
-            let len = strlen(deh_s);
-            if len > 0 && *deh_s.add(len.wrapping_sub(1)) != b'\n' as c_char {
-                println!();
-            }
-        }
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1504,7 +1353,7 @@ extern "C" fn D_Endoom() {
             return;
         }
 
-        let endoom = W_CacheLumpName(DEH_String(c"ENDOOM".as_ptr()), PU_STATIC) as *mut u8;
+        let endoom = W_CacheLumpName(c"ENDOOM".as_ptr(), PU_STATIC) as *mut u8;
         I_Endoom(endoom);
 
         exit(0);
@@ -1707,7 +1556,6 @@ pub extern "C" fn D_DoomMain() {
 
         // Print startup banner
         I_PrintStartupBanner(gamedescription);
-        PrintDehackedBanners();
 
         // Freedoom warning
         if W_CheckNumForName(c"FREEDOOM".as_ptr()) >= 0 && W_CheckNumForName(c"FREEDM".as_ptr()) < 0
@@ -1942,19 +1790,5 @@ mod tests {
     #[test]
     fn iwad_check_names_count() {
         assert_eq!(IWAD_CHECK_NAMES.len(), 23);
-    }
-
-    /// Verify the copyright banners array contains exactly three entries.
-    #[test]
-    fn copyright_banners_count() {
-        assert_eq!(COPYRIGHT_BANNERS.len(), 3);
-    }
-
-    /// Verify the startup banners array contains exactly seven entries.
-    #[test]
-    fn banners_count() {
-        unsafe {
-            assert_eq!(7, 7);
-        }
     }
 }
