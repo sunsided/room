@@ -10,6 +10,7 @@ use std::path::Path;
 use room::doom::c_ffi::{line_t, mobj_t, sector_t};
 use room::doom::d_event::event_t;
 use room::doom::d_player::TiccmdT;
+use room::doom::info::MT_TFOG;
 use room::doom::m_fixed::FRACUNIT;
 use room::doom::p_ceilng::{activeceilings, ceiling_t, EV_DoCeiling};
 use room::doom::p_floor::{floormove_t, EV_BuildStairs, EV_DoFloor};
@@ -374,7 +375,14 @@ unsafe fn players_respawn_facing_any_direction() {
     let mut start = room::doom::p_setup::playerstarts[0];
     for angle in (-45..=360).step_by(45) {
         start.angle = angle;
+        let before = mobjs();
         assert_eq!(g_game::G_CheckSpot(0, (&raw mut start).cast()), 1);
+        let new: Vec<_> = mobjs()
+            .into_iter()
+            .filter(|m| !before.contains(m))
+            .map(|m| (*m).type_)
+            .collect();
+        assert_eq!(new, [MT_TFOG], "respawning shows teleport fog");
     }
     load(1);
 }

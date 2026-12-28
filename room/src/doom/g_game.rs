@@ -47,6 +47,7 @@ use crate::doom::d_mode::{
 };
 use crate::doom::d_player::{PlayerT, TiccmdT, MAXPLAYERS};
 use crate::doom::doomstat::{gamemission, gamemode, gameversion};
+use crate::doom::info::MT_TFOG;
 use crate::doom::m_random::P_Random;
 use crate::doom::p_inter::maxammo;
 use crate::doom::p_setup::{
@@ -193,8 +194,6 @@ pub(crate) const TURBOTHRESHOLD: c_int = 0x32;
 pub(crate) const BODYQUESIZE: usize = 32;
 /// Ammo-type index for the clip (bullets) ammo class.
 const am_clip: usize = 0;
-/// `MT_TFOG` mobj type index - teleport fog spawned at player respawn spots.
-const MT_TFOG: c_int = 28;
 
 /// Default starting health (100); patched by Dehacked in vanilla.
 const DEH_INITIAL_HEALTH: c_int = 100;
