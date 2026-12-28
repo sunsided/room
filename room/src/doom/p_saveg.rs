@@ -47,7 +47,7 @@ use crate::doom::p_tick::{
     actionf_t, leveltime, thinker_t, thinkercap, P_AddThinker, P_InitThinkers,
 };
 use crate::doom::r_data::{numflats, numtextures};
-use crate::doom::z_zone::{Z_Free, Z_Malloc, PU_LEVEL, PU_LEVSPEC};
+use crate::doom::z_zone::{Z_Free, Z_Malloc, PU_LEVEL};
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -1952,29 +1952,25 @@ pub unsafe extern "C" fn P_ArchiveSpecials() {
 /// Deserializes all sector-special thinkers from `save_stream`.
 ///
 /// Reads thinker-class bytes in a loop until `tc_endspecials`:
-/// - `tc_ceiling`: allocates `ceiling_t` (`PU_LEVSPEC`), deserializes,
+/// - `tc_ceiling`: allocates `ceiling_t` (`PU_LEVEL`), deserializes,
 ///   links `sector->specialdata`, restores `T_MoveCeiling` if the function
 ///   slot was non-null, registers with `P_AddThinker` and
 ///   `P_AddActiveCeiling`.
-/// - `tc_door`: allocates `vldoor_t` (`PU_LEVSPEC`), deserializes, links
+/// - `tc_door`: allocates `vldoor_t` (`PU_LEVEL`), deserializes, links
 ///   `sector->specialdata`, unconditionally assigns `T_VerticalDoor`,
 ///   registers with `P_AddThinker`.
-/// - `tc_floor`: allocates `floormove_t` (`PU_LEVSPEC`), deserializes,
+/// - `tc_floor`: allocates `floormove_t` (`PU_LEVEL`), deserializes,
 ///   links `sector->specialdata`, assigns `T_MoveFloor`, registers.
-/// - `tc_plat`: allocates `plat_t` (`PU_LEVSPEC`), deserializes, links
+/// - `tc_plat`: allocates `plat_t` (`PU_LEVEL`), deserializes, links
 ///   `sector->specialdata`, restores `T_PlatRaise` if function non-null,
 ///   registers with `P_AddThinker` and `P_AddActivePlat`.
-/// - `tc_flash`: allocates `lightflash_t` (`PU_LEVSPEC`), deserializes,
+/// - `tc_flash`: allocates `lightflash_t` (`PU_LEVEL`), deserializes,
 ///   assigns `T_LightFlash`, registers.
-/// - `tc_strobe`: allocates `strobe_t` (`PU_LEVSPEC`), deserializes,
+/// - `tc_strobe`: allocates `strobe_t` (`PU_LEVEL`), deserializes,
 ///   assigns `T_StrobeFlash`, registers.
-/// - `tc_glow`: allocates `glow_t` (`PU_LEVSPEC`), deserializes, assigns
+/// - `tc_glow`: allocates `glow_t` (`PU_LEVEL`), deserializes, assigns
 ///   `T_Glow`, registers.
 /// - Any other byte: calls `i_error!` (fatal).
-///
-/// Note: the C version allocates ceilings with `PU_LEVEL`, not `PU_LEVSPEC`.
-/// This port uses `PU_LEVSPEC` consistently for all specials to match the
-/// `Z_Malloc` tag used for the other special types.
 ///
 /// Called by `g_game.c` (`G_DoLoadGame`).
 ///
@@ -1986,9 +1982,6 @@ pub unsafe extern "C" fn P_ArchiveSpecials() {
 /// `sector->specialdata` can be set. Must be called after
 /// `P_UnArchiveThinkers` so the thinker chain is in a consistent state before
 /// new specials are registered with `P_AddThinker`.
-// FIXME: p_saveg.c allocates ceiling_t with PU_LEVEL, not PU_LEVSPEC; this
-// port uses PU_LEVSPEC here (consistent with other specials). The difference
-// affects when the zone allocator may purge the block.
 #[no_mangle]
 pub unsafe extern "C" fn P_UnArchiveSpecials() {
     loop {
@@ -2002,7 +1995,7 @@ pub unsafe extern "C" fn P_UnArchiveSpecials() {
                 saveg_read_pad();
                 let ceiling = Z_Malloc(
                     std::mem::size_of::<ceiling_t>() as c_int,
-                    PU_LEVSPEC,
+                    PU_LEVEL,
                     std::ptr::null_mut(),
                 ) as *mut ceiling_t;
                 saveg_read_ceiling_t(ceiling);
@@ -2019,7 +2012,7 @@ pub unsafe extern "C" fn P_UnArchiveSpecials() {
                 saveg_read_pad();
                 let door = Z_Malloc(
                     std::mem::size_of::<vldoor_t>() as c_int,
-                    PU_LEVSPEC,
+                    PU_LEVEL,
                     std::ptr::null_mut(),
                 ) as *mut vldoor_t;
                 saveg_read_vldoor_t(door);
@@ -2031,7 +2024,7 @@ pub unsafe extern "C" fn P_UnArchiveSpecials() {
                 saveg_read_pad();
                 let floor = Z_Malloc(
                     std::mem::size_of::<floormove_t>() as c_int,
-                    PU_LEVSPEC,
+                    PU_LEVEL,
                     std::ptr::null_mut(),
                 ) as *mut floormove_t;
                 saveg_read_floormove_t(floor);
@@ -2043,7 +2036,7 @@ pub unsafe extern "C" fn P_UnArchiveSpecials() {
                 saveg_read_pad();
                 let plat = Z_Malloc(
                     std::mem::size_of::<plat_t>() as c_int,
-                    PU_LEVSPEC,
+                    PU_LEVEL,
                     std::ptr::null_mut(),
                 ) as *mut plat_t;
                 saveg_read_plat_t(plat);
@@ -2060,7 +2053,7 @@ pub unsafe extern "C" fn P_UnArchiveSpecials() {
                 saveg_read_pad();
                 let flash = Z_Malloc(
                     std::mem::size_of::<lightflash_t>() as c_int,
-                    PU_LEVSPEC,
+                    PU_LEVEL,
                     std::ptr::null_mut(),
                 ) as *mut lightflash_t;
                 saveg_read_lightflash_t(flash);
@@ -2071,7 +2064,7 @@ pub unsafe extern "C" fn P_UnArchiveSpecials() {
                 saveg_read_pad();
                 let strobe = Z_Malloc(
                     std::mem::size_of::<strobe_t>() as c_int,
-                    PU_LEVSPEC,
+                    PU_LEVEL,
                     std::ptr::null_mut(),
                 ) as *mut strobe_t;
                 saveg_read_strobe_t(strobe);
@@ -2082,7 +2075,7 @@ pub unsafe extern "C" fn P_UnArchiveSpecials() {
                 saveg_read_pad();
                 let glow = Z_Malloc(
                     std::mem::size_of::<glow_t>() as c_int,
-                    PU_LEVSPEC,
+                    PU_LEVEL,
                     std::ptr::null_mut(),
                 ) as *mut glow_t;
                 saveg_read_glow_t(glow);

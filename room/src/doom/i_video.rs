@@ -193,12 +193,8 @@ unsafe fn cmap_to_fb(out: *mut u8, inp: *mut u8, in_pixels: c_int) {
         return;
     }
 
-    // FIXME: C i_video.c calls I_Error for any bpp other than 16/32.
-    // This port silently treats any non-16 value as 32-bpp, which
-    // would write garbage rather than crashing if `bits_per_pixel`
-    // is corrupted.
     if bpp != 32 {
-        // For safety, default to 32bpp path
+        i_error!("No idea how to convert {} bpp pixels", bpp);
     }
 
     let mut out_ptr = out;
