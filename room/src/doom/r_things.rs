@@ -8,7 +8,8 @@
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
 use crate::doom::c_ffi::spritedef_t;
-use crate::doom::d_player::pw_invisibility;
+use crate::doom::d_player::Power;
+
 use crate::doom::r_main::{LIGHTLEVELS, LIGHTSCALESHIFT, LIGHTSEGSHIFT, MAXLIGHTSCALE};
 use crate::doom::r_segs::{SIL_BOTTOM, SIL_TOP};
 use crate::doom::v_video::{column_t, patch_t};
@@ -842,7 +843,9 @@ pub unsafe extern "C" fn R_DrawPSprite(psp: *mut PspdefT) {
     vis.patch = lump;
 
     let player = &*viewplayer;
-    if player.powers[pw_invisibility] > 4 * 32 || player.powers[pw_invisibility] & 8 != 0 {
+    if player.powers[Power::Invisibility as usize] > 4 * 32
+        || player.powers[Power::Invisibility as usize] & 8 != 0
+    {
         // Shadow draw.
         vis.colormap = ptr::null_mut();
     } else if !fixedcolormap.is_null() {

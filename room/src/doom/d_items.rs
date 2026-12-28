@@ -7,7 +7,8 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
-use crate::doom::d_player::{am_cell, am_clip, am_misl, am_noammo, am_shell, NUMWEAPONS};
+use crate::doom::d_player::Ammo;
+use crate::doom::d_player::NUMWEAPONS;
 use std::ffi::c_int;
 
 // ---------------------------------------------------------------------------
@@ -22,10 +23,10 @@ use std::ffi::c_int;
 //
 // Previously these were hand-typed and were silently off-by-one from
 // S_DSGUNFLASH1 onward because the S_DSNR1/S_DSNR2 super-shotgun reload
-// states were missed, which caused wp_missile / wp_chainsaw / wp_plasma /
-// wp_bfg to point at the wrong animation slots. Raising one of those weapons
+// states were missed, which caused Weapon::Missile / Weapon::Chainsaw / Weapon::Plasma /
+// Weapon::Bfg to point at the wrong animation slots. Raising one of those weapons
 // ran A_Lower instead of A_Raise, eventually driving readyweapon to
-// wp_nochange (= NUMWEAPONS) and segfaulting on weaponinfo[9].
+// "no change" (= NUMWEAPONS) and segfaulting on weaponinfo[9].
 
 use crate::doom::statenum::*;
 
@@ -37,8 +38,8 @@ use crate::doom::statenum::*;
 /// Matches `weaponinfo_t` from `d_items.h`.
 #[repr(C)]
 pub struct weaponinfo_t {
-    /// Ammo type consumed by this weapon (`am_*`).
-    pub ammo: c_int,
+    /// Ammo type consumed by this weapon, if any.
+    pub ammo: Option<Ammo>,
     /// State index for the raise (weapon-up) animation.
     pub upstate: c_int,
     /// State index for the lower (weapon-down) animation.
@@ -53,13 +54,13 @@ pub struct weaponinfo_t {
 
 /// Weapon animation state table.
 ///
-/// Order: wp_fist, wp_pistol, wp_shotgun, wp_chaingun, wp_missile,
-///        wp_plasma, wp_bfg, wp_chainsaw, wp_supershotgun.
+/// Order: Weapon::Fist, Weapon::Pistol, Weapon::Shotgun, Weapon::Chaingun, Weapon::Missile,
+///        Weapon::Plasma, Weapon::Bfg, Weapon::Chainsaw, Weapon::SuperShotgun.
 #[no_mangle]
 pub static weaponinfo: [weaponinfo_t; NUMWEAPONS] = [
     // fist
     weaponinfo_t {
-        ammo: am_noammo,
+        ammo: None,
         upstate: S_PUNCHUP,
         downstate: S_PUNCHDOWN,
         readystate: S_PUNCH,
@@ -68,7 +69,7 @@ pub static weaponinfo: [weaponinfo_t; NUMWEAPONS] = [
     },
     // pistol
     weaponinfo_t {
-        ammo: am_clip,
+        ammo: Some(Ammo::Clip),
         upstate: S_PISTOLUP,
         downstate: S_PISTOLDOWN,
         readystate: S_PISTOL,
@@ -77,7 +78,7 @@ pub static weaponinfo: [weaponinfo_t; NUMWEAPONS] = [
     },
     // shotgun
     weaponinfo_t {
-        ammo: am_shell,
+        ammo: Some(Ammo::Shell),
         upstate: S_SGUNUP,
         downstate: S_SGUNDOWN,
         readystate: S_SGUN,
@@ -86,7 +87,7 @@ pub static weaponinfo: [weaponinfo_t; NUMWEAPONS] = [
     },
     // chaingun
     weaponinfo_t {
-        ammo: am_clip,
+        ammo: Some(Ammo::Clip),
         upstate: S_CHAINUP,
         downstate: S_CHAINDOWN,
         readystate: S_CHAIN,
@@ -95,7 +96,7 @@ pub static weaponinfo: [weaponinfo_t; NUMWEAPONS] = [
     },
     // missile launcher
     weaponinfo_t {
-        ammo: am_misl,
+        ammo: Some(Ammo::Missile),
         upstate: S_MISSILEUP,
         downstate: S_MISSILEDOWN,
         readystate: S_MISSILE,
@@ -104,7 +105,7 @@ pub static weaponinfo: [weaponinfo_t; NUMWEAPONS] = [
     },
     // plasma rifle
     weaponinfo_t {
-        ammo: am_cell,
+        ammo: Some(Ammo::Cell),
         upstate: S_PLASMAUP,
         downstate: S_PLASMADOWN,
         readystate: S_PLASMA,
@@ -113,7 +114,7 @@ pub static weaponinfo: [weaponinfo_t; NUMWEAPONS] = [
     },
     // bfg 9000
     weaponinfo_t {
-        ammo: am_cell,
+        ammo: Some(Ammo::Cell),
         upstate: S_BFGUP,
         downstate: S_BFGDOWN,
         readystate: S_BFG,
@@ -122,7 +123,7 @@ pub static weaponinfo: [weaponinfo_t; NUMWEAPONS] = [
     },
     // chainsaw
     weaponinfo_t {
-        ammo: am_noammo,
+        ammo: None,
         upstate: S_SAWUP,
         downstate: S_SAWDOWN,
         readystate: S_SAW,
@@ -131,7 +132,7 @@ pub static weaponinfo: [weaponinfo_t; NUMWEAPONS] = [
     },
     // super shotgun
     weaponinfo_t {
-        ammo: am_shell,
+        ammo: Some(Ammo::Shell),
         upstate: S_DSGUNUP,
         downstate: S_DSGUNDOWN,
         readystate: S_DSGUN,
@@ -153,14 +154,14 @@ mod tests {
     /// Verify the fist entry uses no ammo and has the correct ready state.
     #[test]
     fn test_fist_entry() {
-        assert_eq!(weaponinfo[0].ammo, am_noammo);
+        assert_eq!(weaponinfo[0].ammo, None);
         assert_eq!(weaponinfo[0].readystate, S_PUNCH);
     }
 
     /// Verify the super-shotgun entry uses shells and has the correct flash state.
     #[test]
     fn test_super_shotgun_entry() {
-        assert_eq!(weaponinfo[8].ammo, am_shell);
+        assert_eq!(weaponinfo[8].ammo, Some(Ammo::Shell));
         assert_eq!(weaponinfo[8].flashstate, S_DSGUNFLASH1);
     }
 

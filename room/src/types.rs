@@ -11,6 +11,8 @@
 //! |------|----------|-------|
 //! | [`Boolean`] | `typedef unsigned int boolean` (`doomtype.h`) | Three-state: `FALSE`, `TRUE`, `UNDEF` |
 
+mod c_enum;
 mod doom_bool;
 
+pub(crate) use c_enum::c_enum;
 pub use doom_bool::Boolean;

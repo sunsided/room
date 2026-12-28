@@ -23,7 +23,8 @@
 
 use crate::doom::c_ffi::spritedef_t;
 use crate::doom::d_player::MAXPLAYERS;
-use crate::doom::g_game::{ga_nothing, ga_worlddone, GS_FINALE};
+use crate::doom::g_game::{GameAction, GameState};
+
 use crate::doom::r_things::FF_FRAMEMASK;
 use crate::doom::sounds::Sfx;
 use std::ffi::{c_char, c_int, c_uint};
@@ -609,14 +610,14 @@ static mut FINALE_COUNT: c_uint = 0;
 /// `finaletext`/`finaleflat` point to the selected screen data (or null if
 /// none matched).
 ///
-/// Called from C code in `g_game.c` when `gameaction == ga_completed` and the
+/// Called from C code in `g_game.c` when `gameaction == GameAction::Completed` and the
 /// appropriate episode/map conditions are met.  C origin: `F_StartFinale` in
 /// f_finale.c.
 #[no_mangle]
 pub extern "C" fn F_StartFinale() {
     unsafe {
-        gameaction = ga_nothing;
-        gamestate = GS_FINALE;
+        gameaction = GameAction::Nothing;
+        gamestate = GameState::Finale;
         viewactive = 0;
         automapactive = 0;
 
@@ -683,7 +684,7 @@ pub extern "C" fn F_Responder(event: *mut event_t) -> c_int {
 ///
 /// In commercial mode (`gamemode == commercial`), checks whether any player
 /// has pressed a button to skip; on map 30 this starts the cast roll, otherwise
-/// it triggers `ga_worlddone`.  Increments `FINALE_COUNT`; delegates to
+/// it triggers `GameAction::WorldDone`.  Increments `FINALE_COUNT`; delegates to
 /// [`F_CastTicker`] during the Cast stage.  In non-commercial mode, advances
 /// from Text to ArtScreen when the text has been fully displayed and the wait
 /// period has expired (triggering a wipe and, for episode 3, the bunny music).
@@ -700,7 +701,7 @@ pub extern "C" fn F_Ticker() {
                     if gamemap == 30 {
                         F_StartCast();
                     } else {
-                        gameaction = ga_worlddone;
+                        gameaction = GameAction::WorldDone;
                     }
                     break;
                 }
@@ -723,7 +724,7 @@ pub extern "C" fn F_Ticker() {
             if FINALE_COUNT > (len as c_uint) * (TEXTSPEED as c_uint) + (TEXTWAIT as c_uint) {
                 FINALE_COUNT = 0;
                 FINALE_STAGE = FinaleStage::ArtScreen;
-                wipegamestate = -1;
+                wipegamestate = None;
                 if gameepisode == 3 {
                     S_StartMusic(Mus::Bunny as c_int);
                 }
@@ -806,7 +807,7 @@ pub extern "C" fn F_TextWrite() {
 
 /// Start the Doom II cast-of-characters roll.
 ///
-/// Triggers a wipe (`wipegamestate = -1`), resets the cast index to 0,
+/// Triggers a wipe (`wipegamestate = None`), resets the cast index to 0,
 /// initialises the first monster's see-state animation, and starts the
 /// "evil" music track.
 ///
@@ -815,7 +816,7 @@ pub extern "C" fn F_TextWrite() {
 #[no_mangle]
 pub extern "C" fn F_StartCast() {
     unsafe {
-        wipegamestate = -1;
+        wipegamestate = None;
         castnum = 0;
         let st = &(*std::ptr::addr_of!(crate::doom::info::mobjinfo[0])
             .add(CASTORDER[0].type_ as usize))
@@ -1237,7 +1238,7 @@ pub extern "C" fn F_ArtScreenDrawer() {
 
 /// Dispatch to the appropriate draw function based on the current finale stage.
 ///
-/// Called from C code in `g_game.c` every frame while `gamestate == GS_FINALE`.
+/// Called from C code in `g_game.c` every frame while `gamestate == GameState::Finale`.
 /// C origin: `F_Drawer` in f_finale.c.
 #[no_mangle]
 pub extern "C" fn F_Drawer() {

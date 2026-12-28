@@ -16,6 +16,7 @@
 
 #![allow(non_upper_case_globals, non_snake_case)]
 
+use crate::doom::g_game::GameState;
 use crate::doom::hu_stuff::HU_FONTSIZE;
 use crate::doom::p_saveg::SAVESTRINGSIZE;
 use std::ffi::{c_char, c_int, c_void};
@@ -721,9 +722,8 @@ extern "C" fn M_SaveSelect(choice: c_int) {
     }
 }
 
-/// Navigate to the Save Game menu page (suppressed when not in-game or not at `GS_LEVEL`).
+/// Navigate to the Save Game menu page (suppressed when not in-game or not at `GameState::Level`).
 extern "C" fn M_SaveGame(_choice: c_int) {
-    const GS_LEVEL: c_int = 0;
     unsafe {
         if usergame == 0 {
             M_StartMessage(
@@ -735,7 +735,7 @@ extern "C" fn M_SaveGame(_choice: c_int) {
             );
             return;
         }
-        if gamestate != GS_LEVEL {
+        if gamestate != GameState::Level {
             return;
         }
         M_SetupNextMenu(&raw mut SaveDef);
@@ -749,13 +749,12 @@ extern "C" fn M_SaveGame(_choice: c_int) {
 /// If `quickSaveSlot` is -1, opens the save menu and sets it to -2 to indicate
 /// "waiting for slot selection". Otherwise shows a y/n confirmation prompt.
 fn M_QuickSave() {
-    const GS_LEVEL: c_int = 0;
     unsafe {
         if usergame == 0 {
             S_StartSound(ptr::null_mut(), Sfx::Oof as c_int);
             return;
         }
-        if gamestate != GS_LEVEL {
+        if gamestate != GameState::Level {
             return;
         }
         if quickSaveSlot < 0 {

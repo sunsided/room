@@ -14,6 +14,7 @@
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
 use crate::doom::am_map::{AM_MSGENTERED, AM_MSGEXITED, AM_MSGHEADER};
+use crate::doom::d_player::{Power, Weapon};
 use std::ffi::{c_char, c_int};
 use std::ptr;
 
@@ -650,12 +651,11 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> c_int {
                 }
             }
 
-            for i in 0..6 {
+            for (i, &power) in Power::ALL.iter().enumerate() {
                 if cht_CheckCheat(&mut cheat_powerup[i], ev.data2 as c_char) != 0 {
                     if (*plyr).powers[i] == 0 {
-                        P_GivePower(plyr, i as c_int);
-                    } else if i != 1 {
-                        // pw_strength = 1
+                        P_GivePower(plyr, power);
+                    } else if power != Power::Strength {
                         (*plyr).powers[i] = 1;
                     } else {
                         (*plyr).powers[i] = 0;
@@ -667,8 +667,8 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> c_int {
             if cht_CheckCheat(&mut cheat_powerup[6], ev.data2 as c_char) != 0 {
                 (*plyr).message = STSTR_BEHOLD;
             } else if cht_CheckCheat(&raw mut cheat_choppers, ev.data2 as c_char) != 0 {
-                (*plyr).weaponowned[7] = 1; // wp_chainsaw
-                (*plyr).powers[0] = 1; // pw_invulnerability
+                (*plyr).weaponowned[Weapon::Chainsaw as usize] = 1;
+                (*plyr).powers[Power::Invulnerability as usize] = 1;
                 (*plyr).message = STSTR_CHOPPERS;
             } else if cht_CheckCheat(&raw mut cheat_mypos, ev.data2 as c_char) != 0 {
                 static mut BUF: [c_char; 52] = [0; 52];
@@ -884,8 +884,9 @@ pub unsafe extern "C" fn ST_updateFaceWidget() {
         }
     }
 
-    if priority < 5 && (((*plyr).cheats & 2) != 0 || (*plyr).powers[0] != 0) {
-        // CF_GODMODE || pw_invulnerability
+    if priority < 5
+        && (((*plyr).cheats & 2) != 0 || (*plyr).powers[Power::Invulnerability as usize] != 0)
+    {
         priority = 4;
         st_faceindex = ST_GODFACE;
         st_facecount = 1;
@@ -904,6 +905,21 @@ pub unsafe extern "C" fn ST_updateFaceWidget() {
 // Widget update
 // ---------------------------------------------------------------------------
 
+/// The ammo count of the current weapon, for the status bar.
+///
+/// # Safety
+///
+/// `plyr` must be valid.
+unsafe fn ready_ammo() -> *mut c_int {
+    /// The status bar draws nothing for this number.
+    static mut largeammo: c_int = 1994;
+
+    match weaponinfo[(*plyr).readyweapon as usize].ammo {
+        Some(ammo) => &raw mut (*plyr).ammo[ammo as usize],
+        None => &raw mut largeammo,
+    }
+}
+
 /// Refresh all status-bar widget data pointers and counters from the player state.
 ///
 /// Called once per tic by `ST_Ticker`. Updates the ready-ammo pointer (using a
@@ -920,18 +936,8 @@ pub unsafe extern "C" fn ST_updateFaceWidget() {
 /// `ST_createWidgets` has run and that `plyr` is valid.
 #[no_mangle]
 pub unsafe extern "C" fn ST_updateWidgets() {
-    static mut largeammo: c_int = 1994;
-
-    if weaponinfo[(*plyr).readyweapon as usize].ammo == 5 {
-        // am_noammo
-        w_ready.num = &raw mut largeammo as *mut c_int;
-    } else {
-        w_ready.num = (*plyr)
-            .ammo
-            .as_mut_ptr()
-            .add(weaponinfo[(*plyr).readyweapon as usize].ammo as usize);
-    }
-    w_ready.data = (*plyr).readyweapon;
+    w_ready.num = ready_ammo();
+    w_ready.data = (*plyr).readyweapon as c_int;
 
     for i in 0..3 {
         keyboxes[i] = if (*plyr).cards[i] != 0 {
@@ -1023,9 +1029,8 @@ pub unsafe extern "C" fn ST_doPaletteStuff() {
     let mut palette: c_int;
     let mut cnt = (*plyr).damagecount;
 
-    if (*plyr).powers[1] != 0 {
-        // pw_strength
-        let bzc = 12 - ((*plyr).powers[1] >> 6);
+    if (*plyr).powers[Power::Strength as usize] != 0 {
+        let bzc = 12 - ((*plyr).powers[Power::Strength as usize] >> 6);
         if bzc > cnt {
             cnt = bzc;
         }
@@ -1043,8 +1048,9 @@ pub unsafe extern "C" fn ST_doPaletteStuff() {
             palette = NUMBONUSPALS - 1;
         }
         palette += STARTBONUSPALS;
-    } else if (*plyr).powers[3] > 4 * 32 || (*plyr).powers[3] & 8 != 0 {
-        // pw_ironfeet
+    } else if (*plyr).powers[Power::IronFeet as usize] > 4 * 32
+        || (*plyr).powers[Power::IronFeet as usize] & 8 != 0
+    {
         palette = RADIATIONPAL;
     } else {
         palette = 0;
@@ -1395,14 +1401,11 @@ pub unsafe extern "C" fn ST_createWidgets() {
         ST_AMMOX,
         ST_AMMOY,
         std::ptr::addr_of_mut!(tallnum[0]),
-        (*plyr)
-            .ammo
-            .as_mut_ptr()
-            .add(weaponinfo[(*plyr).readyweapon as usize].ammo as usize),
+        ready_ammo(),
         &raw mut st_statusbaron,
         ST_AMMOWIDTH,
     );
-    w_ready.data = (*plyr).readyweapon;
+    w_ready.data = (*plyr).readyweapon as c_int;
 
     STlib_initPercent(
         &raw mut w_health,

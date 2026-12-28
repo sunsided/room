@@ -5,9 +5,7 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
-use crate::doom::d_player::{
-    it_bluecard, it_blueskull, it_redcard, it_redskull, it_yellowcard, it_yellowskull,
-};
+use crate::doom::d_player::Card;
 use crate::doom::p_floor::{result_crushed, result_pastdest};
 use crate::doom::sounds::Sfx;
 use std::ffi::{c_char, c_void};
@@ -295,21 +293,21 @@ pub unsafe extern "C" fn EV_DoLockedDoor(
 
     match (*line).special as c_int {
         99 | 133 => {
-            if p.cards[it_bluecard] == 0 && p.cards[it_blueskull] == 0 {
+            if p.cards[Card::BlueCard as usize] == 0 && p.cards[Card::BlueSkull as usize] == 0 {
                 p.message = locked_object_message((*line).special as c_int);
                 S_StartSound(std::ptr::null_mut(), Sfx::Oof as c_int);
                 return 0;
             }
         }
         134 | 135 => {
-            if p.cards[it_redcard] == 0 && p.cards[it_redskull] == 0 {
+            if p.cards[Card::RedCard as usize] == 0 && p.cards[Card::RedSkull as usize] == 0 {
                 p.message = locked_object_message((*line).special as c_int);
                 S_StartSound(std::ptr::null_mut(), Sfx::Oof as c_int);
                 return 0;
             }
         }
         136 | 137 => {
-            if p.cards[it_yellowcard] == 0 && p.cards[it_yellowskull] == 0 {
+            if p.cards[Card::YellowCard as usize] == 0 && p.cards[Card::YellowSkull as usize] == 0 {
                 p.message = locked_object_message((*line).special as c_int);
                 S_StartSound(std::ptr::null_mut(), Sfx::Oof as c_int);
                 return 0;
@@ -446,7 +444,9 @@ pub unsafe extern "C" fn EV_VerticalDoor(line: *mut line_t, thing: *mut mobj_t) 
             let Some(player) = player.as_mut() else {
                 return;
             };
-            if player.cards[it_bluecard] == 0 && player.cards[it_blueskull] == 0 {
+            if player.cards[Card::BlueCard as usize] == 0
+                && player.cards[Card::BlueSkull as usize] == 0
+            {
                 player.message = locked_door_message((*line).special as c_int);
                 S_StartSound(std::ptr::null_mut(), Sfx::Oof as c_int);
                 return;
@@ -456,7 +456,9 @@ pub unsafe extern "C" fn EV_VerticalDoor(line: *mut line_t, thing: *mut mobj_t) 
             let Some(player) = player.as_mut() else {
                 return;
             };
-            if player.cards[it_yellowcard] == 0 && player.cards[it_yellowskull] == 0 {
+            if player.cards[Card::YellowCard as usize] == 0
+                && player.cards[Card::YellowSkull as usize] == 0
+            {
                 player.message = locked_door_message((*line).special as c_int);
                 S_StartSound(std::ptr::null_mut(), Sfx::Oof as c_int);
                 return;
@@ -466,7 +468,9 @@ pub unsafe extern "C" fn EV_VerticalDoor(line: *mut line_t, thing: *mut mobj_t) 
             let Some(player) = player.as_mut() else {
                 return;
             };
-            if player.cards[it_redcard] == 0 && player.cards[it_redskull] == 0 {
+            if player.cards[Card::RedCard as usize] == 0
+                && player.cards[Card::RedSkull as usize] == 0
+            {
                 player.message = locked_door_message((*line).special as c_int);
                 S_StartSound(std::ptr::null_mut(), Sfx::Oof as c_int);
                 return;

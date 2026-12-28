@@ -6,7 +6,8 @@
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
 use crate::doom::d_mode::exe_ultimate;
-use crate::doom::d_player::{PST_LIVE, PST_REBORN};
+use crate::doom::d_player::PlayerState;
+
 use crate::doom::sounds::Sfx;
 use crate::i_error;
 use std::ffi::c_void;
@@ -651,7 +652,7 @@ pub unsafe extern "C" fn P_SpawnPlayer(mthing: *mut mapthing_t) {
 
     let p = &mut players[(mthing.r#type - 1) as usize] as *mut PlayerT;
 
-    if (*p).playerstate == PST_REBORN {
+    if (*p).playerstate == PlayerState::Reborn {
         G_PlayerReborn(mthing.r#type as c_int - 1);
     }
 
@@ -669,7 +670,7 @@ pub unsafe extern "C" fn P_SpawnPlayer(mthing: *mut mapthing_t) {
     (*mobj).health = (*p).health;
 
     (*p).mo = mobj;
-    (*p).playerstate = PST_LIVE;
+    (*p).playerstate = PlayerState::Live;
     (*p).refire = 0;
     (*p).message = ptr::null_mut();
     (*p).damagecount = 0;

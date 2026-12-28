@@ -4,7 +4,7 @@
 //! input, demo recording/playback, map loading, player command building, and
 //! game-tick advancement. It owns the deferred-action state machine
 //! ([`gameaction`]) that `G_Ticker` drains every tic, the [`gamestate`]
-//! enumeration (`GS_LEVEL`, `GS_INTERMISSION`, `GS_FINALE`, `GS_DEMOSCREEN`),
+//! enumeration (`GameState::Level`, `GameState::Intermission`, `GameState::Finale`, `GameState::DemoScreen`),
 //! and the per-player slot tables consumed throughout the engine.
 //!
 //! Key responsibilities exposed by this module:
@@ -37,10 +37,9 @@
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
 use crate::doom::d_event::{BT_ATTACK, BT_CHANGE, BT_SPECIAL, BT_USE, BT_WEAPONSHIFT};
-use crate::doom::d_player::{
-    am_clip, pw_strength, wp_bfg, wp_chaingun, wp_chainsaw, wp_fist, wp_missile, wp_nochange,
-    wp_pistol, wp_plasma, wp_shotgun, wp_supershotgun, PST_DEAD, PST_LIVE, PST_REBORN,
-};
+use crate::doom::d_player::{Ammo, PlayerState, Power, Weapon};
+use crate::types::c_enum;
+
 use crate::doom::info::MT_TFOG;
 use crate::doom::sounds::Sfx;
 use std::ffi::{c_char, c_int, c_uint, c_void, CStr, CString};
@@ -79,43 +78,53 @@ type c_long = libc::c_long;
 // Game-state constants (from doomstat.h)
 // ---------------------------------------------------------------------------
 
-/// `GS_LEVEL` - actively playing a map; `P_Ticker` advances world simulation.
-pub(crate) const GS_LEVEL: c_int = 0;
-/// `GS_INTERMISSION` - between-level statistics screen driven by `WI_Ticker`.
-pub(crate) const GS_INTERMISSION: c_int = 1;
-/// `GS_FINALE` - end-of-episode text crawl / cast call, driven by `F_Ticker`.
-pub(crate) const GS_FINALE: c_int = 2;
-/// `GS_DEMOSCREEN` - title/credits/demo cycle, driven by `D_PageTicker`.
-pub(crate) const GS_DEMOSCREEN: c_int = 3;
-
 // ---------------------------------------------------------------------------
 // Game-action constants (from doomstat.h)
 // ---------------------------------------------------------------------------
 
-/// No deferred action pending; `G_Ticker` falls through to normal state.
-pub(crate) const ga_nothing: c_int = 0;
-/// Defer a level (re)load via `G_DoLoadLevel`.
-pub(crate) const ga_loadlevel: c_int = 1;
-/// Defer a new game start via `G_DoNewGame`.
-pub(crate) const ga_newgame: c_int = 2;
-/// Defer a savegame load via `G_DoLoadGame`.
-pub(crate) const ga_loadgame: c_int = 3;
-/// Defer a savegame write via `G_DoSaveGame`.
-pub(crate) const ga_savegame: c_int = 4;
-/// Defer demo playback via `G_DoPlayDemo`.
-pub(crate) const ga_playdemo: c_int = 5;
-/// Defer the end-of-level transition via `G_DoCompleted`.
-pub(crate) const ga_completed: c_int = 6;
-/// Defer the end-of-game finale via `F_StartFinale`.
-pub(crate) const ga_victory: c_int = 7;
-/// Defer the intermission-to-next-level transition via `G_DoWorldDone`.
-pub(crate) const ga_worlddone: c_int = 8;
-/// Defer a screenshot grab via `V_ScreenShot`.
-pub(crate) const ga_screenshot: c_int = 9;
-
 // ---------------------------------------------------------------------------
 // Button constants (from d_event.h)
 // ---------------------------------------------------------------------------
+
+c_enum! {
+    /// What the game currently shows (`gamestate_t` in `doomdef.h`).
+    pub enum GameState {
+        /// actively playing a map; `P_Ticker` advances world simulation.
+        Level,
+        /// between-level statistics screen driven by `WI_Ticker`.
+        Intermission,
+        /// end-of-episode text crawl / cast call, driven by `F_Ticker`.
+        Finale,
+        /// title/credits/demo cycle, driven by `D_PageTicker`.
+        DemoScreen,
+    }
+}
+
+c_enum! {
+    /// What the next tic does first (`gameaction_t` in `d_event.h`).
+    pub enum GameAction {
+        /// No deferred action pending; `G_Ticker` falls through to normal state.
+        Nothing,
+        /// Defer a level (re)load via `G_DoLoadLevel`.
+        LoadLevel,
+        /// Defer a new game start via `G_DoNewGame`.
+        NewGame,
+        /// Defer a savegame load via `G_DoLoadGame`.
+        LoadGame,
+        /// Defer a savegame write via `G_DoSaveGame`.
+        SaveGame,
+        /// Defer demo playback via `G_DoPlayDemo`.
+        PlayDemo,
+        /// Defer the end-of-level transition via `G_DoCompleted`.
+        Completed,
+        /// Defer the end-of-game finale via `F_StartFinale`.
+        Victory,
+        /// Defer the intermission-to-next-level transition via `G_DoWorldDone`.
+        WorldDone,
+        /// Defer a screenshot grab via `V_ScreenShot`.
+        Screenshot,
+    }
+}
 
 /// Mask used to decode the special-button kind after `BT_SPECIAL`.
 const BT_SPECIALMASK: u8 = 3;
@@ -165,10 +174,10 @@ use crate::doom::d_event::event_t;
 /// the slot index ultimately emitted in the ticcmd (e.g. both fist and
 /// chainsaw cycle to slot 1, both shotgun and supershotgun to slot 3).
 struct WeaponOrder {
-    /// Concrete weapon identifier (`wp_*`) used for selectability tests.
-    weapon: c_int,
-    /// Slot number (1-8) encoded into the `BT_CHANGE` ticcmd field.
-    weapon_num: c_int,
+    /// Weapon used for selectability tests.
+    weapon: Weapon,
+    /// Weapon whose number is encoded into the `BT_CHANGE` ticcmd field.
+    weapon_num: Weapon,
 }
 
 /// Cyclic ordering of weapons used by next/previous-weapon hotkeys.
@@ -178,40 +187,40 @@ struct WeaponOrder {
 /// or counter-clockwise (back), skipping unavailable weapons.
 static WEAPON_ORDER_TABLE: [WeaponOrder; 9] = [
     WeaponOrder {
-        weapon: wp_fist,
-        weapon_num: wp_fist,
+        weapon: Weapon::Fist,
+        weapon_num: Weapon::Fist,
     },
     WeaponOrder {
-        weapon: wp_chainsaw,
-        weapon_num: wp_fist,
+        weapon: Weapon::Chainsaw,
+        weapon_num: Weapon::Fist,
     },
     WeaponOrder {
-        weapon: wp_pistol,
-        weapon_num: wp_pistol,
+        weapon: Weapon::Pistol,
+        weapon_num: Weapon::Pistol,
     },
     WeaponOrder {
-        weapon: wp_shotgun,
-        weapon_num: wp_shotgun,
+        weapon: Weapon::Shotgun,
+        weapon_num: Weapon::Shotgun,
     },
     WeaponOrder {
-        weapon: wp_supershotgun,
-        weapon_num: wp_shotgun,
+        weapon: Weapon::SuperShotgun,
+        weapon_num: Weapon::Shotgun,
     },
     WeaponOrder {
-        weapon: wp_chaingun,
-        weapon_num: wp_chaingun,
+        weapon: Weapon::Chaingun,
+        weapon_num: Weapon::Chaingun,
     },
     WeaponOrder {
-        weapon: wp_missile,
-        weapon_num: wp_missile,
+        weapon: Weapon::Missile,
+        weapon_num: Weapon::Missile,
     },
     WeaponOrder {
-        weapon: wp_plasma,
-        weapon_num: wp_plasma,
+        weapon: Weapon::Plasma,
+        weapon_num: Weapon::Plasma,
     },
     WeaponOrder {
-        weapon: wp_bfg,
-        weapon_num: wp_bfg,
+        weapon: Weapon::Bfg,
+        weapon_num: Weapon::Bfg,
     },
 ];
 
@@ -224,17 +233,17 @@ static WEAPON_ORDER_TABLE: [WeaponOrder; 9] = [
 /// detect transitions (e.g. dismissing the intermission screen).
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
-pub static mut oldgamestate: c_int = GS_DEMOSCREEN;
+pub static mut oldgamestate: GameState = GameState::DemoScreen;
 
 /// Deferred game action queue (`ga_*`); drained at the top of `G_Ticker`.
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
-pub static mut gameaction: c_int = ga_nothing;
+pub static mut gameaction: GameAction = GameAction::Nothing;
 
-/// Active gameplay state machine slot (`GS_LEVEL`/`GS_INTERMISSION`/...).
+/// Active gameplay state machine slot (`GameState::Level`/`GameState::Intermission`/...).
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
-pub static mut gamestate: c_int = GS_DEMOSCREEN;
+pub static mut gamestate: GameState = GameState::DemoScreen;
 
 /// Currently selected skill level (`sk_baby` .. `sk_nightmare`).
 /// Exported as `#[no_mangle]` for C callers.
@@ -422,7 +431,7 @@ pub static mut testcontrols: boolean = 0;
 pub static mut testcontrols_mousespeed: c_int = 0;
 
 /// Parameters for the world-map / intermission screen, populated by
-/// `G_DoCompleted` before transitioning to `GS_INTERMISSION`.
+/// `G_DoCompleted` before transitioning to `GameState::Intermission`.
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
 pub static mut wminfo: wbstartstruct_t = wbstartstruct_t {
@@ -805,13 +814,16 @@ pub unsafe extern "C" fn G_CmdChecksum(cmd: *const TiccmdT) -> c_int {
 /// # Safety
 /// Reads several engine globals (`gamemission`, `gamemode`, `players`,
 /// `consoleplayer`); safe under the single-threaded engine convention.
-unsafe fn weapon_selectable(weapon: c_int) -> bool {
+unsafe fn weapon_selectable(weapon: Weapon) -> bool {
     // Can't select supershotgun in Doom 1.
-    if weapon == wp_supershotgun && logical_gamemission() == doom {
+    if weapon == Weapon::SuperShotgun && logical_gamemission() == doom {
         return false;
     }
     // Plasma and BFG unavailable in shareware.
-    if (weapon == wp_plasma || weapon == wp_bfg) && gamemission == doom && gamemode == shareware {
+    if (weapon == Weapon::Plasma || weapon == Weapon::Bfg)
+        && gamemission == doom
+        && gamemode == shareware
+    {
         return false;
     }
     let cp = consoleplayer as usize;
@@ -819,9 +831,9 @@ unsafe fn weapon_selectable(weapon: c_int) -> bool {
         return false;
     }
     // Can't select fist if we have chainsaw, unless we also have berserk.
-    if weapon == wp_fist
-        && players[cp].weaponowned[wp_chainsaw as usize] != 0
-        && players[cp].powers[pw_strength] == 0
+    if weapon == Weapon::Fist
+        && players[cp].weaponowned[Weapon::Chainsaw as usize] != 0
+        && players[cp].powers[Power::Strength as usize] == 0
     {
         return false;
     }
@@ -845,13 +857,9 @@ unsafe fn weapon_selectable(weapon: c_int) -> bool {
 /// # Safety
 /// Reads `players[consoleplayer]` and `WEAPON_ORDER_TABLE`; safe under the
 /// single-threaded engine convention.
-unsafe fn g_next_weapon(direction: c_int) -> c_int {
+unsafe fn g_next_weapon(direction: c_int) -> Weapon {
     let cp = consoleplayer as usize;
-    let weapon = if players[cp].pendingweapon == wp_nochange {
-        players[cp].readyweapon
-    } else {
-        players[cp].pendingweapon
-    };
+    let weapon = players[cp].pendingweapon.unwrap_or(players[cp].readyweapon);
 
     let n = WEAPON_ORDER_TABLE.len() as c_int;
     let mut i = 0;
@@ -1014,7 +1022,7 @@ pub unsafe extern "C" fn G_BuildTiccmd(cmd: *mut TiccmdT, maketic: c_int) {
     }
 
     // Weapon cycling
-    if gamestate == GS_LEVEL && NEXT_WEAPON != 0 {
+    if gamestate == GameState::Level && NEXT_WEAPON != 0 {
         let i = g_next_weapon(NEXT_WEAPON);
         cmd.buttons |= BT_CHANGE;
         cmd.buttons |= (i as u8) << BT_WEAPONSHIFT;
@@ -1141,15 +1149,15 @@ pub unsafe extern "C" fn G_BuildTiccmd(cmd: *mut TiccmdT, maketic: c_int) {
 // G_DoLoadLevel
 // ---------------------------------------------------------------------------
 
-/// Execute the deferred `ga_loadlevel` action: load the current
+/// Execute the deferred `GameAction::LoadLevel` action: load the current
 /// `gameepisode`/`gamemap`, reset per-player input state, force a wipe and
-/// transition into `GS_LEVEL`.
+/// transition into `GameState::Level`.
 ///
 /// Also fixes up the Doom II / Final Doom / Chex sky textures (`SKY1`/`SKY2`
 /// /`SKY3` based on `gamemap`) and resets the input latches so movement
 /// keys held across the load do not produce phantom input.
 ///
-/// Players in `PST_DEAD` are flipped to `PST_REBORN` so the per-player
+/// Players in `PlayerState::Dead` are flipped to `PlayerState::Reborn` so the per-player
 /// reborn loop in `G_Ticker` will respawn them.
 ///
 /// # Safety
@@ -1173,23 +1181,23 @@ pub unsafe extern "C" fn G_DoLoadLevel() {
 
     levelstarttic = gametic;
 
-    if wipegamestate == GS_LEVEL {
-        wipegamestate = -1; // force a wipe
+    if wipegamestate == Some(GameState::Level) {
+        wipegamestate = None; // force a wipe
     }
 
-    gamestate = GS_LEVEL;
+    gamestate = GameState::Level;
 
     for i in 0..MAXPLAYERS {
         turbodetected[i] = 0;
-        if playeringame[i] != 0 && players[i].playerstate == PST_DEAD {
-            players[i].playerstate = PST_REBORN;
+        if playeringame[i] != 0 && players[i].playerstate == PlayerState::Dead {
+            players[i].playerstate = PlayerState::Reborn;
         }
         players[i].frags = [0; MAXPLAYERS];
     }
 
     P_SetupLevel(gameepisode, gamemap, 0, gameskill);
     displayplayer = consoleplayer;
-    gameaction = ga_nothing;
+    gameaction = GameAction::Nothing;
     Z_CheckHeap();
 
     // Clear input state
@@ -1268,8 +1276,8 @@ unsafe fn set_mouse_buttons(buttons_mask: c_uint) {
 /// * Spy-mode (`key_spy`) cycles `displayplayer` even during demo playback.
 /// * During the demo loop / playback, any key, mouse-click or joystick
 ///   button press pops the main menu.
-/// * In `GS_LEVEL`, defers to HU / ST / AM responders in order.
-/// * In `GS_FINALE`, defers to `F_Responder`.
+/// * In `GameState::Level`, defers to HU / ST / AM responders in order.
+/// * In `GameState::Finale`, defers to `F_Responder`.
 /// * Otherwise routes by `event_t::type_`: keydown updates `GAMEKEYDOWN`
 ///   (with `key_pause` setting `sendpause`), keyup clears it, mouse and
 ///   joystick events latch axes and buttons.
@@ -1282,7 +1290,7 @@ pub unsafe extern "C" fn G_Responder(ev: *mut event_t) -> boolean {
     let ev = &*ev;
 
     // Spy mode changes even during demo
-    if gamestate == GS_LEVEL
+    if gamestate == GameState::Level
         && ev.type_ == 0 // ev_keydown
         && ev.data1 == key_spy
         && (singledemo != 0 || deathmatch == 0)
@@ -1300,9 +1308,9 @@ pub unsafe extern "C" fn G_Responder(ev: *mut event_t) -> boolean {
     }
 
     // Any key pops up menu if in demos
-    if gameaction == ga_nothing
+    if gameaction == GameAction::Nothing
         && singledemo == 0
-        && (demoplayback != 0 || gamestate == GS_DEMOSCREEN)
+        && (demoplayback != 0 || gamestate == GameState::DemoScreen)
     {
         if ev.type_ == 0 // ev_keydown
             || (ev.type_ == 2 && ev.data1 != 0) // ev_mouse with buttons
@@ -1315,7 +1323,7 @@ pub unsafe extern "C" fn G_Responder(ev: *mut event_t) -> boolean {
         return 0;
     }
 
-    if gamestate == GS_LEVEL {
+    if gamestate == GameState::Level {
         if HU_Responder(ev as *const event_t as *mut event_t) != 0 {
             return 1;
         }
@@ -1327,7 +1335,7 @@ pub unsafe extern "C" fn G_Responder(ev: *mut event_t) -> boolean {
         }
     }
 
-    if gamestate == GS_FINALE && F_Responder(ev as *const event_t as *mut event_t) != 0 {
+    if gamestate == GameState::Finale && F_Responder(ev as *const event_t as *mut event_t) != 0 {
         return 1;
     }
 
@@ -1388,7 +1396,7 @@ pub unsafe extern "C" fn G_Responder(ev: *mut event_t) -> boolean {
 ///
 /// The tic dispatches in three phases, in order:
 ///
-/// 1. **Reborn pass** - every player in `PST_REBORN` is respawned via
+/// 1. **Reborn pass** - every player in `PlayerState::Reborn` is respawned via
 ///    `G_DoReborn`.
 /// 2. **Gameaction drain** - the `gameaction` queue is processed until empty,
 ///    dispatching to `G_DoLoadLevel`, `G_DoNewGame`, `G_DoLoadGame`,
@@ -1401,8 +1409,8 @@ pub unsafe extern "C" fn G_Responder(ev: *mut event_t) -> boolean {
 ///
 /// Special buttons (pause toggle, savegame request) are then decoded; finally
 /// the active state ticker runs - `P_Ticker` / `ST_Ticker` / `AM_Ticker` /
-/// `HU_Ticker` for `GS_LEVEL`, `WI_Ticker` for `GS_INTERMISSION`,
-/// `F_Ticker` for `GS_FINALE`, `D_PageTicker` for `GS_DEMOSCREEN`.
+/// `HU_Ticker` for `GameState::Level`, `WI_Ticker` for `GameState::Intermission`,
+/// `F_Ticker` for `GameState::Finale`, `D_PageTicker` for `GameState::DemoScreen`.
 ///
 /// # Safety
 /// Mutates virtually every game-loop global; intended to be called at most
@@ -1413,26 +1421,26 @@ pub unsafe extern "C" fn G_Ticker() {
 
     // Player reborns
     for i in 0..MAXPLAYERS {
-        if playeringame[i] != 0 && players[i].playerstate == PST_REBORN {
+        if playeringame[i] != 0 && players[i].playerstate == PlayerState::Reborn {
             G_DoReborn(i as c_int);
         }
     }
 
     // Process pending game actions
-    while gameaction != ga_nothing {
+    while gameaction != GameAction::Nothing {
         match gameaction {
-            ga_loadlevel => G_DoLoadLevel(),
-            ga_newgame => G_DoNewGame(),
-            ga_loadgame => G_DoLoadGame(),
-            ga_savegame => G_DoSaveGame(),
-            ga_playdemo => G_DoPlayDemo(),
-            ga_completed => G_DoCompleted(),
-            ga_victory => F_StartFinale(),
-            ga_worlddone => G_DoWorldDone(),
-            ga_screenshot => {
+            GameAction::LoadLevel => G_DoLoadLevel(),
+            GameAction::NewGame => G_DoNewGame(),
+            GameAction::LoadGame => G_DoLoadGame(),
+            GameAction::SaveGame => G_DoSaveGame(),
+            GameAction::PlayDemo => G_DoPlayDemo(),
+            GameAction::Completed => G_DoCompleted(),
+            GameAction::Victory => F_StartFinale(),
+            GameAction::WorldDone => G_DoWorldDone(),
+            GameAction::Screenshot => {
                 V_ScreenShot(c"DOOM%02i.%s".as_ptr().cast_mut());
                 players[consoleplayer as usize].message = c"screen shot".as_ptr() as *mut c_char;
-                gameaction = ga_nothing;
+                gameaction = GameAction::Nothing;
             }
             _ => {}
         }
@@ -1514,7 +1522,7 @@ pub unsafe extern "C" fn G_Ticker() {
                             );
                         }
                         SAVEGAMESLOT = ((buttons & BTS_SAVEMASK) >> BTS_SAVESHIFT) as c_int;
-                        gameaction = ga_savegame;
+                        gameaction = GameAction::SaveGame;
                     }
                     _ => {}
                 }
@@ -1523,26 +1531,26 @@ pub unsafe extern "C" fn G_Ticker() {
     }
 
     // Check if intermission screen just ended
-    if oldgamestate == GS_INTERMISSION && gamestate != GS_INTERMISSION {
+    if oldgamestate == GameState::Intermission && gamestate != GameState::Intermission {
         WI_End();
     }
     oldgamestate = gamestate;
 
     // Main game-state dispatch
     match gamestate {
-        GS_LEVEL => {
+        GameState::Level => {
             P_Ticker();
             ST_Ticker();
             AM_Ticker();
             HU_Ticker();
         }
-        GS_INTERMISSION => {
+        GameState::Intermission => {
             WI_Ticker();
         }
-        GS_FINALE => {
+        GameState::Finale => {
             F_Ticker();
         }
-        GS_DEMOSCREEN => {
+        GameState::DemoScreen => {
             D_PageTicker();
         }
         _ => {}
@@ -1625,13 +1633,13 @@ pub unsafe extern "C" fn G_PlayerReborn(player: c_int) {
 
     players[idx].usedown = 1;
     players[idx].attackdown = 1;
-    players[idx].playerstate = PST_LIVE;
+    players[idx].playerstate = PlayerState::Live;
     players[idx].health = DEH_INITIAL_HEALTH;
-    players[idx].readyweapon = wp_pistol;
-    players[idx].pendingweapon = wp_pistol;
-    players[idx].weaponowned[wp_fist as usize] = 1;
-    players[idx].weaponowned[wp_pistol as usize] = 1;
-    players[idx].ammo[am_clip as usize] = DEH_INITIAL_BULLETS;
+    players[idx].readyweapon = Weapon::Pistol;
+    players[idx].pendingweapon = Some(Weapon::Pistol);
+    players[idx].weaponowned[Weapon::Fist as usize] = 1;
+    players[idx].weaponowned[Weapon::Pistol as usize] = 1;
+    players[idx].ammo[Ammo::Clip as usize] = DEH_INITIAL_BULLETS;
 
     for i in 0..4 {
         // NUMAMMO = 4
@@ -1791,7 +1799,7 @@ pub unsafe extern "C" fn G_DeathMatchSpawnPlayer(playernum: c_int) {
 #[no_mangle]
 pub unsafe extern "C" fn G_DoReborn(playernum: c_int) {
     if netgame == 0 {
-        gameaction = ga_loadlevel;
+        gameaction = GameAction::LoadLevel;
     } else {
         let mo = players[playernum as usize].mo;
         if !mo.is_null() {
@@ -1829,13 +1837,13 @@ pub unsafe extern "C" fn G_DoReborn(playernum: c_int) {
 // ---------------------------------------------------------------------------
 
 /// Defer a screenshot to the next `G_Ticker` pass via `gameaction =
-/// ga_screenshot`.
+/// GameAction::Screenshot`.
 ///
 /// # Safety
 /// Writes the `gameaction` global. Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
 pub unsafe extern "C" fn G_ScreenShot() {
-    gameaction = ga_screenshot;
+    gameaction = GameAction::Screenshot;
 }
 
 // ---------------------------------------------------------------------------
@@ -1851,7 +1859,7 @@ pub unsafe extern "C" fn G_ScreenShot() {
 #[no_mangle]
 pub unsafe extern "C" fn G_ExitLevel() {
     secretexit = 0;
-    gameaction = ga_completed;
+    gameaction = GameAction::Completed;
 }
 
 /// Request a secret-exit end-of-level transition.
@@ -1870,21 +1878,21 @@ pub unsafe extern "C" fn G_SecretExitLevel() {
     } else {
         secretexit = 1;
     }
-    gameaction = ga_completed;
+    gameaction = GameAction::Completed;
 }
 
 // ---------------------------------------------------------------------------
 // G_DoCompleted
 // ---------------------------------------------------------------------------
 
-/// Process the deferred `ga_completed` action: tear down level state, set up
+/// Process the deferred `GameAction::Completed` action: tear down level state, set up
 /// the intermission `wbstartstruct_t`, hand off to the WI subsystem and stop
 /// the automap if it was active.
 ///
 /// Map-routing rules (mirroring vanilla):
 ///
 /// * Chex ends after MAP05 (instead of MAP08).
-/// * Doom 1: MAP08 of any episode triggers `ga_victory`; MAP09 sets
+/// * Doom 1: MAP08 of any episode triggers `GameAction::Victory`; MAP09 sets
 ///   `didsecret` on every player.
 /// * Doom II: secret-exit on MAP15 -> MAP31, on MAP31 -> MAP32; normal-exit
 ///   on MAP31 or MAP32 -> MAP16.
@@ -1897,7 +1905,7 @@ pub unsafe extern "C" fn G_SecretExitLevel() {
 /// `players` array. Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
 pub unsafe extern "C" fn G_DoCompleted() {
-    gameaction = ga_nothing;
+    gameaction = GameAction::Nothing;
 
     for i in 0..MAXPLAYERS {
         if playeringame[i] != 0 {
@@ -1912,13 +1920,13 @@ pub unsafe extern "C" fn G_DoCompleted() {
     if gamemode != commercial {
         if gameversion == exe_chex {
             if gamemap == 5 {
-                gameaction = ga_victory;
+                gameaction = GameAction::Victory;
                 return;
             }
         } else {
             match gamemap {
                 8 => {
-                    gameaction = ga_victory;
+                    gameaction = GameAction::Victory;
                     return;
                 }
                 9 => {
@@ -1932,7 +1940,7 @@ pub unsafe extern "C" fn G_DoCompleted() {
     }
 
     if gamemap == 8 && gamemode != commercial {
-        gameaction = ga_victory;
+        gameaction = GameAction::Victory;
         return;
     }
     if gamemap == 9 && gamemode != commercial {
@@ -1998,7 +2006,7 @@ pub unsafe extern "C" fn G_DoCompleted() {
         wminfo.plyr[i].frags = players[i].frags;
     }
 
-    gamestate = GS_INTERMISSION;
+    gamestate = GameState::Intermission;
     viewactive = 0;
     automapactive = 0;
 
@@ -2010,7 +2018,7 @@ pub unsafe extern "C" fn G_DoCompleted() {
 // ---------------------------------------------------------------------------
 
 /// Called by WI when the intermission screen finishes: schedule a
-/// `ga_worlddone` action and, on Doom II, kick off the per-cluster finale at
+/// `GameAction::WorldDone` action and, on Doom II, kick off the per-cluster finale at
 /// the appropriate "end of segment" maps (6, 11, 20, 30 - and 15/31 only via
 /// the secret exit).
 ///
@@ -2019,7 +2027,7 @@ pub unsafe extern "C" fn G_DoCompleted() {
 /// `#[no_mangle]` for C callers.
 #[no_mangle]
 pub unsafe extern "C" fn G_WorldDone() {
-    gameaction = ga_worlddone;
+    gameaction = GameAction::WorldDone;
 
     if secretexit != 0 {
         players[consoleplayer as usize].didsecret = 1;
@@ -2041,7 +2049,7 @@ pub unsafe extern "C" fn G_WorldDone() {
     }
 }
 
-/// Process the deferred `ga_worlddone`: enter `GS_LEVEL`, advance `gamemap`
+/// Process the deferred `GameAction::WorldDone`: enter `GameState::Level`, advance `gamemap`
 /// to `wminfo.next + 1`, load the new level and re-enable the 3D view.
 ///
 /// # Safety
@@ -2049,10 +2057,10 @@ pub unsafe extern "C" fn G_WorldDone() {
 /// `#[no_mangle]` for C callers.
 #[no_mangle]
 pub unsafe extern "C" fn G_DoWorldDone() {
-    gamestate = GS_LEVEL;
+    gamestate = GameState::Level;
     gamemap = wminfo.next + 1;
     G_DoLoadLevel();
-    gameaction = ga_nothing;
+    gameaction = GameAction::Nothing;
     viewactive = 1;
 }
 
@@ -2061,7 +2069,7 @@ pub unsafe extern "C" fn G_DoWorldDone() {
 // ---------------------------------------------------------------------------
 
 /// Defer a savegame load: copy `name` into the `savename` buffer and queue
-/// `ga_loadgame` for the next `G_Ticker`.
+/// `GameAction::LoadGame` for the next `G_Ticker`.
 ///
 /// # Safety
 /// `name` must be a valid NUL-terminated C string. Exported as
@@ -2069,10 +2077,10 @@ pub unsafe extern "C" fn G_DoWorldDone() {
 #[no_mangle]
 pub unsafe extern "C" fn G_LoadGame(name: *mut c_char) {
     M_StringCopy(std::ptr::addr_of_mut!(savename[0]), name, 256);
-    gameaction = ga_loadgame;
+    gameaction = GameAction::LoadGame;
 }
 
-/// Execute the deferred `ga_loadgame` action: open `savename`, validate the
+/// Execute the deferred `GameAction::LoadGame` action: open `savename`, validate the
 /// header, set up the level via `G_InitNew`, then unarchive players, world
 /// geometry, thinkers and specials from `p_saveg`.
 ///
@@ -2086,7 +2094,7 @@ pub unsafe extern "C" fn G_LoadGame(name: *mut c_char) {
 /// as `#[no_mangle]` for C callers.
 #[no_mangle]
 pub unsafe extern "C" fn G_DoLoadGame() {
-    gameaction = ga_nothing;
+    gameaction = GameAction::Nothing;
 
     save_stream = libc::fopen(
         std::ptr::addr_of!(savename[0]),
@@ -2134,7 +2142,7 @@ pub unsafe extern "C" fn G_DoLoadGame() {
 /// Defer a savegame write: latch the slot index and 24-byte description,
 /// then set `sendsave` so the next `G_BuildTiccmd` emits a
 /// `BT_SPECIAL | BTS_SAVEGAME` ticcmd. `G_Ticker` decodes that and triggers
-/// `ga_savegame` -> `G_DoSaveGame`.
+/// `GameAction::SaveGame` -> `G_DoSaveGame`.
 ///
 /// # Safety
 /// `description` must be a valid NUL-terminated C string. Exported as
@@ -2146,7 +2154,7 @@ pub unsafe extern "C" fn G_SaveGame(slot: c_int, description: *const c_char) {
     sendsave = 1;
 }
 
-/// Execute the deferred `ga_savegame` action.
+/// Execute the deferred `GameAction::SaveGame` action.
 ///
 /// Writes to a temporary file first, then renames it over the real savegame
 /// path so a crash or a full disk cannot destroy an older save. On
@@ -2223,7 +2231,7 @@ pub unsafe extern "C" fn G_DoSaveGame() {
         libc::remove(temp_savegame_file);
     }
 
-    gameaction = ga_nothing;
+    gameaction = GameAction::Nothing;
     M_StringCopy(std::ptr::addr_of_mut!(SAVEDESCRIPTION[0]), c"".as_ptr(), 32);
 
     let message = if saved {
@@ -2241,7 +2249,7 @@ pub unsafe extern "C" fn G_DoSaveGame() {
 // ---------------------------------------------------------------------------
 
 /// Defer a new-game start: latch `(skill, episode, map)` into `d_*` and
-/// queue `ga_newgame`. `G_Ticker` will then call `G_DoNewGame` -> `G_InitNew`.
+/// queue `GameAction::NewGame`. `G_Ticker` will then call `G_DoNewGame` -> `G_InitNew`.
 ///
 /// # Safety
 /// Writes the `d_skill`, `d_episode`, `d_map` and `gameaction` globals.
@@ -2251,10 +2259,10 @@ pub unsafe extern "C" fn G_DeferedInitNew(skill: skill_t, episode: c_int, map: c
     d_skill = skill;
     d_episode = episode;
     d_map = map;
-    gameaction = ga_newgame;
+    gameaction = GameAction::NewGame;
 }
 
-/// Process `ga_newgame`: clear network / demo state, reset extra players
+/// Process `GameAction::NewGame`: clear network / demo state, reset extra players
 /// out of the game, then call `G_InitNew` with the deferred `(skill, episode,
 /// map)`.
 ///
@@ -2274,7 +2282,7 @@ pub unsafe extern "C" fn G_DoNewGame() {
     nomonsters = 0;
     consoleplayer = 0;
     G_InitNew(d_skill, d_episode, d_map);
-    gameaction = ga_nothing;
+    gameaction = GameAction::Nothing;
 }
 
 /// Initialise a new game with the given skill, episode and map.
@@ -2282,7 +2290,7 @@ pub unsafe extern "C" fn G_DoNewGame() {
 /// Clamps `skill` to `sk_nightmare`, normalises `episode`/`map` for the
 /// active `gamemode` (shareware caps at episode 1; pre-Ultimate caps at 3),
 /// reseeds the random number generator, flips fast-monster bookkeeping for
-/// nightmare or `-fast`, marks every player `PST_REBORN`, then selects the
+/// nightmare or `-fast`, marks every player `PlayerState::Reborn`, then selects the
 /// sky texture.
 ///
 /// The sky-texture selection preserves the vanilla "sky never changes in
@@ -2348,7 +2356,7 @@ pub unsafe extern "C" fn G_InitNew(skill: skill_t, episode: c_int, map: c_int) {
 
     // Force players to be reborn on first level load
     for i in 0..MAXPLAYERS {
-        players[i].playerstate = PST_REBORN;
+        players[i].playerstate = PlayerState::Reborn;
     }
 
     usergame = 1;
@@ -2686,7 +2694,7 @@ pub unsafe extern "C" fn G_BeginRecording() {
 // ---------------------------------------------------------------------------
 
 /// Defer demo playback for `name`: latch `defdemoname` and queue
-/// `ga_playdemo` for the next `G_Ticker` pass.
+/// `GameAction::PlayDemo` for the next `G_Ticker` pass.
 ///
 /// # Safety
 /// `name` must point to a NUL-terminated C string that lives at least until
@@ -2694,7 +2702,7 @@ pub unsafe extern "C" fn G_BeginRecording() {
 #[no_mangle]
 pub unsafe extern "C" fn G_DeferedPlayDemo(name: *const c_char) {
     defdemoname = name as *mut c_char;
-    gameaction = ga_playdemo;
+    gameaction = GameAction::PlayDemo;
 }
 
 /// Map a demo version byte to a human-readable engine identifier
@@ -2733,7 +2741,7 @@ unsafe fn demo_version_description(version: c_int) -> *const c_char {
     }
 }
 
-/// Execute the deferred `ga_playdemo` action: cache the demo lump, parse
+/// Execute the deferred `GameAction::PlayDemo` action: cache the demo lump, parse
 /// its header, configure netgame / netdemo / game parameters, then call
 /// `G_InitNew` and flip `demoplayback = 1`.
 ///
@@ -2756,7 +2764,7 @@ unsafe fn demo_version_description(version: c_int) -> *const c_char {
 pub unsafe extern "C" fn G_DoPlayDemo() {
     use crate::doom::c_ffi::DOOM_191_VERSION;
 
-    gameaction = ga_nothing;
+    gameaction = GameAction::Nothing;
     demobuffer = W_CacheLumpName(defdemoname, PU_STATIC) as *mut byte;
     demo_p = demobuffer;
 
@@ -2831,7 +2839,7 @@ pub unsafe extern "C" fn G_DoPlayDemo() {
 ///
 /// Honours `-nodraw` to suppress rendering, sets `singletics` so the engine
 /// runs every tic immediately (no `I_GetTime`-pacing), then defers playback
-/// the usual way through `ga_playdemo`. On demo end, `G_CheckDemoStatus`
+/// the usual way through `GameAction::PlayDemo`. On demo end, `G_CheckDemoStatus`
 /// prints the result via `I_Error("timed ... fps")`.
 ///
 /// # Safety
@@ -2844,7 +2852,7 @@ pub unsafe extern "C" fn G_TimeDemo(name: *mut c_char) {
     use crate::doom::d_loop::singletics;
     singletics = 1;
     defdemoname = name;
-    gameaction = ga_playdemo;
+    gameaction = GameAction::PlayDemo;
 }
 
 // ---------------------------------------------------------------------------

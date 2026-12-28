@@ -19,7 +19,7 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
-use crate::doom::d_player::pw_ironfeet;
+use crate::doom::d_player::Power;
 use crate::doom::p_ceilng::{
     crushAndRaise, fastCrushAndRaise, lowerAndCrush, raiseToHighest, silentCrushAndRaise,
 };
@@ -1102,17 +1102,19 @@ pub unsafe extern "C" fn P_PlayerInSpecialSector(player: *mut PlayerT) {
 
     match (*sector).special as c_int {
         5 => {
-            if (*player).powers[pw_ironfeet] == 0 && leveltime & 0x1f == 0 {
+            if (*player).powers[Power::IronFeet as usize] == 0 && leveltime & 0x1f == 0 {
                 P_DamageMobj((*player).mo, ptr::null_mut(), ptr::null_mut(), 10);
             }
         }
         7 => {
-            if (*player).powers[pw_ironfeet] == 0 && leveltime & 0x1f == 0 {
+            if (*player).powers[Power::IronFeet as usize] == 0 && leveltime & 0x1f == 0 {
                 P_DamageMobj((*player).mo, ptr::null_mut(), ptr::null_mut(), 5);
             }
         }
         16 | 4 => {
-            if ((*player).powers[pw_ironfeet] == 0 || P_Random() < 5) && leveltime & 0x1f == 0 {
+            if ((*player).powers[Power::IronFeet as usize] == 0 || P_Random() < 5)
+                && leveltime & 0x1f == 0
+            {
                 P_DamageMobj((*player).mo, ptr::null_mut(), ptr::null_mut(), 20);
             }
         }
@@ -1540,7 +1542,7 @@ mod tests {
         assert_eq!(PU_LEVSPEC, 6);
         assert_eq!(Sfx::Swtchn as c_int, 23);
         assert_eq!(CF_GODMODE, 2);
-        assert_eq!(pw_ironfeet, 3);
+        assert_eq!(Power::IronFeet as c_int, 3);
     }
 
     #[test]

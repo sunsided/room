@@ -22,75 +22,73 @@
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
 use crate::doom::c_ffi::mobj_t;
+use crate::types::c_enum;
 use std::ffi::c_char;
 use std::os::raw::c_int;
 
-/// `PST_LIVE` - player is alive and active.
-pub(crate) const PST_LIVE: c_int = 0;
-/// Player state: dead (playing the death sequence / death-camera).
-pub(crate) const PST_DEAD: c_int = 1;
-/// Player state: needs to respawn (set after death, cleared by `P_SpawnPlayer`).
-pub(crate) const PST_REBORN: c_int = 2;
+c_enum! {
+    /// Life cycle of a player (`playerstate_t` in `d_player.h`).
+    pub enum PlayerState {
+        Live,
+        Dead,
+        /// Waits for a new body.
+        Reborn,
+    }
+}
 
-/// Ammo-type index for the clip (bullets) ammo class.
-pub(crate) const am_clip: c_int = 0;
-/// Shell ammo (shotgun / super shotgun).
-pub(crate) const am_shell: c_int = 1;
-/// Ammo type index for cells (plasma / BFG).
-pub(crate) const am_cell: c_int = 2;
-/// Ammo type index for missiles (rockets).
-pub(crate) const am_misl: c_int = 3;
-/// Sentinel value: weapon uses no ammunition (fist, chainsaw).
-pub(crate) const am_noammo: c_int = 5;
+c_enum! {
+    /// Ammunition types (`ammotype_t` in `doomdef.h`), indices of [`PlayerT::ammo`].
+    pub enum Ammo {
+        Clip,
+        Shell,
+        Cell,
+        Missile,
+    }
+}
 
-/// Index into the player card array for the blue keycard.
-pub(crate) const it_bluecard: usize = 0;
-/// Index into the player card array for the yellow keycard.
-pub(crate) const it_yellowcard: usize = 1;
-/// Index into the player card array for the red keycard.
-pub(crate) const it_redcard: usize = 2;
-/// Index into the player card array for the blue skull key.
-pub(crate) const it_blueskull: usize = 3;
-/// Index into the player card array for the yellow skull key.
-pub(crate) const it_yellowskull: usize = 4;
-/// Index into the player card array for the red skull key.
-pub(crate) const it_redskull: usize = 5;
+c_enum! {
+    /// Keys (`card_t` in `doomdef.h`), indices of [`PlayerT::cards`].
+    pub enum Card {
+        BlueCard,
+        YellowCard,
+        RedCard,
+        BlueSkull,
+        YellowSkull,
+        RedSkull,
+    }
+}
 
-/// Index into `player.powers[]` for the invulnerability sphere.
-pub(crate) const pw_invulnerability: usize = 0;
-/// Power-up slot index for Berserk (strength); multiplies fist damage by 10.
-pub(crate) const pw_strength: usize = 1;
-/// Index into the player `powers` array for the partial-invisibility power-up.
-/// Used when deciding whether to draw the player weapon with a fuzz (shadow)
-/// column function.
-pub(crate) const pw_invisibility: usize = 2;
-/// Index of the Radiation Suit power in the powers array; grants immunity to slime damage.
-pub(crate) const pw_ironfeet: usize = 3;
-/// Index into `player.powers[]` for the computer area map.
-pub(crate) const pw_allmap: usize = 4;
-/// Index into `player.powers[]` for the light-amplification visor (infrared).
-pub(crate) const pw_infrared: usize = 5;
+c_enum! {
+    /// Power-ups (`powertype_t` in `doomdef.h`), indices of [`PlayerT::powers`].
+    pub enum Power {
+        Invulnerability,
+        /// Berserk: ten times the fist damage.
+        Strength,
+        /// Partial invisibility: the player is drawn blurred.
+        Invisibility,
+        /// Radiation suit.
+        IronFeet,
+        /// Computer area map.
+        AllMap,
+        /// Light amplification visor.
+        Infrared,
+    }
+}
 
-/// Weapon slot index for the fist (melee, no ammo).
-pub(crate) const wp_fist: c_int = 0;
-/// Pistol — the starting ranged weapon.
-pub(crate) const wp_pistol: c_int = 1;
-/// Single-barrel shotgun weapon index.
-pub(crate) const wp_shotgun: c_int = 2;
-/// Weapon slot index for the chaingun.
-pub(crate) const wp_chaingun: c_int = 3;
-/// Weapon slot index for the rocket launcher.
-pub(crate) const wp_missile: c_int = 4;
-/// Weapon slot index for the plasma rifle.
-pub(crate) const wp_plasma: c_int = 5;
-/// Weapon slot index for the BFG 9000.
-pub(crate) const wp_bfg: c_int = 6;
-/// Weapon slot index for the chainsaw (no ammo).
-pub(crate) const wp_chainsaw: c_int = 7;
-/// Super shotgun (double-barrel) weapon index. Commercial/Doom 2 only.
-pub(crate) const wp_supershotgun: c_int = 8;
-/// `wp_nochange` sentinel - pending weapon means "keep current".
-pub(crate) const wp_nochange: c_int = 9;
+c_enum! {
+    /// Weapons (`weapontype_t` in `doomdef.h`), indices of [`PlayerT::weaponowned`].
+    pub enum Weapon {
+        Fist,
+        Pistol,
+        Shotgun,
+        Chaingun,
+        Missile,
+        Plasma,
+        Bfg,
+        Chainsaw,
+        SuperShotgun,
+    }
+}
 
 /// Number of power-up slots in `PlayerT::powers`.  Matches `NUMPOWERS` in `doomdef.h`.
 pub const NUMPOWERS: usize = 6;
@@ -201,8 +199,8 @@ pub struct PspdefT {
 pub struct PlayerT {
     /// Pointer to the player's map object (position, velocity, health during play).
     pub mo: *mut mobj_t,
-    /// Current lifecycle state: alive (`PST_LIVE`), dead (`PST_DEAD`), or respawning (`PST_REBORN`).
-    pub playerstate: c_int,
+    /// Current lifecycle state: alive, dead or respawning.
+    pub playerstate: PlayerState,
     /// The tic command built for this player this tic.
     pub cmd: TiccmdT,
     /// Camera height above the floor in fixed-point units (`fixed_t`).
@@ -219,21 +217,21 @@ pub struct PlayerT {
     pub armorpoints: c_int,
     /// Armor type: 0 = none, 1 = green armor (33%), 2 = blue armor (50%).
     pub armortype: c_int,
-    /// Active power-up tic counters (`pw_*` index); invulnerability/invisibility count down.
+    /// Active power-up tic counters ([`Power`] index); invulnerability/invisibility count down.
     pub powers: [c_int; NUMPOWERS],
-    /// Key card / skull key possession flags (`it_*` index); non-zero means owned.
+    /// Key card / skull key possession flags ([`Card`] index); non-zero means owned.
     pub cards: [c_int; NUMCARDS],
     /// Non-zero if the player has picked up a backpack (doubles max ammo).
     pub backpack: c_int,
     /// Per-player frag counts indexed by player number.
     pub frags: [c_int; MAXPLAYERS],
-    /// Currently active weapon (`weapontype_t` value).
-    pub readyweapon: c_int,
-    /// Weapon the player has requested to switch to; `wp_nochange` if none.
-    pub pendingweapon: c_int,
+    /// Currently active weapon.
+    pub readyweapon: Weapon,
+    /// Weapon the player has requested to switch to, if any.
+    pub pendingweapon: Option<Weapon>,
     /// Weapon ownership flags; non-zero at index `i` means weapon `i` is owned.
     pub weaponowned: [c_int; NUMWEAPONS],
-    /// Current ammo count per ammo type (`am_*` index).
+    /// Current ammo count per ammo type ([`Ammo`] index).
     pub ammo: [c_int; NUMAMMO],
     /// Maximum ammo capacity per ammo type; doubled after picking up a backpack.
     pub maxammo: [c_int; NUMAMMO],

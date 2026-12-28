@@ -26,6 +26,7 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::d_player::{PlayerState, Weapon};
 use crate::i_error;
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr;
@@ -777,7 +778,8 @@ unsafe fn saveg_read_player_t(pl: *mut PlayerT) {
     s.mo = saveg_read32() as *mut crate::doom::c_ffi::mobj_t;
 
     // playerstate
-    s.playerstate = saveg_read_enum() as c_int;
+    s.playerstate =
+        PlayerState::ALL[saveg_check_index(saveg_read_enum() as u32, PlayerState::ALL.len())];
 
     // cmd
     saveg_read_ticcmd_t(&mut s.cmd);
@@ -812,8 +814,9 @@ unsafe fn saveg_read_player_t(pl: *mut PlayerT) {
     }
 
     // readyweapon, pendingweapon
-    s.readyweapon = saveg_read_enum() as c_int;
-    s.pendingweapon = saveg_read_enum() as c_int;
+    s.readyweapon = Weapon::ALL[saveg_check_index(saveg_read_enum() as u32, NUMWEAPONS)];
+    // Any other number means "no change".
+    s.pendingweapon = Weapon::from_index(saveg_read_enum() as usize);
 
     // weaponowned[NUMWEAPONS]
     for i in 0..NUMWEAPONS {
@@ -897,7 +900,7 @@ unsafe fn saveg_write_player_t(pl: *const PlayerT) {
         saveg_write32(s.frags[i] as u32);
     }
     saveg_write_enum(s.readyweapon as u32);
-    saveg_write_enum(s.pendingweapon as u32);
+    saveg_write_enum(s.pendingweapon.map_or(NUMWEAPONS as u32, |w| w as u32));
     for i in 0..NUMWEAPONS {
         saveg_write32(s.weaponowned[i] as u32);
     }

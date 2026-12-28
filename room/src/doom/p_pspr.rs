@@ -7,10 +7,8 @@
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
 use crate::doom::d_event::BT_ATTACK;
-use crate::doom::d_player::{
-    am_cell, am_clip, am_misl, am_noammo, am_shell, pw_strength, wp_bfg, wp_chaingun, wp_chainsaw,
-    wp_fist, wp_missile, wp_nochange, wp_pistol, wp_plasma, wp_shotgun, wp_supershotgun, PST_DEAD,
-};
+use crate::doom::d_player::{Ammo, PlayerState, Power, Weapon};
+
 use crate::doom::p_mobj::MELEERANGE;
 use crate::doom::sounds::Sfx;
 use crate::doom::tables::{ANG180, ANG90};
@@ -21,7 +19,7 @@ use crate::doom::c_ffi::mobj_t;
 use crate::doom::c_ffi::{LOWERSPEED, RAISESPEED, WEAPONBOTTOM, WEAPONTOP};
 use crate::doom::d_items::weaponinfo;
 use crate::doom::d_mode::{commercial, shareware};
-use crate::doom::d_player::{PlayerT, PspdefT, NUMAMMO, NUMPSPRITES};
+use crate::doom::d_player::{PlayerT, PspdefT, NUMPSPRITES};
 use crate::doom::doomstat::gamemode;
 use crate::doom::info::{self, *};
 use crate::doom::m_fixed::{fixed_t, FixedMul};
@@ -143,17 +141,15 @@ pub unsafe extern "C" fn P_CalcSwing(player: *mut PlayerT) {
 /// `player` must be a valid, non-null pointer to an initialised `PlayerT`.
 #[no_mangle]
 pub unsafe extern "C" fn P_BringUpWeapon(player: *mut PlayerT) {
-    if (*player).pendingweapon == wp_nochange {
-        (*player).pendingweapon = (*player).readyweapon;
-    }
+    let weapon = (*player).pendingweapon.unwrap_or((*player).readyweapon);
 
-    if (*player).pendingweapon == wp_chainsaw {
+    if weapon == Weapon::Chainsaw {
         S_StartSound((*player).mo as *mut c_void, Sfx::Sawup as c_int);
     }
 
-    let newstate = weaponinfo[(*player).pendingweapon as usize].upstate;
+    let newstate = weaponinfo[weapon as usize].upstate;
 
-    (*player).pendingweapon = wp_nochange;
+    (*player).pendingweapon = None;
     (*player).psprites[0].sy = WEAPONBOTTOM;
 
     P_SetPsprite(player, 0, newstate);
@@ -171,56 +167,56 @@ pub unsafe extern "C" fn P_CheckAmmo(player: *mut PlayerT) -> c_int {
     let ammo = weaponinfo[(*player).readyweapon as usize].ammo;
 
     let count: c_int;
-    if (*player).readyweapon == wp_bfg {
+    if (*player).readyweapon == Weapon::Bfg {
         count = DEH_DEFAULT_BFG_CELLS_PER_SHOT;
-    } else if (*player).readyweapon == wp_supershotgun {
+    } else if (*player).readyweapon == Weapon::SuperShotgun {
         count = 2;
     } else {
         count = 1;
     }
 
-    if ammo == am_noammo || (*player).ammo[ammo as usize] >= count {
+    if ammo.is_none_or(|ammo| (*player).ammo[ammo as usize] >= count) {
         return 1;
     }
 
     // Out of ammo, pick a weapon to change to.
     loop {
-        if (*player).weaponowned[wp_plasma as usize] != 0
-            && (*player).ammo[am_cell as usize] != 0
+        if (*player).weaponowned[Weapon::Plasma as usize] != 0
+            && (*player).ammo[Ammo::Cell as usize] != 0
             && gamemode != shareware
         {
-            (*player).pendingweapon = wp_plasma;
-        } else if (*player).weaponowned[wp_supershotgun as usize] != 0
-            && (*player).ammo[am_shell as usize] > 2
+            (*player).pendingweapon = Some(Weapon::Plasma);
+        } else if (*player).weaponowned[Weapon::SuperShotgun as usize] != 0
+            && (*player).ammo[Ammo::Shell as usize] > 2
             && gamemode == commercial
         {
-            (*player).pendingweapon = wp_supershotgun;
-        } else if (*player).weaponowned[wp_chaingun as usize] != 0
-            && (*player).ammo[am_clip as usize] != 0
+            (*player).pendingweapon = Some(Weapon::SuperShotgun);
+        } else if (*player).weaponowned[Weapon::Chaingun as usize] != 0
+            && (*player).ammo[Ammo::Clip as usize] != 0
         {
-            (*player).pendingweapon = wp_chaingun;
-        } else if (*player).weaponowned[wp_shotgun as usize] != 0
-            && (*player).ammo[am_shell as usize] != 0
+            (*player).pendingweapon = Some(Weapon::Chaingun);
+        } else if (*player).weaponowned[Weapon::Shotgun as usize] != 0
+            && (*player).ammo[Ammo::Shell as usize] != 0
         {
-            (*player).pendingweapon = wp_shotgun;
-        } else if (*player).ammo[am_clip as usize] != 0 {
-            (*player).pendingweapon = wp_pistol;
-        } else if (*player).weaponowned[wp_chainsaw as usize] != 0 {
-            (*player).pendingweapon = wp_chainsaw;
-        } else if (*player).weaponowned[wp_missile as usize] != 0
-            && (*player).ammo[am_misl as usize] != 0
+            (*player).pendingweapon = Some(Weapon::Shotgun);
+        } else if (*player).ammo[Ammo::Clip as usize] != 0 {
+            (*player).pendingweapon = Some(Weapon::Pistol);
+        } else if (*player).weaponowned[Weapon::Chainsaw as usize] != 0 {
+            (*player).pendingweapon = Some(Weapon::Chainsaw);
+        } else if (*player).weaponowned[Weapon::Missile as usize] != 0
+            && (*player).ammo[Ammo::Missile as usize] != 0
         {
-            (*player).pendingweapon = wp_missile;
-        } else if (*player).weaponowned[wp_bfg as usize] != 0
-            && (*player).ammo[am_cell as usize] > 40
+            (*player).pendingweapon = Some(Weapon::Missile);
+        } else if (*player).weaponowned[Weapon::Bfg as usize] != 0
+            && (*player).ammo[Ammo::Cell as usize] > 40
             && gamemode != shareware
         {
-            (*player).pendingweapon = wp_bfg;
+            (*player).pendingweapon = Some(Weapon::Bfg);
         } else {
-            (*player).pendingweapon = wp_fist;
+            (*player).pendingweapon = Some(Weapon::Fist);
         }
 
-        if (*player).pendingweapon != wp_nochange {
+        if (*player).pendingweapon.is_some() {
             break;
         }
     }
@@ -289,14 +285,14 @@ pub unsafe extern "C" fn A_WeaponReady(player: *mut PlayerT, psp: *mut PspdefT) 
         P_SetMobjState(mo, S_PLAY);
     }
 
-    if (*player).readyweapon == wp_chainsaw
+    if (*player).readyweapon == Weapon::Chainsaw
         && std::ptr::eq((*psp).state, &info::states[S_SAW as usize])
     {
         S_StartSound(mo as *mut c_void, Sfx::Sawidl as c_int);
     }
 
     // Check for change: if player is dead, put the weapon away.
-    if (*player).pendingweapon != wp_nochange || (*player).health == 0 {
+    if (*player).pendingweapon.is_some() || (*player).health == 0 {
         let newstate = weaponinfo[(*player).readyweapon as usize].downstate;
         P_SetPsprite(player, 0, newstate);
         return;
@@ -305,7 +301,7 @@ pub unsafe extern "C" fn A_WeaponReady(player: *mut PlayerT, psp: *mut PspdefT) 
     // Check for fire: the missile launcher and bfg do not auto fire.
     if (*player).cmd.buttons & BT_ATTACK != 0 {
         if (*player).attackdown == 0
-            || ((*player).readyweapon != wp_missile && (*player).readyweapon != wp_bfg)
+            || ((*player).readyweapon != Weapon::Missile && (*player).readyweapon != Weapon::Bfg)
         {
             (*player).attackdown = 1;
             P_FireWeapon(player);
@@ -333,7 +329,7 @@ pub unsafe extern "C" fn A_WeaponReady(player: *mut PlayerT, psp: *mut PspdefT) 
 #[no_mangle]
 pub unsafe extern "C" fn A_ReFire(player: *mut PlayerT, _psp: *mut PspdefT) {
     if (*player).cmd.buttons & BT_ATTACK != 0
-        && (*player).pendingweapon == wp_nochange
+        && (*player).pendingweapon.is_none()
         && (*player).health != 0
     {
         (*player).refire += 1;
@@ -376,7 +372,7 @@ pub unsafe extern "C" fn A_Lower(player: *mut PlayerT, psp: *mut PspdefT) {
     }
 
     // Player is dead.
-    if (*player).playerstate == PST_DEAD {
+    if (*player).playerstate == PlayerState::Dead {
         (*psp).sy = WEAPONBOTTOM;
         return;
     }
@@ -388,7 +384,9 @@ pub unsafe extern "C" fn A_Lower(player: *mut PlayerT, psp: *mut PspdefT) {
         return;
     }
 
-    (*player).readyweapon = (*player).pendingweapon;
+    if let Some(weapon) = (*player).pendingweapon {
+        (*player).readyweapon = weapon;
+    }
     P_BringUpWeapon(player);
 }
 
@@ -447,7 +445,7 @@ pub unsafe extern "C" fn A_Punch(player: *mut PlayerT, _psp: *mut PspdefT) {
     let mo = (*player).mo;
 
     let mut damage = ((P_Random() % 10) + 1) << 1;
-    if (*player).powers[pw_strength] != 0 {
+    if (*player).powers[Power::Strength as usize] != 0 {
         damage *= 10;
     }
 
@@ -509,19 +507,18 @@ pub unsafe extern "C" fn A_Saw(player: *mut PlayerT, _psp: *mut PspdefT) {
     (*mo).flags |= MF_JUSTATTACKED;
 }
 
-/// Subtract `amount` from the player's ammo for slot `ammonum`, emulating
-/// the original C array-overflow behaviour: if `ammonum >= NUMAMMO` the
-/// excess indexes into `maxammo` instead (Dehacked compatibility).
+/// Subtract `amount` from the player's ammo.
+///
+/// Dehacked can let a weapon without ammo shoot. The C code then writes past
+/// the end of `ammo`, which changes `maxammo` for shells; keep that.
 ///
 /// # Safety
 ///
 /// `player` must be a valid, non-null pointer to an initialised `PlayerT`.
-/// `ammonum` may legally exceed `NUMAMMO - 1`; the function handles that case.
-unsafe fn DecreaseAmmo(player: *mut PlayerT, ammonum: c_int, amount: c_int) {
-    if ammonum < NUMAMMO as c_int {
-        (*player).ammo[ammonum as usize] -= amount;
-    } else {
-        (*player).maxammo[(ammonum - NUMAMMO as c_int) as usize] -= amount;
+unsafe fn DecreaseAmmo(player: *mut PlayerT, ammo: Option<Ammo>, amount: c_int) {
+    match ammo {
+        Some(ammo) => (*player).ammo[ammo as usize] -= amount,
+        None => (*player).maxammo[Ammo::Shell as usize] -= amount,
     }
 }
 
@@ -722,7 +719,8 @@ pub unsafe extern "C" fn A_FireCGun(player: *mut PlayerT, psp: *mut PspdefT) {
     let mo = (*player).mo;
     S_StartSound(mo as *mut c_void, Sfx::Pistol as c_int);
 
-    if (*player).ammo[weaponinfo[(*player).readyweapon as usize].ammo as usize] == 0 {
+    let ammo = weaponinfo[(*player).readyweapon as usize].ammo;
+    if ammo.is_some_and(|ammo| (*player).ammo[ammo as usize] == 0) {
         return;
     }
 
@@ -836,7 +834,7 @@ pub unsafe extern "C" fn P_SetupPsprites(player: *mut PlayerT) {
         (*player).psprites[i].state = std::ptr::null_mut();
     }
 
-    (*player).pendingweapon = (*player).readyweapon;
+    (*player).pendingweapon = Some((*player).readyweapon);
     P_BringUpWeapon(player);
 }
 
@@ -890,16 +888,16 @@ mod tests {
 
     #[test]
     fn weapon_constants_match() {
-        assert_eq!(wp_fist, 0);
-        assert_eq!(wp_pistol, 1);
-        assert_eq!(wp_shotgun, 2);
-        assert_eq!(wp_chaingun, 3);
-        assert_eq!(wp_missile, 4);
-        assert_eq!(wp_plasma, 5);
-        assert_eq!(wp_bfg, 6);
-        assert_eq!(wp_chainsaw, 7);
-        assert_eq!(wp_supershotgun, 8);
-        assert_eq!(wp_nochange, NUMWEAPONS as c_int);
+        assert_eq!(Weapon::Fist as c_int, 0);
+        assert_eq!(Weapon::Pistol as c_int, 1);
+        assert_eq!(Weapon::Shotgun as c_int, 2);
+        assert_eq!(Weapon::Chaingun as c_int, 3);
+        assert_eq!(Weapon::Missile as c_int, 4);
+        assert_eq!(Weapon::Plasma as c_int, 5);
+        assert_eq!(Weapon::Bfg as c_int, 6);
+        assert_eq!(Weapon::Chainsaw as c_int, 7);
+        assert_eq!(Weapon::SuperShotgun as c_int, 8);
+        assert_eq!(Weapon::ALL.len(), NUMWEAPONS);
     }
 
     #[test]

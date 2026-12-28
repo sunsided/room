@@ -9,7 +9,8 @@ use std::path::Path;
 
 use room::doom::c_ffi::{line_t, mobj_t, sector_t};
 use room::doom::d_event::event_t;
-use room::doom::d_player::TiccmdT;
+use room::doom::d_player::{PlayerState, TiccmdT, Weapon};
+use room::doom::g_game::GameState;
 use room::doom::info::MT_TFOG;
 use room::doom::m_fixed::FRACUNIT;
 use room::doom::p_ceilng::{activeceilings, ceiling_t, EV_DoCeiling};
@@ -411,11 +412,10 @@ unsafe fn players_can_leave_except_in_demos() {
     /// Run on the title screen, so that no level code looks at player 2 or
     /// picks up the message.
     unsafe fn title_tics() {
-        const GS_DEMOSCREEN: c_int = 3;
-        g_game::gamestate = GS_DEMOSCREEN;
+        g_game::gamestate = GameState::DemoScreen;
         d_main::advancedemo = 0;
         d_loop::TryRunTics();
-        assert_eq!(g_game::gamestate, GS_DEMOSCREEN);
+        assert_eq!(g_game::gamestate, GameState::DemoScreen);
     }
 
     // The slots belong to the recorded game while a demo plays.
@@ -423,7 +423,7 @@ unsafe fn players_can_leave_except_in_demos() {
     g_game::demo_p = demo.as_mut_ptr();
     g_game::demoplayback = 1;
     g_game::playeringame[1] = 1;
-    g_game::players[1].playerstate = 0; // alive, or the level would restart
+    g_game::players[1].playerstate = PlayerState::Live; // or the level would restart
     title_tics();
     assert_eq!(g_game::playeringame[1], 1);
 
@@ -439,9 +439,9 @@ unsafe fn missing_demo4_is_skipped() {
     let version = doomstat::gameversion;
     doomstat::gameversion = d_mode::exe_final;
     d_main::demosequence = 5;
-    g_game::players[0].playerstate = 2; // waiting to be reborn
+    g_game::players[0].playerstate = PlayerState::Reborn;
     d_main::D_DoAdvanceDemo();
-    assert_eq!(g_game::players[0].playerstate, 0, "alive");
+    assert_eq!(g_game::players[0].playerstate, PlayerState::Live);
     assert_eq!(d_main::demosequence, 0);
     doomstat::gameversion = version;
 }
@@ -537,6 +537,7 @@ unsafe fn automap_shows_the_level() {
 
 /// The next/previous weapon keys go through all owned weapons in order.
 unsafe fn weapon_keys_cycle_through_all_weapons() {
+    use Weapon::{Chaingun, Fist, Missile, Pistol, Shotgun};
     load(1);
     let (next, prev) = (b'n'.into(), b'p'.into());
     m_controls::key_nextweapon = next;
@@ -547,14 +548,19 @@ unsafe fn weapon_keys_cycle_through_all_weapons() {
         key(code, true);
         let mut cmd: TiccmdT = std::mem::zeroed();
         g_game::G_BuildTiccmd(&mut cmd, 0);
-        player.readyweapon = c_int::from((cmd.buttons & 0b11_1000) >> 3);
-        player.pendingweapon = 9; // no change
+        player.readyweapon = Weapon::ALL[usize::from((cmd.buttons & 0b11_1000) >> 3)];
+        player.pendingweapon = None;
         player.readyweapon
     };
-    // From the pistol: shotgun, chaingun, rocket launcher, fist, pistol.
     press(prev);
-    assert_eq!([next; 6].map(&mut press), [1, 2, 3, 4, 0, 1]);
-    assert_eq!([prev; 5].map(&mut press), [0, 4, 3, 2, 1]);
+    assert_eq!(
+        [next; 6].map(&mut press),
+        [Pistol, Shotgun, Chaingun, Missile, Fist, Pistol]
+    );
+    assert_eq!(
+        [prev; 5].map(&mut press),
+        [Fist, Missile, Chaingun, Shotgun, Pistol]
+    );
     m_controls::key_nextweapon = 0;
     m_controls::key_prevweapon = 0;
     load(1);
