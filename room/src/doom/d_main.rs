@@ -363,11 +363,11 @@ extern "C" {
 
 // g_game.rs
 use crate::doom::g_game::{
-    deathmatch, demoplayback, demorecording, displayplayer, forwardmove, gameaction, gamestate,
-    netgame, nodrawers, paused, sidemove, singledemo, testcontrols, testcontrols_mousespeed,
-    timelimit, usergame, vanilla_demo_limit, vanilla_savegame_limit, viewactive, G_BeginRecording,
-    G_CheckDemoStatus, G_DeferedPlayDemo, G_InitNew, G_LoadGame, G_RecordDemo, G_Responder,
-    G_TimeDemo, G_VanillaVersionCode,
+    deathmatch, demo_p, demoplayback, demorecording, displayplayer, forwardmove, gameaction,
+    gamestate, netgame, nodrawers, paused, sidemove, singledemo, testcontrols,
+    testcontrols_mousespeed, timelimit, timingdemo, usergame, vanilla_demo_limit,
+    vanilla_savegame_limit, viewactive, G_BeginRecording, G_CheckDemoStatus, G_DeferedPlayDemo,
+    G_InitNew, G_LoadGame, G_RecordDemo, G_Responder, G_TimeDemo, G_VanillaVersionCode,
 };
 
 // am_map.rs
@@ -1516,9 +1516,15 @@ extern "C" fn D_Endoom() {
 // ---------------------------------------------------------------------------
 
 /// Exit handler: finish a running demo recording or timing run.
+///
+/// Plain playback has nothing to finish, and `G_CheckDemoStatus` would call
+/// `I_Quit`, which turns the exit code of a fatal error into 0. `demo_p` is
+/// null if the game fails before `G_BeginRecording`.
 extern "C" fn check_demo_status_at_exit() {
     unsafe {
-        G_CheckDemoStatus();
+        if timingdemo != 0 || (demorecording != 0 && !demo_p.is_null()) {
+            G_CheckDemoStatus();
+        }
     }
 }
 

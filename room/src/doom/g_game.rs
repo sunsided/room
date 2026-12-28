@@ -3056,6 +3056,8 @@ pub unsafe extern "C" fn G_CheckDemoStatus() -> boolean {
     }
 
     if demorecording != 0 {
+        // Cleared first for the same reason as above.
+        demorecording = 0;
         *demo_p = DEMOMARKER;
         demo_p = demo_p.add(1);
         M_WriteFile(
@@ -3064,7 +3066,6 @@ pub unsafe extern "C" fn G_CheckDemoStatus() -> boolean {
             demo_p.offset_from(demobuffer) as c_int,
         );
         Z_Free(demobuffer as *mut c_void);
-        demorecording = 0;
         i_error!(
             "Demo {} recorded",
             CStr::from_ptr(demoname).to_string_lossy()
