@@ -34,6 +34,7 @@ use std::os::raw::c_int;
 use crate::types::Boolean;
 
 use crate::doom::d_player::{consoleplayer, players, TiccmdT, MAXPLAYERS};
+use crate::doom::m_argv::has_arg;
 
 /// Maximum number of players supported by the networking code.
 ///
@@ -177,9 +178,6 @@ extern "C" {
     /// to `dst`, always NUL-terminates, and returns non-zero on success.
     /// From `vendor/doomgeneric/m_misc.c`.
     fn M_StringCopy(dst: *mut c_char, src: *const c_char, dst_size: usize) -> Boolean;
-    /// Returns the index of a command-line parameter, or 0 if not present.
-    /// From `vendor/doomgeneric/m_argv.c`.
-    fn M_CheckParm(parm: *const c_char) -> c_int;
     /// Checks whether the current demo recording or playback has finished; stops
     /// it if so. From `vendor/doomgeneric/g_game.c`.
     fn G_CheckDemoStatus() -> c_int;
@@ -416,12 +414,11 @@ unsafe fn SaveGameSettings(settings: *mut NetGameSettingsT) {
     (*settings).fast_monsters = fastparm;
     (*settings).respawn_monsters = respawnparm;
     (*settings).timelimit = timelimit;
-    (*settings).lowres_turn =
-        if M_CheckParm(c"-record".as_ptr()) > 0 && M_CheckParm(c"-longtics".as_ptr()) == 0 {
-            1
-        } else {
-            0
-        };
+    (*settings).lowres_turn = if has_arg("-record") && !has_arg("-longtics") {
+        1
+    } else {
+        0
+    };
 }
 
 /// Populate a `NetConnectDataT` from the current engine state and command line.
@@ -446,12 +443,12 @@ unsafe fn InitConnectData(connect_data: *mut NetConnectDataT) {
     (*connect_data).max_players = MAXPLAYERS as c_int;
     (*connect_data).drone = 0;
 
-    if M_CheckParm(c"-left".as_ptr()) > 0 {
+    if has_arg("-left") {
         viewangleoffset = 0x40000000u32 as c_int;
         (*connect_data).drone = 1;
     }
 
-    if M_CheckParm(c"-right".as_ptr()) > 0 {
+    if has_arg("-right") {
         viewangleoffset = 0xC0000000u32 as c_int;
         (*connect_data).drone = 1;
     }
@@ -459,12 +456,11 @@ unsafe fn InitConnectData(connect_data: *mut NetConnectDataT) {
     (*connect_data).gamemode = gamemode;
     (*connect_data).gamemission = gamemission;
 
-    (*connect_data).lowres_turn =
-        if M_CheckParm(c"-record".as_ptr()) > 0 && M_CheckParm(c"-longtics".as_ptr()) == 0 {
-            1
-        } else {
-            0
-        };
+    (*connect_data).lowres_turn = if has_arg("-record") && !has_arg("-longtics") {
+        1
+    } else {
+        0
+    };
 
     W_Checksum((*connect_data).wad_sha1sum.as_mut_ptr());
 
@@ -514,7 +510,7 @@ pub extern "C" fn D_ConnectNetGame() {
         InitConnectData(&mut connect_data);
         netgame = D_InitNetGame(&mut connect_data);
 
-        if M_CheckParm(c"-solo-net".as_ptr()) > 0 {
+        if has_arg("-solo-net") {
             netgame = 1;
         }
     }

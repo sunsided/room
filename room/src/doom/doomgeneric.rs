@@ -26,13 +26,14 @@
 
 #![allow(non_upper_case_globals, non_snake_case)]
 
-use std::ffi::{c_char, c_int};
+use std::ffi::{c_char, c_int, CStr};
 use std::ptr;
 
 // Pull in the anchors so all #[no_mangle] functions survive link-time dead-code elimination
 // (they are only called from C).
 use super::hu_lib::HUlib_init;
 use super::i_input::I_Input_Link_Anchor;
+use super::m_argv::set_args;
 use super::p_ceilng::P_Ceilng_Link_Anchor;
 use super::p_doors::P_Doors_Link_Anchor;
 use super::p_floor::P_Floor_Link_Anchor;
@@ -75,12 +76,6 @@ pub const DOOMGENERIC_PIXELS: usize = DOOMGENERIC_RESX * DOOMGENERIC_RESY;
 pub static mut DG_ScreenBuffer: *mut u32 = ptr::null_mut();
 
 extern "C" {
-    /// Scan `argv` for `@file` response-file arguments and expand them in-place.
-    ///
-    /// Defined in `m_argv.c`.  Must be called before any argument parsing so
-    /// that response files are transparent to the rest of the engine.
-    fn M_FindResponseFile();
-
     /// Platform-provided initialisation callback.
     ///
     /// The platform implementation (e.g., `gpu.rs` or `headless.rs`) must
@@ -95,21 +90,6 @@ extern "C" {
     fn D_DoomMain();
 }
 
-extern "C" {
-    /// Argument count forwarded to the engine from the host process.
-    ///
-    /// Defined as `int myargc` in `m_argv.c`.  Stored here by
-    /// [`doomgeneric_Create`] before `D_DoomMain` reads it via `M_Arg*`.
-    static mut myargc: c_int;
-
-    /// Argument vector forwarded to the engine from the host process.
-    ///
-    /// Defined as `char **myargv` in `m_argv.c`.  The pointers in the array
-    /// must remain valid for the lifetime of the process (typically `argv`
-    /// from `main`).
-    static mut myargv: *mut *mut c_char;
-}
-
 /// Initialise the Doom engine and enter the main game loop.
 ///
 /// Corresponds to `doomgeneric_Create` in `doomgeneric.c`.  This is the
@@ -119,20 +99,18 @@ extern "C" {
 /// Steps performed:
 /// 1. Call each ported module's link-anchor to prevent LTO from removing
 ///    `#[no_mangle]` symbols that are only referenced from C.
-/// 2. Store `argc`/`argv` in `myargc`/`myargv` so `M_Arg*` functions work.
-/// 3. Call `M_FindResponseFile` to expand any `@file` arguments.
-/// 4. Allocate the screen buffer ([`DOOMGENERIC_PIXELS`] × 4 bytes) via
+/// 2. Store the arguments with [`set_args`], which expands `@file` arguments.
+/// 3. Allocate the screen buffer ([`DOOMGENERIC_PIXELS`] × 4 bytes) via
 ///    `Vec` and intentionally leak it so the lifetime matches the C `malloc`
 ///    version.
-/// 5. Call `DG_Init` so the platform backend can create its window/context.
-/// 6. Call `D_DoomMain`, which never returns under normal operation.
+/// 4. Call `DG_Init` so the platform backend can create its window/context.
+/// 5. Call `D_DoomMain`, which never returns under normal operation.
 ///
 /// # Safety
 /// - `argv` must point to an array of at least `argc` valid NUL-terminated
-///   C strings, all of which must remain valid for the lifetime of the
-///   process.
+///   C strings. They are copied.
 /// - This function must be called exactly once; calling it a second time
-///   would leak the first screen buffer and overwrite `myargc`/`myargv`.
+///   would leak the first screen buffer and ignore the new arguments.
 #[no_mangle]
 pub unsafe extern "C" fn doomgeneric_Create(argc: c_int, argv: *mut *mut c_char) {
     // Anchor all ported module symbols so they survive LTO (called only from C).
@@ -150,10 +128,11 @@ pub unsafe extern "C" fn doomgeneric_Create(argc: c_int, argv: *mut *mut c_char)
     R_Main_Link_Anchor();
     let _ = HUlib_init as *const () as usize;
 
-    myargc = argc;
-    myargv = argv;
-
-    M_FindResponseFile();
+    set_args(
+        (0..argc as usize)
+            .map(|i| CStr::from_ptr(*argv.add(i)).to_owned())
+            .collect(),
+    );
 
     let total_pixels = DOOMGENERIC_RESX * DOOMGENERIC_RESY;
     let mut buffer = vec![0u32; total_pixels];

@@ -429,7 +429,7 @@ use crate::doom::f_finale::F_Drawer;
 use crate::doom::f_wipe::{wipe_EndScreen, wipe_ScreenWipe, wipe_StartScreen};
 
 // m_argv.rs
-use crate::doom::m_argv::{myargc, myargv, M_CheckParm, M_CheckParmWithArgs};
+use crate::doom::m_argv::{arg_value, args_after, has_arg};
 
 // m_config.rs
 use crate::doom::m_config::{
@@ -503,6 +503,11 @@ static IWAD_CHECK_NAMES: [SyncPtr; 23] = [
     sp(b"cybra1\0"),
     sp(b"spida1d1\0"),
 ];
+
+/// The first character of an argument such as the skill, which is one digit.
+fn first_byte(arg: &std::ffi::CStr) -> c_int {
+    c_int::from(arg.to_bytes_with_nul()[0])
+}
 
 /// Return `true` if the C string `s` ends with `suffix` (case-insensitive).
 /// Returns `false` for null pointers.
@@ -1138,9 +1143,8 @@ pub extern "C" fn D_IdentifyVersion() {
             gamemode = d_mode::commercial;
 
             // Manually override gamemission with -pack
-            let p = M_CheckParmWithArgs(c"-pack".as_ptr().cast_mut(), 1);
-            if p > 0 {
-                SetMissionForPackName(*myargv.add((p + 1) as usize));
+            if let Some(name) = arg_value("-pack") {
+                SetMissionForPackName(name.as_ptr().cast_mut());
             }
         }
     }
@@ -1237,17 +1241,13 @@ unsafe fn D_AddFile(filename: *mut c_char) -> bool {
 ///
 /// Reads and writes multiple game-state globals; must be called after `D_IdentifyVersion`.
 unsafe fn InitGameVersion() {
-    let p = M_CheckParmWithArgs(c"-gameversion".as_ptr().cast_mut(), 1);
-
-    if p > 0 {
-        let arg = *myargv.add((p + 1) as usize);
-
+    if let Some(version) = arg_value("-gameversion") {
         let mut found = false;
         for gv in &GAME_VERSIONS {
             if gv.description.0.is_null() {
                 break;
             }
-            if strcmp(arg, gv.cmdline.0) == 0 {
+            if strcmp(version.as_ptr(), gv.cmdline.0) == 0 {
                 gameversion = gv.version;
                 found = true;
                 break;
@@ -1339,10 +1339,7 @@ extern "C" fn D_Endoom() {
     unsafe {
         // Don't show ENDOOM if disabled, or in screensaver/control test mode.
         // Only show it once the game has actually started.
-        if show_endoom == 0
-            || main_loop_started == 0
-            || M_CheckParm(c"-testcontrols".as_ptr().cast_mut()) > 0
-        {
+        if show_endoom == 0 || main_loop_started == 0 || has_arg("-testcontrols") {
             return;
         }
 
@@ -1391,18 +1388,18 @@ pub extern "C" fn D_DoomMain() {
         Z_Init();
 
         // Check command-line flags
-        nomonsters = (M_CheckParm(c"-nomonsters".as_ptr().cast_mut()) != 0) as c_int;
-        respawnparm = (M_CheckParm(c"-respawn".as_ptr().cast_mut()) != 0) as c_int;
-        fastparm = (M_CheckParm(c"-fast".as_ptr().cast_mut()) != 0) as c_int;
-        devparm = (M_CheckParm(c"-devparm".as_ptr().cast_mut()) != 0) as c_int;
+        nomonsters = has_arg("-nomonsters") as c_int;
+        respawnparm = has_arg("-respawn") as c_int;
+        fastparm = has_arg("-fast") as c_int;
+        devparm = has_arg("-devparm") as c_int;
 
         I_DisplayFPSDots(Boolean::from(devparm != 0));
 
-        if M_CheckParm(c"-deathmatch".as_ptr().cast_mut()) != 0 {
+        if has_arg("-deathmatch") {
             deathmatch = 1;
         }
 
-        if M_CheckParm(c"-altdeath".as_ptr().cast_mut()) != 0 {
+        if has_arg("-altdeath") {
             deathmatch = 2;
         }
 
@@ -1414,14 +1411,9 @@ pub extern "C" fn D_DoomMain() {
         M_SetConfigDir(ptr::null_mut());
 
         // Turbo mode
-        let p = M_CheckParm(c"-turbo".as_ptr().cast_mut());
-        if p > 0 {
-            let mut scale: c_int = 200;
-
-            if p < myargc - 1 {
-                scale = atoi(*myargv.add((p + 1) as usize));
-            }
-            scale = scale.clamp(10, 400);
+        if let Some(args) = args_after("-turbo", 0) {
+            let scale = args.first().map_or(200, |value| atoi(value.as_ptr()));
+            let scale = scale.clamp(10, 400);
 
             println!("turbo scale: {}%", scale);
 
@@ -1477,27 +1469,14 @@ pub extern "C" fn D_DoomMain() {
         modifiedgame = W_ParseCommandLine();
 
         // Check for -playdemo / -timedemo
-        let p = M_CheckParmWithArgs(c"-playdemo".as_ptr().cast_mut(), 1);
-        let mut _is_timedemo = false;
-        let p = if p == 0 {
-            let tp = M_CheckParmWithArgs(c"-timedemo".as_ptr().cast_mut(), 1);
-            if tp > 0 {
-                _is_timedemo = true;
-            }
-            tp
-        } else {
-            p
-        };
-
-        if p > 0 {
-            let arg = *myargv.add((p + 1) as usize);
+        if let Some(name) = arg_value("-playdemo").or_else(|| arg_value("-timedemo")) {
+            let arg = name.as_ptr();
 
             // Copy demo name, handle .lmp extension
             if c_str_ends_with(arg, c".lmp".as_ptr()) {
                 M_StringCopy(file.as_mut_ptr(), arg, file.len());
             } else {
-                let arg_str = std::ffi::CStr::from_ptr(arg).to_string_lossy();
-                c_write!(file, "{}.lmp", arg_str);
+                c_write!(file, "{}.lmp", name.to_string_lossy());
             }
 
             if D_AddFile(file.as_mut_ptr()) {
@@ -1584,49 +1563,41 @@ pub extern "C" fn D_DoomMain() {
         autostart = 0;
 
         // -skill
-        let p = M_CheckParmWithArgs(c"-skill".as_ptr().cast_mut(), 1);
-        if p > 0 {
-            startskill = *(*myargv.add((p + 1) as usize) as *const u8) as c_int - '1' as i32;
+        if let Some(value) = arg_value("-skill") {
+            startskill = first_byte(value) - '1' as c_int;
             autostart = 1;
         }
 
         // -episode
-        let p = M_CheckParmWithArgs(c"-episode".as_ptr().cast_mut(), 1);
-        if p > 0 {
-            startepisode = *(*myargv.add((p + 1) as usize) as *const u8) as c_int - '0' as i32;
+        if let Some(value) = arg_value("-episode") {
+            startepisode = first_byte(value) - '0' as c_int;
             startmap = 1;
             autostart = 1;
         }
 
         // -timer
-        let p = M_CheckParmWithArgs(c"-timer".as_ptr().cast_mut(), 1);
-        if p > 0 {
-            timelimit = atoi(*myargv.add((p + 1) as usize));
+        if let Some(value) = arg_value("-timer") {
+            timelimit = atoi(value.as_ptr());
         }
 
         // -avg
-        if M_CheckParm(c"-avg".as_ptr().cast_mut()) != 0 {
+        if has_arg("-avg") {
             timelimit = 20;
         }
 
         // -warp
-        let p = M_CheckParmWithArgs(c"-warp".as_ptr().cast_mut(), 1);
-        if p > 0 {
+        if let Some(args) = args_after("-warp", 1) {
             if gamemode == d_mode::commercial {
-                startmap = atoi(*myargv.add((p + 1) as usize));
+                startmap = atoi(args[0].as_ptr());
             } else {
-                startepisode = *(*myargv.add((p + 1) as usize) as *const u8) as c_int - '0' as i32;
-                if p + 2 < myargc {
-                    startmap = *(*myargv.add((p + 2) as usize) as *const u8) as c_int - '0' as i32;
-                } else {
-                    startmap = 1;
-                }
+                startepisode = first_byte(&args[0]) - '0' as c_int;
+                startmap = args.get(1).map_or(1, |map| first_byte(map) - '0' as c_int);
             }
             autostart = 1;
         }
 
         // -testcontrols
-        if M_CheckParm(c"-testcontrols".as_ptr().cast_mut()) > 0 {
+        if has_arg("-testcontrols") {
             startepisode = 1;
             startmap = 1;
             autostart = 1;
@@ -1634,12 +1605,7 @@ pub extern "C" fn D_DoomMain() {
         }
 
         // -loadgame
-        let p = M_CheckParmWithArgs(c"-loadgame".as_ptr().cast_mut(), 1);
-        if p > 0 {
-            startloadgame = atoi(*myargv.add((p + 1) as usize));
-        } else {
-            startloadgame = -1;
-        }
+        startloadgame = arg_value("-loadgame").map_or(-1, |value| atoi(value.as_ptr()));
 
         // Init remaining subsystems
         println!("M_Init: Init miscellaneous info.");
@@ -1672,20 +1638,18 @@ pub extern "C" fn D_DoomMain() {
         }
 
         // -statdump
-        if M_CheckParmWithArgs(c"-statdump".as_ptr().cast_mut(), 1) > 0 {
+        if arg_value("-statdump").is_some() {
             println!("External statistics registered.");
         }
 
         // -record
-        let p = M_CheckParmWithArgs(c"-record".as_ptr().cast_mut(), 1);
-        if p > 0 {
-            G_RecordDemo(*myargv.add((p + 1) as usize));
+        if let Some(name) = arg_value("-record") {
+            G_RecordDemo(name.as_ptr().cast_mut());
             autostart = 1;
         }
 
         // -playdemo
-        let p = M_CheckParmWithArgs(c"-playdemo".as_ptr().cast_mut(), 1);
-        if p > 0 {
+        if arg_value("-playdemo").is_some() {
             singledemo = 1;
             G_DeferedPlayDemo(demolumpname.as_ptr());
             D_DoomLoop();
@@ -1693,8 +1657,7 @@ pub extern "C" fn D_DoomMain() {
         }
 
         // -timedemo
-        let p = M_CheckParmWithArgs(c"-timedemo".as_ptr().cast_mut(), 1);
-        if p > 0 {
+        if arg_value("-timedemo").is_some() {
             G_TimeDemo(demolumpname.as_mut_ptr());
             D_DoomLoop();
             return;

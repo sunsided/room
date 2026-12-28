@@ -10,21 +10,18 @@
 
 #![allow(non_upper_case_globals, non_snake_case)]
 
-use std::ffi::c_char;
-
 use libc::printf;
 
 use crate::types::Boolean;
 
 use crate::doom::d_iwad::D_TryFindWADByName;
-use crate::doom::m_argv::{myargc, myargv, M_CheckParmWithArgs};
+use crate::doom::m_argv::args_after;
 use crate::doom::w_wad::W_AddFile;
 
 /// Parse `-file <wad>...` from the command line and append each WAD to the
 /// lump directory.
 ///
-/// Walks `myargv` starting after the `-file` parameter and feeds each
-/// non-flag argument through `D_TryFindWADByName` and `W_AddFile`. Logs
+/// Takes the arguments after `-file` up to the next flag and feeds each through `D_TryFindWADByName` and `W_AddFile`. Logs
 /// `" adding <filename>\n"` via `printf` for each WAD loaded.
 ///
 /// Returns `Boolean::TRUE` if at least one WAD was added (the original
@@ -40,15 +37,12 @@ pub extern "C" fn W_ParseCommandLine() -> Boolean {
     let mut modifiedgame: Boolean = Boolean::FALSE;
 
     unsafe {
-        let p = M_CheckParmWithArgs(c"-file".as_ptr(), 1);
-        if p != 0 {
-            let mut idx = p + 1;
+        if let Some(args) = args_after("-file", 1) {
             modifiedgame = Boolean::TRUE;
-            while idx < myargc && **myargv.offset(idx as isize) != b'-' as c_char {
-                let filename = D_TryFindWADByName(*myargv.offset(idx as isize));
+            for name in args.iter().take_while(|a| !a.to_bytes().starts_with(b"-")) {
+                let filename = D_TryFindWADByName(name.as_ptr().cast_mut());
                 printf(c" adding %s\n".as_ptr(), filename);
                 W_AddFile(filename);
-                idx += 1;
             }
         }
     }

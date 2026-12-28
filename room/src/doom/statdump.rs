@@ -88,7 +88,7 @@ static mut captured_stats: [wbstartstruct_t; MAX_CAPTURES] = {
 /// the C `num_captured_stats` static.
 static mut num_captured_stats: c_int = 0;
 
-use crate::doom::m_argv::M_ParmExists;
+use crate::doom::m_argv::has_arg;
 
 extern "C" {
     /// C `memcpy` from libc. Used for the bulk struct copy below; an
@@ -111,7 +111,7 @@ extern "C" {
 #[no_mangle]
 pub extern "C" fn StatCopy(stats: *mut wbstartstruct_t) {
     unsafe {
-        if M_ParmExists(c"-statdump".as_ptr()) != 0 && num_captured_stats < MAX_CAPTURES as c_int {
+        if has_arg("-statdump") && num_captured_stats < MAX_CAPTURES as c_int {
             memcpy(
                 std::ptr::addr_of_mut!(captured_stats[0]).offset(num_captured_stats as isize)
                     as *mut c_void,

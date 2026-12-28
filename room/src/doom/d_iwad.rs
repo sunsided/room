@@ -21,6 +21,7 @@ use std::ffi::{c_char, c_int, c_void};
 use std::ptr;
 
 use crate::doom::d_mode;
+use crate::doom::m_argv::arg_value;
 use crate::doom::m_misc::M_StringJoinA;
 use crate::i_error;
 
@@ -61,15 +62,6 @@ extern "C" {
     fn free(ptr: *mut c_void);
     /// Allocates `size` bytes of uninitialised heap memory.
     fn malloc(size: usize) -> *mut c_void;
-
-    /// Number of command-line arguments (equivalent to C `argc`).
-    static mut myargc: c_int;
-    /// Command-line argument vector (equivalent to C `argv`).
-    static mut myargv: *mut *mut c_char;
-    /// Returns the index of the first occurrence of `check` in `myargv`,
-    /// provided that at least `num_args` further arguments follow it, or 0
-    /// if not found.
-    fn M_CheckParmWithArgs(check: *const c_char, num_args: c_int) -> c_int;
 }
 
 /// Metadata for a single known IWAD file.
@@ -469,17 +461,11 @@ pub unsafe extern "C" fn D_TryFindWADByName(filename: *mut c_char) -> *mut c_cha
 /// `mission` must be a valid, non-null pointer.
 #[no_mangle]
 pub unsafe extern "C" fn D_FindIWAD(mask: c_int, mission: *mut c_int) -> *mut c_char {
-    let iwadparm = M_CheckParmWithArgs(c"-iwad".as_ptr(), 1);
-
-    if iwadparm != 0 {
-        let iwadfile = *myargv.offset((iwadparm + 1) as isize);
-        let result = D_FindWADByName(iwadfile);
+    if let Some(iwadfile) = arg_value("-iwad") {
+        let result = D_FindWADByName(iwadfile.as_ptr().cast_mut());
 
         if result.is_null() {
-            i_error!(
-                "IWAD file '{}' not found!",
-                std::ffi::CStr::from_ptr(iwadfile).to_string_lossy()
-            );
+            i_error!("IWAD file '{}' not found!", iwadfile.to_string_lossy());
         }
 
         *mission = IdentifyIWADByName(result, mask);

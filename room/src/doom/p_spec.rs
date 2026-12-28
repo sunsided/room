@@ -27,7 +27,7 @@ use crate::doom::c_ffi::{line_t, mobj_t, sector_t, side_t, LinedefFlag, FLOORSPE
 use crate::doom::d_player::{PlayerT, CF_GODMODE};
 use crate::doom::i_timer::TICRATE;
 use crate::doom::info::{MT_BFG, MT_BRUISERSHOT, MT_HEADSHOT, MT_PLASMA, MT_ROCKET, MT_TROOPSHOT};
-use crate::doom::m_argv::{myargv, M_CheckParmWithArgs};
+use crate::doom::m_argv::args_after;
 use crate::doom::m_fixed::FRACUNIT;
 use crate::doom::m_misc::M_StrToInt;
 use crate::doom::m_random::P_Random;
@@ -1320,13 +1320,9 @@ unsafe fn DonutOverrun(
         tmp_s3_floorheight = 0;
         tmp_s3_floorpic = 0x16;
 
-        let p = M_CheckParmWithArgs(c"-donut".as_ptr(), 2);
-        if p > 0 {
-            M_StrToInt(
-                *myargv.offset((p + 1) as isize),
-                &raw mut tmp_s3_floorheight,
-            );
-            M_StrToInt(*myargv.offset((p + 2) as isize), &raw mut tmp_s3_floorpic);
+        if let Some(args) = args_after("-donut", 2) {
+            M_StrToInt(args[0].as_ptr(), &raw mut tmp_s3_floorheight);
+            M_StrToInt(args[1].as_ptr(), &raw mut tmp_s3_floorpic);
             if tmp_s3_floorpic >= numflats {
                 eprintln!(
                     "DonutOverrun: The second parameter for \"-donut\" switch should be greater than 0 and less than number of flats ({}). Using default value ({}) instead. ",

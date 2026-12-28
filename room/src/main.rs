@@ -69,17 +69,7 @@ use platform::{GPU, KEY_QUEUE, MOUSE_BUTTONS, MOUSE_DELTA, QUIT_REQUESTED, WINDO
 /// Application state threaded through the winit event loop.
 struct App {
     /// Command-line arguments to forward to `doomgeneric_Create`.
-    ///
-    /// Stored as `CString`s to ensure they remain alive for the entire
-    /// duration of the programme (the engine saves `myargv` permanently).
-    /// The field is never read back; its purpose is to prevent the `CString`
-    /// heap allocations from being freed while the C engine is running.
-    #[allow(dead_code)]
     args: Vec<CString>,
-
-    /// Raw C-style pointer array derived from `args`, passed to
-    /// `doomgeneric_Create` as `argv`.
-    argv: Vec<*mut c_char>,
 
     /// `true` after `doomgeneric_Create` has returned and the first tick
     /// has been executed, so that subsequent `about_to_wait` calls use
@@ -92,37 +82,18 @@ struct App {
     mouse_captured: bool,
 }
 
-/// Manual [`Send`] impl: the raw pointers in `argv` reference `CString` data
-/// owned by `args` in the same struct, so moving `App` between threads keeps
-/// the pointers valid.  In practice `App` is only used on the main thread.
-///
-/// # Safety
-///
-/// The raw pointers in `argv` point into the `CString` data owned by `args`,
-/// which lives alongside them and is never freed for the duration of the
-/// programme.  Concurrent mutation is impossible because `App` is only ever
-/// used on the main thread (the winit event loop does not send it across
-/// threads), so the non-`Send` raw pointers are fine.
-unsafe impl Send for App {}
-
 /// Constructor and helpers for [`App`].
 impl App {
     /// Build an `App` from the OS command-line arguments.
     ///
-    /// Arguments are converted to null-terminated C strings, and a parallel
-    /// `argv` array of raw pointers is built.
+    /// Arguments are converted to null-terminated C strings.
     fn new() -> Self {
         let args: Vec<CString> = std::env::args()
             .map(|a| CString::new(a).expect("argument contained null byte"))
             .collect();
 
-        let mut argv: Vec<*mut c_char> = args.iter().map(|s| s.as_ptr() as *mut c_char).collect();
-        // The C standard requires `argv[argc]` to be a null pointer.
-        argv.push(std::ptr::null_mut());
-
         Self {
             args,
-            argv,
             doom_initialized: false,
             mouse_captured: false,
         }
@@ -320,13 +291,15 @@ impl ApplicationHandler for App {
 
         if !self.doom_initialized {
             // First tick: initialise the engine.
+            let argc = self.args.len() as c_int;
+            let mut argv: Vec<*mut c_char> =
+                self.args.iter().map(|a| a.as_ptr().cast_mut()).collect();
             // SAFETY:
-            // - `self.args` is alive for the lifetime of the programme.
-            // - `self.argv` contains valid pointers into `self.args`.
+            // - `argv` contains valid pointers into `self.args`; the engine copies
+            //   the strings.
             // - The `DG_*` callbacks are exported symbols in this binary.
-            let argc = (self.argv.len() - 1) as c_int; // exclude trailing null
             unsafe {
-                room::doom::doomgeneric::doomgeneric_Create(argc, self.argv.as_mut_ptr());
+                room::doom::doomgeneric::doomgeneric_Create(argc, argv.as_mut_ptr());
             }
             self.doom_initialized = true;
         } else {
