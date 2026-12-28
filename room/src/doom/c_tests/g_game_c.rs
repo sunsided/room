@@ -1,6 +1,132 @@
-//! Layout and enum checks for the tables that `G_SetFastMonsters` changes.
+//! Tests for `g_game.c` — movement speed tables and game-state defaults.
+//!
+//! `g_game.c` owns the core game loop, the player-input movement tables, and
+//! miscellaneous game-state globals.  The movement tables (`forwardmove`,
+//! `sidemove`, `angleturn`) are static initialisers — they are **non-zero**
+//! at program start and must not change between runs.
+//!
+//! These tests verify:
+//!   * Relationships between slow/fast/normal speeds
+//!   * Settings that are on by default
+//!   * Constants (`BODYQUESIZE`, `TURBOTHRESHOLD`, `SLOWTURNTICS`) remain stable
 
 #![allow(non_snake_case)]
+
+use crate::doom::g_game;
+
+// ---------------------------------------------------------------------------
+// Forward-movement speed table
+// ---------------------------------------------------------------------------
+
+/// The fast forward speed is exactly double the slow speed.
+/// Vanilla Doom: `{0x19, 0x32}` = `{25, 50}`.
+#[test]
+fn forwardmove_fast_is_double_slow() {
+    unsafe {
+        assert_eq!(
+            g_game::forwardmove[1],
+            g_game::forwardmove[0] * 2,
+            "fast forwardmove should be 2× slow"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Turn-speed table
+// ---------------------------------------------------------------------------
+
+/// Fast turn speed is exactly 2× normal turn speed.
+#[test]
+fn angleturn_fast_is_double_normal() {
+    unsafe {
+        assert_eq!(
+            g_game::angleturn[1],
+            g_game::angleturn[0] * 2,
+            "fast angleturn should be 2× normal"
+        );
+    }
+}
+
+/// Slow turn speed is exactly half the normal turn speed.
+/// This is the quirk that makes the player momentarily turn slowly when a
+/// turn key is first pressed; important to preserve in any Rust port.
+#[test]
+fn angleturn_slow_is_half_normal() {
+    unsafe {
+        assert_eq!(
+            g_game::angleturn[2],
+            g_game::angleturn[0] / 2,
+            "slow angleturn should be angleturn[0]/2"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// MAXPLMOVE / TURBOTHRESHOLD relationship
+// ---------------------------------------------------------------------------
+
+/// `MAXPLMOVE` is `#define MAXPLMOVE (forwardmove[1])` in g_game.c.
+/// The turbo-cheat detector compares `mom` > `TURBOTHRESHOLD * MAXPLMOVE`
+/// per axis; if `forwardmove[1]` ever changes, the turbo logic breaks.
+#[test]
+fn forwardmove_fast_equals_turbothreshold() {
+    unsafe {
+        // TURBOTHRESHOLD = 0x32 = 50 = forwardmove[1]
+        assert_eq!(
+            g_game::forwardmove[1],
+            g_game::TURBOTHRESHOLD,
+            "forwardmove[1] (MAXPLMOVE) should equal TURBOTHRESHOLD (0x32)"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// SLOWTURNTICS constant
+// ---------------------------------------------------------------------------
+
+/// `SLOWTURNTICS` is 6: the first 6 tics of a turn use `angleturn[2]`;
+/// after that, the normal or fast speed is used.
+#[test]
+fn slowturntics_is_6() {
+    assert_eq!(g_game::SLOWTURNTICS, 6);
+}
+
+// ---------------------------------------------------------------------------
+// BODYQUESIZE constant
+// ---------------------------------------------------------------------------
+
+/// `BODYQUESIZE` is 32: the circular body-queue has 32 slots.
+/// Player corpses cycle through this ring; if the constant changes,
+/// corpse-disappearance timing changes.
+#[test]
+fn bodyquesize_is_32() {
+    assert_eq!(g_game::BODYQUESIZE, 32);
+}
+
+// ---------------------------------------------------------------------------
+// Game-state globals – default values set at program start
+// ---------------------------------------------------------------------------
+
+/// `vanilla_demo_limit = 1` by default: demos respect the vanilla size cap.
+#[test]
+fn vanilla_demo_limit_is_one() {
+    unsafe {
+        assert_eq!(g_game::vanilla_demo_limit, 1);
+    }
+}
+
+/// `precache = true` by default: all graphics are preloaded at level start
+/// unless `-noprecache` is passed on the command line.
+#[test]
+fn precache_is_true_by_default() {
+    unsafe {
+        assert_ne!(
+            g_game::precache,
+            0,
+            "precache should be true (non-zero) by default"
+        );
+    }
+}
 
 // ---------------------------------------------------------------------------
 // G_SetFastMonsters — ABI layout guards

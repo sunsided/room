@@ -50,11 +50,11 @@ use crate::i_error;
 
 /// Maximum number of animated texture/flat cycles that can be active at once.
 /// Corresponds to `MAXANIMS` in p_spec.c.
-const MAXANIMS: usize = 32;
+pub(crate) const MAXANIMS: usize = 32;
 
 /// Maximum number of scrolling-wall linedefs that may be registered per level.
 /// Corresponds to `MAXLINEANIMS` in p_spec.c (Vanilla Doom limit is 64).
-const MAXLINEANIMS: usize = 64;
+pub(crate) const MAXLINEANIMS: usize = 64;
 
 /// Maximum number of adjoining sectors examined by `P_FindNextHighestFloor`.
 /// Exceeding this limit emulates the vanilla stack-overflow behaviour.

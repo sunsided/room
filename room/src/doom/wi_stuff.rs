@@ -54,23 +54,23 @@ use crate::doom::z_zone::{Z_Malloc, PU_STATIC};
 // ---------------------------------------------------------------------------
 
 /// Number of Doom episodes (E1-E4, matches C `NUMEPISODES`).
-const NUMEPISODES: usize = 4;
+pub(crate) const NUMEPISODES: usize = 4;
 /// Maps per episode (1-9, matches C `NUMMAPS`).
-const NUMMAPS: usize = 9;
+pub(crate) const NUMMAPS: usize = 9;
 
 /// Screen y coordinate of the level-name title patch (matches C `WI_TITLEY`).
-const WI_TITLEY: c_int = 2;
+pub(crate) const WI_TITLEY: c_int = 2;
 /// Vertical pixel spacing between player rows in the netgame and deathmatch views (matches C `WI_SPACINGY`).
-const WI_SPACINGY: c_int = 33;
+pub(crate) const WI_SPACINGY: c_int = 33;
 
 /// Screen x of the stats column in single-player view (matches C `SP_STATSX`).
-const SP_STATSX: c_int = 50;
+pub(crate) const SP_STATSX: c_int = 50;
 /// Screen y of the stats area in single-player view (matches C `SP_STATSY`).
-const SP_STATSY: c_int = 50;
+pub(crate) const SP_STATSY: c_int = 50;
 /// Screen x of the time display in single-player view (matches C `SP_TIMEX`).
-const SP_TIMEX: c_int = 16;
+pub(crate) const SP_TIMEX: c_int = 16;
 /// Screen y of the time display in single-player view (matches C `SP_TIMEY`).
-const SP_TIMEY: c_int = SCREENHEIGHT - 32;
+pub(crate) const SP_TIMEY: c_int = SCREENHEIGHT - 32;
 
 /// Screen y of the stats header row in netgame view (matches C `NG_STATSY`).
 const NG_STATSY: c_int = 50;
@@ -82,7 +82,7 @@ const DM_MATRIXX: c_int = 42;
 /// Screen y of the frag matrix top in deathmatch view (matches C `DM_MATRIXY`).
 const DM_MATRIXY: c_int = 68;
 /// Horizontal spacing between columns in the deathmatch frag matrix (matches C `DM_SPACINGX`).
-const DM_SPACINGX: c_int = 40;
+pub(crate) const DM_SPACINGX: c_int = 40;
 /// Screen x of the "Totals" column in deathmatch view (matches C `DM_TOTALSX`).
 const DM_TOTALSX: c_int = 269;
 /// Screen x of the "Killers" label in deathmatch view (matches C `DM_KILLERSX`).
@@ -95,7 +95,7 @@ const DM_VICTIMSX: c_int = 5;
 const DM_VICTIMSY: c_int = 50;
 
 /// Number of seconds (in `TICRATE` units) the "Show Next Location" map is displayed (matches C `SHOWNEXTLOCDELAY`).
-const SHOWNEXTLOCDELAY: c_int = 4;
+pub(crate) const SHOWNEXTLOCDELAY: c_int = 4;
 
 // ---------------------------------------------------------------------------
 // Types that must match C layout (g_game.c is still C)

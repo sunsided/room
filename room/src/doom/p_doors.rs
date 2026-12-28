@@ -24,10 +24,10 @@ use crate::doom::s_sound::S_StartSound;
 use crate::doom::z_zone::{Z_Malloc, PU_LEVSPEC};
 
 /// Movement speed for normal vertical doors (in fixed-point units per tic).
-const VDOORSPEED: fixed_t = FRACUNIT * 2;
+pub(crate) const VDOORSPEED: fixed_t = FRACUNIT * 2;
 
 /// Number of tics a normal door waits at the top before closing (`VDOORWAIT` in C).
-const VDOORWAIT: c_int = 150;
+pub(crate) const VDOORWAIT: c_int = 150;
 
 // vldoor_e enum values
 /// Normal raise-and-wait door: opens, waits `VDOORWAIT` tics, then closes.

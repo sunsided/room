@@ -28,10 +28,10 @@ use crate::i_error;
 
 /// Bonus-count increment added to `player.bonuscount` on most pickups,
 /// causing a brief gold screen-flash. Matches `BONUSADD` in `p_inter.c`.
-const BONUSADD: c_int = 6;
+pub(crate) const BONUSADD: c_int = 6;
 
 /// Number of distinct ammo types (clip, shell, cell, missile).
-const NUMAMMO: usize = 4;
+pub(crate) const NUMAMMO: usize = 4;
 
 /// Maximum health for normal health items; over-100 bonuses use
 /// `DEH_DEFAULT_MAX_HEALTH` instead.

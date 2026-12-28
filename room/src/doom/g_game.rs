@@ -185,6 +185,12 @@ const MAX_MOUSE_BUTTONS: usize = 8;
 const MAX_JOY_BUTTONS: usize = 20;
 /// End-of-stream sentinel byte written at the tail of every demo `.lmp`.
 const DEMOMARKER: byte = 0x80;
+/// Tics for which a held turn key turns slowly.
+pub(crate) const SLOWTURNTICS: c_int = 6;
+/// Forward speed above which a player is reported as using turbo.
+pub(crate) const TURBOTHRESHOLD: c_int = 0x32;
+/// Number of player corpses that stay in the level.
+pub(crate) const BODYQUESIZE: usize = 32;
 /// Ammo-type index for the clip (bullets) ammo class.
 const am_clip: usize = 0;
 /// `MT_TFOG` mobj type index - teleport fog spawned at player respawn spots.
@@ -518,7 +524,7 @@ pub static mut forwardmove: [fixed_t; 2] = [0x19, 0x32];
 pub static mut sidemove: [fixed_t; 2] = [0x18, 0x28];
 
 /// Turn-speed table: `[normal=640, fast=1280, slow=320]` (BAM units per tic).
-/// The "slow" entry is selected for the first `SLOWTURNTICS` (6) of held input.
+/// The "slow" entry is selected for the first `SLOWTURNTICS` of held input.
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
 pub static mut angleturn: [fixed_t; 3] = [640, 1280, 320];
@@ -571,11 +577,11 @@ pub static mut cpars: [c_int; 32] = [
     240, 150, 180, 150, 150, 300, 330, 420, 300, 180, 120, 30,
 ];
 
-/// Circular queue of `BODYQUESIZE=32` recent player corpses; the oldest is
+/// Circular queue of `BODYQUESIZE` recent player corpses; the oldest is
 /// removed when the queue wraps (see `G_CheckSpot`).
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
-pub static mut bodyque: [*mut mobj_t; 32] = [ptr::null_mut(); 32];
+pub static mut bodyque: [*mut mobj_t; BODYQUESIZE] = [ptr::null_mut(); BODYQUESIZE];
 
 // ---------------------------------------------------------------------------
 // Module-private statics
@@ -975,7 +981,11 @@ pub unsafe extern "C" fn G_BuildTiccmd(cmd: *mut TiccmdT, maketic: c_int) {
         TURNHELD = 0;
     }
 
-    let tspeed = if TURNHELD < 6 { 2usize } else { speed };
+    let tspeed = if TURNHELD < SLOWTURNTICS {
+        2usize
+    } else {
+        speed
+    };
 
     if strafe {
         if GAMEKEYDOWN[key_right as usize] != 0 {
@@ -1495,7 +1505,7 @@ pub unsafe extern "C" fn G_Ticker() {
             }
 
             // Turbo detection
-            if (*cmd).forwardmove > 0x32 {
+            if c_int::from((*cmd).forwardmove) > TURBOTHRESHOLD {
                 turbodetected[i] = 1;
             }
 
@@ -1727,10 +1737,10 @@ pub unsafe extern "C" fn G_CheckSpot(playernum: c_int, mthing: *mut mapthing_t) 
     }
 
     // Flush old corpse
-    if bodyqueslot >= 32 {
-        P_RemoveMobj(bodyque[(bodyqueslot % 32) as usize]);
+    if bodyqueslot >= BODYQUESIZE as c_int {
+        P_RemoveMobj(bodyque[bodyqueslot as usize % BODYQUESIZE]);
     }
-    bodyque[(bodyqueslot % 32) as usize] = players[playernum as usize].mo as *mut mobj_t;
+    bodyque[bodyqueslot as usize % BODYQUESIZE] = players[playernum as usize].mo as *mut mobj_t;
     bodyqueslot += 1;
 
     // Spawn teleport fog

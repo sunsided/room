@@ -32,11 +32,11 @@ use crate::i_error;
 /// Individual platform types multiply or divide this value:
 /// `downWaitUpStay` uses `PLATSPEED * 4`, `blazeDWUS` uses `PLATSPEED * 8`,
 /// and `raiseAndChange`/`raiseToNearestAndChange` use `PLATSPEED / 2`.
-const PLATSPEED: fixed_t = FRACUNIT;
+pub(crate) const PLATSPEED: fixed_t = FRACUNIT;
 
 /// Unitless platform wait count; multiplied by `TICRATE` at call sites to give
 /// the actual wait duration in tics (3 × 35 = 105 tics ≈ 3 s at 35 Hz).
-const PLATWAIT: c_int = 3;
+pub(crate) const PLATWAIT: c_int = 3;
 
 /// Maximum number of simultaneously active platform thinkers.
 ///

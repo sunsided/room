@@ -14,6 +14,44 @@ use crate::doom::c_tests::harness::C_GLOBAL_LOCK;
 use crate::doom::i_video::{SCREENHEIGHT, SCREENWIDTH};
 
 // ---------------------------------------------------------------------------
+// Screen / renderer constants
+// ---------------------------------------------------------------------------
+
+/// `SCREENWIDTH` is the vanilla Doom horizontal resolution (320 pixels).
+#[test]
+fn screenwidth_is_320() {
+    assert_eq!(SCREENWIDTH, 320);
+}
+
+/// `SCREENHEIGHT` is the vanilla Doom vertical resolution (200 pixels).
+#[test]
+fn screenheight_is_200() {
+    assert_eq!(SCREENHEIGHT, 200);
+}
+
+/// `SBARHEIGHT` is the status-bar pixel height (32 rows reserved at the bottom).
+#[test]
+fn sbarheight_is_32() {
+    assert_eq!(c_ffi::SBARHEIGHT, 32);
+}
+
+// ---------------------------------------------------------------------------
+// Fuzz / spectre effect constants
+// ---------------------------------------------------------------------------
+
+/// `FUZZTABLE = 50`: the fuzz/spectre effect cycles through 50 row offsets.
+#[test]
+fn fuzztable_size() {
+    assert_eq!(c_ffi::FUZZTABLE, 50);
+}
+
+/// `FUZZOFF` equals `SCREENWIDTH`: one screen row's worth of column stride.
+#[test]
+fn fuzzoff_equals_screenwidth() {
+    assert_eq!(c_ffi::FUZZOFF, SCREENWIDTH);
+}
+
+// ---------------------------------------------------------------------------
 // fuzzoffset table — exact values from r_draw.c
 //
 // The 50-entry table determines which adjacent column is sampled for each
@@ -27,6 +65,29 @@ const EXPECTED_FUZZ: [c_int; 50] = [
     -320, -320, -320, 320, -320, -320, 320, 320, 320, 320, -320, 320, -320, 320, 320, -320, -320,
     320, 320, -320, -320, -320, -320, 320, 320, 320, 320, -320, 320, 320, -320, 320,
 ];
+
+/// `fuzzoffset[]` must contain exactly `FUZZTABLE` (50) entries.
+#[test]
+fn fuzzoffset_length() {
+    unsafe {
+        assert_eq!(c_ffi::fuzzoffset.len(), c_ffi::FUZZTABLE);
+    }
+}
+
+/// Every `fuzzoffset` entry is either +FUZZOFF or -FUZZOFF (one column to
+/// the right or left).
+#[test]
+fn fuzzoffset_all_values_are_plus_or_minus_fuzzoff() {
+    unsafe {
+        for (i, &v) in c_ffi::fuzzoffset.iter().enumerate() {
+            assert!(
+                v == c_ffi::FUZZOFF || v == -c_ffi::FUZZOFF,
+                "fuzzoffset[{i}] = {v}; expected ±{foff}",
+                foff = c_ffi::FUZZOFF,
+            );
+        }
+    }
+}
 
 /// Each `fuzzoffset` entry matches the verbatim value from r_draw.c, in order.
 #[test]

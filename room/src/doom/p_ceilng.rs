@@ -25,7 +25,7 @@ use crate::doom::z_zone::{Z_Malloc, PU_LEVSPEC};
 ///
 /// Crusher ceilings slow to `CEILSPEED / 8` when they hit something, and fast
 /// crushers move at `CEILSPEED * 2`.  Matches `CEILSPEED` in `p_ceilng.c`.
-const CEILSPEED: fixed_t = FRACUNIT;
+pub(crate) const CEILSPEED: fixed_t = FRACUNIT;
 
 /// Maximum number of simultaneously active ceiling movers.
 ///

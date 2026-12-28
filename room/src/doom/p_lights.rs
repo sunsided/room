@@ -16,10 +16,10 @@ use crate::doom::p_tick::{thinker_t, P_AddThinker};
 use crate::doom::z_zone::{Z_Malloc, PU_LEVSPEC};
 
 /// Light change applied each step of the glow oscillation (light units per tic).
-const GLOWSPEED: c_int = 8;
+pub(crate) const GLOWSPEED: c_int = 8;
 
 /// Duration of the bright phase for strobe lights, in tics.
-const STROBEBRIGHT: c_int = 5;
+pub(crate) const STROBEBRIGHT: c_int = 5;
 
 /// Dark-phase duration for fast strobe lights, in tics (`FASTDARK` in C).
 pub const FASTDARK: c_int = 15;

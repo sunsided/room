@@ -2107,6 +2107,11 @@ mod tests {
 
     static LOCK: Mutex<()> = Mutex::new(());
 
+    #[test]
+    fn save_string_size() {
+        assert_eq!(SAVESTRINGSIZE, 24);
+    }
+
     /// Runs `f` with `save_stream` pointed at an in-memory buffer backed by
     /// `data`, then restores the original stream and error globals on exit.
     unsafe fn with_mem_stream<F: FnOnce()>(data: &mut [u8], f: F) {
