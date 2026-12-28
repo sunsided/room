@@ -48,10 +48,10 @@ jobs:
             libasound2-dev
 
       - name: Build (includes C compilation via FFI)
-        run: cargo build --workspace --locked --exclude c2rust-intermediate
+        run: cargo build --workspace --locked
 
       - name: Run tests
-        run: cargo test --workspace --locked --exclude c2rust-intermediate
+        run: cargo test --workspace --locked
         env:
           RUST_LOG: info
 

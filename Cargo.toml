@@ -1,8 +1,9 @@
 [workspace]
 default-members = ["doomgeneric-sys", "room"]
 members = [
-    "c2rust-intermediate",
     "doomgeneric-sys",
     "room",
 ]
+# Generated on demand by tools/c2rust-transpile.sh, not checked in.
+exclude = ["c2rust-intermediate"]
 resolver = "2"
