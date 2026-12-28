@@ -7,8 +7,9 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
-use crate::doom::p_floor::{result_crushed, result_pastdest};
+use crate::doom::p_floor::MoveResult;
 use crate::doom::sounds::Sfx;
+use crate::types::c_enum;
 use std::ffi::c_void;
 use std::os::raw::c_int;
 
@@ -33,21 +34,23 @@ pub(crate) const CEILSPEED: fixed_t = FRACUNIT;
 /// [`P_AddActiveCeiling`] silently discards new ceilings.
 pub const MAXCEILINGS: usize = 30;
 
-// result_e enum values returned by T_MovePlane.
-
-// ceiling_e enum values — ceiling mover types.
-/// Lower ceiling until it reaches the floor height of the sector.
-const lowerToFloor: c_int = 0;
-/// Raise ceiling to the highest surrounding ceiling height.
-pub(crate) const raiseToHighest: c_int = 1;
-/// Lower ceiling to 8 units above the floor, crushing things in the way.
-pub(crate) const lowerAndCrush: c_int = 2;
-/// Crusher that bounces between floor+8 and its original height; normal speed.
-pub(crate) const crushAndRaise: c_int = 3;
-/// Crusher that bounces at twice the normal speed.
-pub(crate) const fastCrushAndRaise: c_int = 4;
-/// Like [`crushAndRaise`] but does not play the movement sound each tic.
-pub(crate) const silentCrushAndRaise: c_int = 5;
+c_enum! {
+    /// Kinds of moving ceilings (`ceiling_e` in `p_spec.h`).
+    pub enum CeilingKind {
+        /// Lower ceiling until it reaches the floor height of the sector.
+        LowerToFloor,
+        /// Raise ceiling to the highest surrounding ceiling height.
+        RaiseToHighest,
+        /// Lower ceiling to 8 units above the floor, crushing things in the way.
+        LowerAndCrush,
+        /// Crusher that bounces between floor+8 and its original height; normal speed.
+        CrushAndRaise,
+        /// Crusher that bounces at twice the normal speed.
+        FastCrushAndRaise,
+        /// Like [`CeilingKind::CrushAndRaise`] but does not play the movement sound each tic.
+        SilentCrushAndRaise,
+    }
+}
 
 /// Per-sector thinker for an active ceiling mover.
 ///
@@ -64,7 +67,7 @@ pub struct ceiling_t {
     /// Thinker header — must be at offset 0.
     pub thinker: thinker_t,
     /// Ceiling type (one of the `ceiling_e` integer constants).
-    pub r#type: c_int,
+    pub r#type: CeilingKind,
     _pad0: [u8; 4],
     /// The sector whose ceiling this thinker is moving.
     pub sector: *mut sector_t,
@@ -113,13 +116,13 @@ pub static mut activeceilings: [*mut ceiling_t; MAXCEILINGS] = [std::ptr::null_m
 ///
 /// - `direction == 0`: in stasis, nothing happens.
 /// - `direction == 1` (up): moves towards `topheight` without crushing. At the
-///   top, `raiseToHighest` is removed and the crusher types turn downward.
+///   top, `CeilingKind::RaiseToHighest` is removed and the crusher types turn downward.
 /// - `direction == -1` (down): moves towards `bottomheight`. At the bottom,
-///   the crusher types turn upward (all but `fastCrushAndRaise` also get their
-///   normal speed back) and `lowerAndCrush` / `lowerToFloor` are removed. When
+///   the crusher types turn upward (all but `CeilingKind::FastCrushAndRaise` also get their
+///   normal speed back) and `CeilingKind::LowerAndCrush` / `CeilingKind::LowerToFloor` are removed. When
 ///   something is being crushed, all slow types drop to `CEILSPEED / 8`.
 ///
-/// Every 8 tics a movement sound is played, except for `silentCrushAndRaise`,
+/// Every 8 tics a movement sound is played, except for `CeilingKind::SilentCrushAndRaise`,
 /// which only plays a stop sound at each end.
 ///
 /// Corresponds to `T_MoveCeiling` in `p_ceilng.c`.
@@ -151,30 +154,36 @@ pub unsafe extern "C" fn T_MoveCeiling(ceiling: *mut ceiling_t) {
         direction,
     );
 
-    if (leveltime & 7) == 0 && ceilingtype != silentCrushAndRaise {
+    if (leveltime & 7) == 0 && ceilingtype != CeilingKind::SilentCrushAndRaise {
         S_StartSound(soundorg, Sfx::Stnmov as c_int);
     }
 
-    if res == result_pastdest {
+    if res == MoveResult::PastDest {
         match ceilingtype {
-            silentCrushAndRaise | crushAndRaise | fastCrushAndRaise => {
-                if ceilingtype == silentCrushAndRaise {
+            CeilingKind::SilentCrushAndRaise
+            | CeilingKind::CrushAndRaise
+            | CeilingKind::FastCrushAndRaise => {
+                if ceilingtype == CeilingKind::SilentCrushAndRaise {
                     S_StartSound(soundorg, Sfx::Pstop as c_int);
                 }
-                if !up && ceilingtype != fastCrushAndRaise {
+                if !up && ceilingtype != CeilingKind::FastCrushAndRaise {
                     (*ceiling).speed = CEILSPEED;
                 }
                 (*ceiling).direction = -direction;
             }
-            raiseToHighest if up => P_RemoveActiveCeiling(ceiling),
-            lowerAndCrush | lowerToFloor if !up => P_RemoveActiveCeiling(ceiling),
+            CeilingKind::RaiseToHighest if up => P_RemoveActiveCeiling(ceiling),
+            CeilingKind::LowerAndCrush | CeilingKind::LowerToFloor if !up => {
+                P_RemoveActiveCeiling(ceiling)
+            }
             _ => {}
         }
-    } else if res == result_crushed
+    } else if res == MoveResult::Crushed
         && !up
         && matches!(
             ceilingtype,
-            silentCrushAndRaise | crushAndRaise | lowerAndCrush
+            CeilingKind::SilentCrushAndRaise
+                | CeilingKind::CrushAndRaise
+                | CeilingKind::LowerAndCrush
         )
     {
         (*ceiling).speed = CEILSPEED / 8;
@@ -183,8 +192,8 @@ pub unsafe extern "C" fn T_MoveCeiling(ceiling: *mut ceiling_t) {
 
 /// Activate a ceiling mover on every sector whose tag matches `line->tag`.
 ///
-/// For crusher types (`fastCrushAndRaise`, `silentCrushAndRaise`,
-/// `crushAndRaise`), first reactivates any in-stasis ceilings with the same
+/// For crusher types (`CeilingKind::FastCrushAndRaise`, `CeilingKind::SilentCrushAndRaise`,
+/// `CeilingKind::CrushAndRaise`), first reactivates any in-stasis ceilings with the same
 /// tag via [`P_ActivateInStasisCeiling`].
 ///
 /// For each eligible sector (no existing special data):
@@ -202,13 +211,15 @@ pub unsafe extern "C" fn T_MoveCeiling(ceiling: *mut ceiling_t) {
 /// `line` must be a valid, non-null pointer.  The global `sectors` array must
 /// be initialised for the current level.
 #[no_mangle]
-pub unsafe extern "C" fn EV_DoCeiling(line: *mut line_t, ceilingtype: c_int) -> c_int {
+pub unsafe extern "C" fn EV_DoCeiling(line: *mut line_t, ceilingtype: CeilingKind) -> c_int {
     let mut secnum: c_int = -1;
     let mut rtn: c_int = 0;
 
     // Reactivate in-stasis ceilings for certain types.
     match ceilingtype {
-        x if x == fastCrushAndRaise || x == silentCrushAndRaise || x == crushAndRaise => {
+        CeilingKind::FastCrushAndRaise
+        | CeilingKind::SilentCrushAndRaise
+        | CeilingKind::CrushAndRaise => {
             P_ActivateInStasisCeiling(line);
         }
         _ => {}
@@ -240,31 +251,35 @@ pub unsafe extern "C" fn EV_DoCeiling(line: *mut line_t, ceilingtype: c_int) -> 
         (*ceiling).crush = 0;
 
         match ceilingtype {
-            x if x == fastCrushAndRaise => {
+            CeilingKind::FastCrushAndRaise => {
                 (*ceiling).crush = 1;
                 (*ceiling).topheight = (*sec).ceilingheight;
                 (*ceiling).bottomheight = (*sec).floorheight + (8 * FRACUNIT);
                 (*ceiling).direction = -1;
                 (*ceiling).speed = CEILSPEED * 2;
             }
-            silentCrushAndRaise | crushAndRaise | lowerAndCrush | lowerToFloor => {
-                if ceilingtype == silentCrushAndRaise || ceilingtype == crushAndRaise {
+            CeilingKind::SilentCrushAndRaise
+            | CeilingKind::CrushAndRaise
+            | CeilingKind::LowerAndCrush
+            | CeilingKind::LowerToFloor => {
+                if ceilingtype == CeilingKind::SilentCrushAndRaise
+                    || ceilingtype == CeilingKind::CrushAndRaise
+                {
                     (*ceiling).crush = 1;
                     (*ceiling).topheight = (*sec).ceilingheight;
                 }
                 (*ceiling).bottomheight = (*sec).floorheight;
-                if ceilingtype != lowerToFloor {
+                if ceilingtype != CeilingKind::LowerToFloor {
                     (*ceiling).bottomheight += 8 * FRACUNIT;
                 }
                 (*ceiling).direction = -1;
                 (*ceiling).speed = CEILSPEED;
             }
-            x if x == raiseToHighest => {
+            CeilingKind::RaiseToHighest => {
                 (*ceiling).topheight = P_FindHighestCeilingSurrounding(sec);
                 (*ceiling).direction = 1;
                 (*ceiling).speed = CEILSPEED;
             }
-            _ => {}
         }
 
         (*ceiling).tag = (*sec).tag as c_int;

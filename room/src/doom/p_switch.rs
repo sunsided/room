@@ -9,24 +9,19 @@
 
 use crate::doom::c_ffi::mobj_t;
 use crate::doom::c_ffi::LinedefFlag;
-use crate::doom::p_doors::{
-    vld_blazeClose, vld_blazeOpen, vld_blazeRaise, vld_close, vld_normal, vld_open,
-};
-use crate::doom::p_floor::{
-    floor_lowerFloor, floor_lowerFloorToLowest, floor_raiseFloor, floor_raiseFloor512,
-    floor_raiseFloorCrush, floor_raiseFloorToNearest, floor_raiseFloorTurbo, floor_turboLower,
-    stair_build8, stair_turbo16,
-};
+use crate::doom::p_doors::DoorKind;
+use crate::doom::p_floor::{FloorKind, StairKind};
 use crate::doom::sounds::Sfx;
+use crate::types::c_enum;
 use std::ffi::{c_char, c_int, c_void};
 use std::os::raw::c_short;
 
 use crate::doom::c_ffi::line_t;
 use crate::doom::d_mode;
-use crate::doom::p_ceilng::EV_DoCeiling;
+use crate::doom::p_ceilng::{CeilingKind, EV_DoCeiling};
 use crate::doom::p_floor::{EV_BuildStairs, EV_DoFloor};
 use crate::doom::p_lights::EV_LightTurnOn;
-use crate::doom::p_plats::EV_DoPlat;
+use crate::doom::p_plats::{EV_DoPlat, PlatKind};
 use crate::i_error;
 
 // ---------------------------------------------------------------------------
@@ -45,44 +40,17 @@ pub const MAXBUTTONS: usize = 16;
 /// Matches `BUTTONTIME` in `p_switch.c`.
 pub const BUTTONTIME: c_int = 35;
 
-// bwhere_e values — which sidedef texture slot the switch occupies.
-
-/// Switch is on the upper sidedef texture.
-const top: c_int = 0;
-
-/// Switch is on the middle sidedef texture.
-const middle: c_int = 1;
-
-/// Switch is on the lower sidedef texture.
-const bottom: c_int = 2;
-
-// vldoor_e values — door movement type passed to `EV_DoDoor` / `EV_VerticalDoor`.
-
-// floor_e values — floor movement type passed to `EV_DoFloor`.
-
-// ceiling_e values — ceiling movement type passed to `EV_DoCeiling`.
-
-/// Lower ceiling to the floor.
-const ceiling_lowerToFloor: c_int = 0;
-
-/// Crush-and-raise: ceiling lowers, crushes, then rises repeatedly.
-const ceiling_crushAndRaise: c_int = 3;
-
-// plattype_e values — platform movement type passed to `EV_DoPlat`.
-
-/// Platform lowers, waits, then rises and stays.
-const plat_downWaitUpStay: c_int = 1;
-
-/// Raise platform and change its texture to match the neighboring floor.
-const plat_raiseAndChange: c_int = 2;
-
-/// Raise platform to the nearest higher floor and change texture.
-const plat_raiseToNearestAndChange: c_int = 3;
-
-/// Blazing `downWaitUpStay` platform (high-speed version).
-const plat_blazeDWUS: c_int = 4;
-
-// stair_e values — stair build type passed to `EV_BuildStairs`.
+c_enum! {
+    /// The wall texture that holds a switch (`bwhere_e` in `p_spec.h`).
+    pub enum ButtonWhere {
+        /// Switch is on the upper sidedef texture.
+        Top,
+        /// Switch is on the middle sidedef texture.
+        Middle,
+        /// Switch is on the lower sidedef texture.
+        Bottom,
+    }
+}
 
 // ---------------------------------------------------------------------------
 // Types
@@ -99,8 +67,8 @@ const plat_blazeDWUS: c_int = 4;
 pub struct button_t {
     /// Pointer to the linedef whose switch texture was activated.
     pub line: *mut line_t,
-    /// Which sidedef texture slot the button lives in (`top`, `middle`, or `bottom`).
-    pub where_: c_int,
+    /// Which sidedef texture slot the button lives in (`ButtonWhere::Top`, `ButtonWhere::Middle`, or `ButtonWhere::Bottom`).
+    pub where_: ButtonWhere,
     /// Texture number to restore when `btimer` expires.
     pub btexture: c_int,
     /// Remaining tics before the button resets; `0` means this slot is free.
@@ -378,7 +346,7 @@ pub static mut numswitches: c_int = 0;
 #[no_mangle]
 pub static mut buttonlist: [button_t; MAXBUTTONS] = [button_t {
     line: std::ptr::null_mut(),
-    where_: 0,
+    where_: ButtonWhere::Top,
     btexture: 0,
     btimer: 0,
     _pad: [0; 4],
@@ -448,8 +416,8 @@ pub extern "C" fn P_InitSwitchList() {
 /// the first free slot (`btimer == 0`) is filled.  If no slot is available
 /// `I_Error` is called.
 ///
-/// - `w` — which sidedef texture the button occupies (`top`, `middle`, or
-///   `bottom`).
+/// - `w` — which sidedef texture the button occupies (`ButtonWhere::Top`, `ButtonWhere::Middle`, or
+///   `ButtonWhere::Bottom`).
 /// - `texture` — original texture number to restore on expiry.
 /// - `time` — countdown in tics; typically `BUTTONTIME` (35).
 ///
@@ -458,7 +426,12 @@ pub extern "C" fn P_InitSwitchList() {
 /// `line` must be a valid, non-null pointer to a live `line_t`.
 /// `buttonlist` must only be accessed from the game-logic thread.
 #[no_mangle]
-pub unsafe extern "C" fn P_StartButton(line: *mut line_t, w: c_int, texture: c_int, time: c_int) {
+pub unsafe extern "C" fn P_StartButton(
+    line: *mut line_t,
+    w: ButtonWhere,
+    texture: c_int,
+    time: c_int,
+) {
     // See if button is already pressed
     for i in 0..MAXBUTTONS {
         if buttonlist[i].btimer != 0 && buttonlist[i].line == line {
@@ -524,21 +497,21 @@ pub unsafe extern "C" fn P_ChangeSwitchTexture(line: *mut line_t, useAgain: c_in
             S_StartSound(buttonlist[0].soundorg, sound);
             (*sides.offset(sidenum)).toptexture = switchlist[i ^ 1] as c_short;
             if useAgain != 0 {
-                P_StartButton(line, top, switchlist[i], BUTTONTIME);
+                P_StartButton(line, ButtonWhere::Top, switchlist[i], BUTTONTIME);
             }
             return;
         } else if switchlist[i] == texMid as c_int {
             S_StartSound(buttonlist[0].soundorg, sound);
             (*sides.offset(sidenum)).midtexture = switchlist[i ^ 1] as c_short;
             if useAgain != 0 {
-                P_StartButton(line, middle, switchlist[i], BUTTONTIME);
+                P_StartButton(line, ButtonWhere::Middle, switchlist[i], BUTTONTIME);
             }
             return;
         } else if switchlist[i] == texBot as c_int {
             S_StartSound(buttonlist[0].soundorg, sound);
             (*sides.offset(sidenum)).bottomtexture = switchlist[i ^ 1] as c_short;
             if useAgain != 0 {
-                P_StartButton(line, bottom, switchlist[i], BUTTONTIME);
+                P_StartButton(line, ButtonWhere::Bottom, switchlist[i], BUTTONTIME);
             }
             return;
         }
@@ -614,7 +587,7 @@ pub unsafe extern "C" fn P_UseSpecialLine(
         }
 
         // SWITCHES
-        7 if EV_BuildStairs(line, stair_build8) != 0 => {
+        7 if EV_BuildStairs(line, StairKind::Build8) != 0 => {
             P_ChangeSwitchTexture(line, 0);
         }
         9 if EV_DoDonut(line) != 0 => {
@@ -624,139 +597,141 @@ pub unsafe extern "C" fn P_UseSpecialLine(
             P_ChangeSwitchTexture(line, 0);
             G_ExitLevel();
         }
-        14 if EV_DoPlat(line, plat_raiseAndChange, 32) != 0 => {
+        14 if EV_DoPlat(line, PlatKind::RaiseAndChange, 32) != 0 => {
             P_ChangeSwitchTexture(line, 0);
         }
-        15 if EV_DoPlat(line, plat_raiseAndChange, 24) != 0 => {
+        15 if EV_DoPlat(line, PlatKind::RaiseAndChange, 24) != 0 => {
             P_ChangeSwitchTexture(line, 0);
         }
-        18 if EV_DoFloor(line, floor_raiseFloorToNearest) != 0 => {
+        18 if EV_DoFloor(line, FloorKind::RaiseFloorToNearest) != 0 => {
             P_ChangeSwitchTexture(line, 0);
         }
-        20 if EV_DoPlat(line, plat_raiseToNearestAndChange, 0) != 0 => {
+        20 if EV_DoPlat(line, PlatKind::RaiseToNearestAndChange, 0) != 0 => {
             P_ChangeSwitchTexture(line, 0);
         }
-        21 if EV_DoPlat(line, plat_downWaitUpStay, 0) != 0 => {
+        21 if EV_DoPlat(line, PlatKind::DownWaitUpStay, 0) != 0 => {
             P_ChangeSwitchTexture(line, 0);
         }
-        23 if EV_DoFloor(line, floor_lowerFloorToLowest) != 0 => {
+        23 if EV_DoFloor(line, FloorKind::LowerFloorToLowest) != 0 => {
             P_ChangeSwitchTexture(line, 0);
         }
-        29 if EV_DoDoor(line, vld_normal) != 0 => {
+        29 if EV_DoDoor(line, DoorKind::Normal) != 0 => {
             P_ChangeSwitchTexture(line, 0);
         }
-        41 if EV_DoCeiling(line, ceiling_lowerToFloor) != 0 => {
+        41 if EV_DoCeiling(line, CeilingKind::LowerToFloor) != 0 => {
             P_ChangeSwitchTexture(line, 0);
         }
-        71 if EV_DoFloor(line, floor_turboLower) != 0 => {
+        71 if EV_DoFloor(line, FloorKind::TurboLower) != 0 => {
             P_ChangeSwitchTexture(line, 0);
         }
-        49 if EV_DoCeiling(line, ceiling_crushAndRaise) != 0 => {
+        49 if EV_DoCeiling(line, CeilingKind::CrushAndRaise) != 0 => {
             P_ChangeSwitchTexture(line, 0);
         }
-        50 if EV_DoDoor(line, vld_close) != 0 => {
+        50 if EV_DoDoor(line, DoorKind::Close) != 0 => {
             P_ChangeSwitchTexture(line, 0);
         }
         51 => {
             P_ChangeSwitchTexture(line, 0);
             G_SecretExitLevel();
         }
-        55 if EV_DoFloor(line, floor_raiseFloorCrush) != 0 => {
+        55 if EV_DoFloor(line, FloorKind::RaiseFloorCrush) != 0 => {
             P_ChangeSwitchTexture(line, 0);
         }
-        101 if EV_DoFloor(line, floor_raiseFloor) != 0 => {
+        101 if EV_DoFloor(line, FloorKind::RaiseFloor) != 0 => {
             P_ChangeSwitchTexture(line, 0);
         }
-        102 if EV_DoFloor(line, floor_lowerFloor) != 0 => {
+        102 if EV_DoFloor(line, FloorKind::LowerFloor) != 0 => {
             P_ChangeSwitchTexture(line, 0);
         }
-        103 if EV_DoDoor(line, vld_open) != 0 => {
+        103 if EV_DoDoor(line, DoorKind::Open) != 0 => {
             P_ChangeSwitchTexture(line, 0);
         }
-        111 if EV_DoDoor(line, vld_blazeRaise) != 0 => {
+        111 if EV_DoDoor(line, DoorKind::BlazeRaise) != 0 => {
             P_ChangeSwitchTexture(line, 0);
         }
-        112 if EV_DoDoor(line, vld_blazeOpen) != 0 => {
+        112 if EV_DoDoor(line, DoorKind::BlazeOpen) != 0 => {
             P_ChangeSwitchTexture(line, 0);
         }
-        113 if EV_DoDoor(line, vld_blazeClose) != 0 => {
+        113 if EV_DoDoor(line, DoorKind::BlazeClose) != 0 => {
             P_ChangeSwitchTexture(line, 0);
         }
-        122 if EV_DoPlat(line, plat_blazeDWUS, 0) != 0 => {
+        122 if EV_DoPlat(line, PlatKind::BlazeDownWaitUpStay, 0) != 0 => {
             P_ChangeSwitchTexture(line, 0);
         }
-        127 if EV_BuildStairs(line, stair_turbo16) != 0 => {
+        127 if EV_BuildStairs(line, StairKind::Turbo16) != 0 => {
             P_ChangeSwitchTexture(line, 0);
         }
-        131 if EV_DoFloor(line, floor_raiseFloorTurbo) != 0 => {
+        131 if EV_DoFloor(line, FloorKind::RaiseFloorTurbo) != 0 => {
             P_ChangeSwitchTexture(line, 0);
         }
-        133 | 135 | 137 if EV_DoLockedDoor(line, vld_blazeOpen, thing as *mut mobj_t) != 0 => {
+        133 | 135 | 137
+            if EV_DoLockedDoor(line, DoorKind::BlazeOpen, thing as *mut mobj_t) != 0 =>
+        {
             P_ChangeSwitchTexture(line, 0);
         }
-        140 if EV_DoFloor(line, floor_raiseFloor512) != 0 => {
+        140 if EV_DoFloor(line, FloorKind::RaiseFloor512) != 0 => {
             P_ChangeSwitchTexture(line, 0);
         }
 
         // BUTTONS
-        42 if EV_DoDoor(line, vld_close) != 0 => {
+        42 if EV_DoDoor(line, DoorKind::Close) != 0 => {
             P_ChangeSwitchTexture(line, 1);
         }
-        43 if EV_DoCeiling(line, ceiling_lowerToFloor) != 0 => {
+        43 if EV_DoCeiling(line, CeilingKind::LowerToFloor) != 0 => {
             P_ChangeSwitchTexture(line, 1);
         }
-        45 if EV_DoFloor(line, floor_lowerFloor) != 0 => {
+        45 if EV_DoFloor(line, FloorKind::LowerFloor) != 0 => {
             P_ChangeSwitchTexture(line, 1);
         }
-        60 if EV_DoFloor(line, floor_lowerFloorToLowest) != 0 => {
+        60 if EV_DoFloor(line, FloorKind::LowerFloorToLowest) != 0 => {
             P_ChangeSwitchTexture(line, 1);
         }
-        61 if EV_DoDoor(line, vld_open) != 0 => {
+        61 if EV_DoDoor(line, DoorKind::Open) != 0 => {
             P_ChangeSwitchTexture(line, 1);
         }
-        62 if EV_DoPlat(line, plat_downWaitUpStay, 1) != 0 => {
+        62 if EV_DoPlat(line, PlatKind::DownWaitUpStay, 1) != 0 => {
             P_ChangeSwitchTexture(line, 1);
         }
-        63 if EV_DoDoor(line, vld_normal) != 0 => {
+        63 if EV_DoDoor(line, DoorKind::Normal) != 0 => {
             P_ChangeSwitchTexture(line, 1);
         }
-        64 if EV_DoFloor(line, floor_raiseFloor) != 0 => {
+        64 if EV_DoFloor(line, FloorKind::RaiseFloor) != 0 => {
             P_ChangeSwitchTexture(line, 1);
         }
-        66 if EV_DoPlat(line, plat_raiseAndChange, 24) != 0 => {
+        66 if EV_DoPlat(line, PlatKind::RaiseAndChange, 24) != 0 => {
             P_ChangeSwitchTexture(line, 1);
         }
-        67 if EV_DoPlat(line, plat_raiseAndChange, 32) != 0 => {
+        67 if EV_DoPlat(line, PlatKind::RaiseAndChange, 32) != 0 => {
             P_ChangeSwitchTexture(line, 1);
         }
-        65 if EV_DoFloor(line, floor_raiseFloorCrush) != 0 => {
+        65 if EV_DoFloor(line, FloorKind::RaiseFloorCrush) != 0 => {
             P_ChangeSwitchTexture(line, 1);
         }
-        68 if EV_DoPlat(line, plat_raiseToNearestAndChange, 0) != 0 => {
+        68 if EV_DoPlat(line, PlatKind::RaiseToNearestAndChange, 0) != 0 => {
             P_ChangeSwitchTexture(line, 1);
         }
-        69 if EV_DoFloor(line, floor_raiseFloorToNearest) != 0 => {
+        69 if EV_DoFloor(line, FloorKind::RaiseFloorToNearest) != 0 => {
             P_ChangeSwitchTexture(line, 1);
         }
-        70 if EV_DoFloor(line, floor_turboLower) != 0 => {
+        70 if EV_DoFloor(line, FloorKind::TurboLower) != 0 => {
             P_ChangeSwitchTexture(line, 1);
         }
-        114 if EV_DoDoor(line, vld_blazeRaise) != 0 => {
+        114 if EV_DoDoor(line, DoorKind::BlazeRaise) != 0 => {
             P_ChangeSwitchTexture(line, 1);
         }
-        115 if EV_DoDoor(line, vld_blazeOpen) != 0 => {
+        115 if EV_DoDoor(line, DoorKind::BlazeOpen) != 0 => {
             P_ChangeSwitchTexture(line, 1);
         }
-        116 if EV_DoDoor(line, vld_blazeClose) != 0 => {
+        116 if EV_DoDoor(line, DoorKind::BlazeClose) != 0 => {
             P_ChangeSwitchTexture(line, 1);
         }
-        123 if EV_DoPlat(line, plat_blazeDWUS, 0) != 0 => {
+        123 if EV_DoPlat(line, PlatKind::BlazeDownWaitUpStay, 0) != 0 => {
             P_ChangeSwitchTexture(line, 1);
         }
-        132 if EV_DoFloor(line, floor_raiseFloorTurbo) != 0 => {
+        132 if EV_DoFloor(line, FloorKind::RaiseFloorTurbo) != 0 => {
             P_ChangeSwitchTexture(line, 1);
         }
-        99 | 134 | 136 if EV_DoLockedDoor(line, vld_blazeOpen, thing as *mut mobj_t) != 0 => {
+        99 | 134 | 136 if EV_DoLockedDoor(line, DoorKind::BlazeOpen, thing as *mut mobj_t) != 0 => {
             P_ChangeSwitchTexture(line, 1);
         }
         138 => {
@@ -808,9 +783,9 @@ mod tests {
         assert_eq!(MAXSWITCHES, 50);
         assert_eq!(MAXBUTTONS, 16);
         assert_eq!(BUTTONTIME, 35);
-        assert_eq!(top, 0);
-        assert_eq!(middle, 1);
-        assert_eq!(bottom, 2);
+        assert_eq!(ButtonWhere::Top as c_int, 0);
+        assert_eq!(ButtonWhere::Middle as c_int, 1);
+        assert_eq!(ButtonWhere::Bottom as c_int, 2);
     }
 
     #[test]

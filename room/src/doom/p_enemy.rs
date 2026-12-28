@@ -104,10 +104,8 @@ const DI_NODIR: c_int = 8;
 #[allow(dead_code)]
 const NUMDIRS: c_int = 9;
 
-use crate::doom::p_doors::{vld_blazeOpen, vld_open};
-use crate::doom::p_floor::{
-    floor_lowerFloorToLowest as lowerFloorToLowest, floor_raiseToTexture as raiseToTexture,
-};
+use crate::doom::p_doors::DoorKind;
+use crate::doom::p_floor::FloorKind;
 
 /// Angular spread (ANG90/8) used between Mancubus fire balls; mirrors `FATSPREAD` from `p_enemy.c`.
 pub(crate) const FATSPREAD: c_int = ANG90 as c_int / 8;
@@ -597,7 +595,7 @@ pub unsafe extern "C" fn P_LookForPlayers(actor: *mut mobj_t, allaround: Boolean
 /// Calls `A_Fall` to make the corpse non-solid, then scans all thinkers; if any other
 /// Keen of the same type is still alive the function returns early. When the last Keen
 /// dies it synthesises a `line_t` with `tag = 666` and calls `EV_DoDoor` with
-/// `vld_open` to open the tagged door, allowing exit from the secret level.
+/// `DoorKind::Open` to open the tagged door, allowing exit from the secret level.
 ///
 /// # Safety
 ///
@@ -644,7 +642,7 @@ pub unsafe extern "C" fn A_KeenDie(mo: *mut mobj_t) {
         th = (*th).next;
     }
     junk.tag = 666 as c_short;
-    EV_DoDoor(&mut junk as *mut line_t, vld_open);
+    EV_DoDoor(&mut junk as *mut line_t, DoorKind::Open);
 }
 /// State-machine action: monster idle look, waiting to spot a player.
 ///
@@ -1828,12 +1826,12 @@ pub unsafe extern "C" fn A_BossDeath(mo: *mut mobj_t) {
         if gamemap == 7 as c_int {
             if (*mo).type_ == MobjType::Fatso {
                 junk.tag = 666 as c_short;
-                EV_DoFloor(&mut junk as *mut line_t, lowerFloorToLowest);
+                EV_DoFloor(&mut junk as *mut line_t, FloorKind::LowerFloorToLowest);
                 return;
             }
             if (*mo).type_ == MobjType::Baby {
                 junk.tag = 667 as c_short;
-                EV_DoFloor(&mut junk as *mut line_t, raiseToTexture);
+                EV_DoFloor(&mut junk as *mut line_t, FloorKind::RaiseToTexture);
                 return;
             }
         }
@@ -1841,18 +1839,18 @@ pub unsafe extern "C" fn A_BossDeath(mo: *mut mobj_t) {
         match gameepisode {
             1 => {
                 junk.tag = 666 as c_short;
-                EV_DoFloor(&mut junk as *mut line_t, lowerFloorToLowest);
+                EV_DoFloor(&mut junk as *mut line_t, FloorKind::LowerFloorToLowest);
                 return;
             }
             4 => match gamemap {
                 6 => {
                     junk.tag = 666 as c_short;
-                    EV_DoDoor(&mut junk as *mut line_t, vld_blazeOpen);
+                    EV_DoDoor(&mut junk as *mut line_t, DoorKind::BlazeOpen);
                     return;
                 }
                 8 => {
                     junk.tag = 666 as c_short;
-                    EV_DoFloor(&mut junk as *mut line_t, lowerFloorToLowest);
+                    EV_DoFloor(&mut junk as *mut line_t, FloorKind::LowerFloorToLowest);
                     return;
                 }
                 _ => {}

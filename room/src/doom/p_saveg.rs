@@ -37,12 +37,14 @@ use crate::doom::d_player::{
     players, PlayerT, PspdefT, TiccmdT, MAXPLAYERS, NUMAMMO, NUMCARDS, NUMPOWERS, NUMPSPRITES,
     NUMWEAPONS,
 };
-use crate::doom::info::{mobjinfo, states, MobjInfo, MobjType, State, NUMMOBJTYPES, NUMSTATES};
-use crate::doom::p_ceilng::{ceiling_t, P_AddActiveCeiling, T_MoveCeiling, MAXCEILINGS};
-use crate::doom::p_doors::{vldoor_t, T_VerticalDoor};
-use crate::doom::p_floor::{floormove_t, T_MoveFloor};
+use crate::doom::info::{mobjinfo, states, MobjInfo, MobjType, State, NUMSTATES};
+use crate::doom::p_ceilng::{
+    ceiling_t, CeilingKind, P_AddActiveCeiling, T_MoveCeiling, MAXCEILINGS,
+};
+use crate::doom::p_doors::{vldoor_t, DoorKind, T_VerticalDoor};
+use crate::doom::p_floor::{floormove_t, FloorKind, T_MoveFloor};
 use crate::doom::p_lights::{glow_t, lightflash_t, strobe_t, T_Glow, T_LightFlash, T_StrobeFlash};
-use crate::doom::p_plats::{plat_t, P_AddActivePlat, T_PlatRaise};
+use crate::doom::p_plats::{plat_t, P_AddActivePlat, PlatKind, PlatStatus, T_PlatRaise};
 use crate::doom::p_setup::{lines, numlines, numsectors, sectors, sides};
 use crate::doom::p_tick::{
     actionf_t, leveltime, thinker_t, thinkercap, P_AddThinker, P_InitThinkers,
@@ -256,6 +258,11 @@ fn saveg_check_index(index: u32, count: usize) -> usize {
         i_error!("Bad savegame: index {} out of range ({})", index, count);
     }
     index
+}
+
+/// Read an enum value, or abort if it is not one of `all`.
+unsafe fn saveg_read_checked<T: Copy>(all: &[T]) -> T {
+    all[saveg_check_index(saveg_read_enum(), all.len())]
 }
 
 /// Read a 16-bit flat or texture number and check it against `count`.
@@ -504,7 +511,7 @@ unsafe fn saveg_read_mobj_t(mobj: *mut c_void) {
     (*mo).validcount = saveg_read32() as c_int;
 
     // type
-    (*mo).type_ = MobjType::ALL[saveg_check_index(saveg_read_enum() as u32, NUMMOBJTYPES)];
+    (*mo).type_ = saveg_read_checked(MobjType::ALL);
 
     // info (raw pointer)
     (*mo).info = saveg_read32() as *mut MobjInfo;
@@ -767,8 +774,7 @@ unsafe fn saveg_read_player_t(pl: *mut PlayerT) {
     s.mo = saveg_read32() as *mut crate::doom::c_ffi::mobj_t;
 
     // playerstate
-    s.playerstate =
-        PlayerState::ALL[saveg_check_index(saveg_read_enum() as u32, PlayerState::ALL.len())];
+    s.playerstate = saveg_read_checked(PlayerState::ALL);
 
     // cmd
     saveg_read_ticcmd_t(&mut s.cmd);
@@ -803,7 +809,7 @@ unsafe fn saveg_read_player_t(pl: *mut PlayerT) {
     }
 
     // readyweapon, pendingweapon
-    s.readyweapon = Weapon::ALL[saveg_check_index(saveg_read_enum() as u32, NUMWEAPONS)];
+    s.readyweapon = saveg_read_checked(Weapon::ALL);
     // Any other number means "no change".
     s.pendingweapon = Weapon::from_index(saveg_read_enum() as usize);
 
@@ -932,7 +938,7 @@ unsafe fn saveg_write_player_t(pl: *const PlayerT) {
 unsafe fn saveg_read_ceiling_t(ceil: *mut ceiling_t) {
     let s = &mut *ceil;
     saveg_read_thinker_t(&mut s.thinker);
-    s.r#type = saveg_read_enum() as c_int;
+    s.r#type = saveg_read_checked(CeilingKind::ALL);
     let sector_idx = saveg_read32();
     s.sector = saveg_read_sector_ptr(sector_idx);
     s.bottomheight = saveg_read32() as c_int;
@@ -974,7 +980,7 @@ unsafe fn saveg_write_ceiling_t(ceil: *const ceiling_t) {
 unsafe fn saveg_read_vldoor_t(door: *mut vldoor_t) {
     let s = &mut *door;
     saveg_read_thinker_t(&mut s.thinker);
-    s.r#type = saveg_read_enum() as c_int;
+    s.r#type = saveg_read_checked(DoorKind::ALL);
     let sector_idx = saveg_read32();
     s.sector = saveg_read_sector_ptr(sector_idx);
     s.topheight = saveg_read32() as c_int;
@@ -1011,7 +1017,8 @@ unsafe fn saveg_write_vldoor_t(door: *const vldoor_t) {
 unsafe fn saveg_read_floormove_t(floor: *mut floormove_t) {
     let s = &mut *floor;
     saveg_read_thinker_t(&mut s.thinker);
-    s.r#type = saveg_read_enum() as c_int;
+    // Older saves hold random numbers here for rising stairs.
+    s.r#type = FloorKind::from_index(saveg_read_enum() as usize).unwrap_or(FloorKind::RaiseFloor);
     s.crush = saveg_read32() as c_int;
     let sector_idx = saveg_read32();
     s.sector = saveg_read_sector_ptr(sector_idx);
@@ -1057,11 +1064,12 @@ unsafe fn saveg_read_plat_t(plat: *mut plat_t) {
     s.high = saveg_read32() as c_int;
     s.wait = saveg_read32() as c_int;
     s.count = saveg_read32() as c_int;
-    s.status = saveg_read_enum() as c_int;
-    s.oldstatus = saveg_read_enum() as c_int;
+    s.status = saveg_read_checked(PlatStatus::ALL);
+    // Older saves hold random numbers here until the lift stops once.
+    s.oldstatus = PlatStatus::from_index(saveg_read_enum() as usize).unwrap_or(PlatStatus::Up);
     s.crush = saveg_read32() as c_int;
     s.tag = saveg_read32() as c_int;
-    s.r#type = saveg_read_enum() as c_int;
+    s.r#type = saveg_read_checked(PlatKind::ALL);
 }
 
 /// Writes a `plat_t` thinker to the save stream.

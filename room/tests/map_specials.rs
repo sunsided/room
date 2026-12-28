@@ -13,8 +13,8 @@ use room::doom::d_player::{PlayerState, TiccmdT, Weapon};
 use room::doom::g_game::GameState;
 use room::doom::info::MobjType;
 use room::doom::m_fixed::FRACUNIT;
-use room::doom::p_ceilng::{activeceilings, ceiling_t, EV_DoCeiling};
-use room::doom::p_floor::{floormove_t, EV_BuildStairs, EV_DoFloor};
+use room::doom::p_ceilng::{activeceilings, ceiling_t, CeilingKind, EV_DoCeiling};
+use room::doom::p_floor::{floormove_t, EV_BuildStairs, EV_DoFloor, FloorKind, StairKind};
 use room::doom::p_setup::{lines, numlines, numsectors, sectors};
 use room::doom::p_spec::P_FindLowestCeilingSurrounding;
 use room::doom::{
@@ -93,7 +93,7 @@ unsafe fn stairs_raise_every_step() {
             .map(|i| lines.add(i))
             .find(|&l| matches!((*l).special, 7 | 8))
             .expect("no stairs line");
-        assert_eq!(EV_BuildStairs(line.cast(), 0), 1);
+        assert_eq!(EV_BuildStairs(line.cast(), StairKind::Build8), 1);
         let moving = all_sectors()
             .filter(|&s| !(*s).specialdata.is_null())
             .count();
@@ -102,8 +102,11 @@ unsafe fn stairs_raise_every_step() {
 }
 
 unsafe fn crushers_keep_moving() {
-    // crushAndRaise, fastCrushAndRaise, silentCrushAndRaise
-    for (kind, speed) in [(3, 1), (4, 2), (5, 1)] {
+    for (kind, speed) in [
+        (CeilingKind::CrushAndRaise, 1),
+        (CeilingKind::FastCrushAndRaise, 2),
+        (CeilingKind::SilentCrushAndRaise, 1),
+    ] {
         load(1);
         let (sector, mut line) = tagged_sector();
         let (top, bottom) = (
@@ -112,7 +115,7 @@ unsafe fn crushers_keep_moving() {
         );
         assert_eq!(EV_DoCeiling((&raw mut line).cast(), kind), 1);
         let ceiling = (*sector).specialdata as *mut ceiling_t;
-        assert_eq!((*ceiling).speed, speed * FRACUNIT, "crusher {kind} speed");
+        assert_eq!((*ceiling).speed, speed * FRACUNIT, "{kind:?} speed");
         for _ in 0..2 {
             run_until(500, "crusher bottom", || {
                 (*sector).ceilingheight == bottom && (*ceiling).direction == 1
@@ -125,8 +128,10 @@ unsafe fn crushers_keep_moving() {
 }
 
 unsafe fn lowered_ceilings_finish() {
-    // lowerToFloor, lowerAndCrush
-    for (kind, gap) in [(0, 0), (2, 8)] {
+    for (kind, gap) in [
+        (CeilingKind::LowerToFloor, 0),
+        (CeilingKind::LowerAndCrush, 8),
+    ] {
         load(1);
         let (sector, mut line) = tagged_sector();
         assert_eq!(EV_DoCeiling((&raw mut line).cast(), kind), 1);
@@ -146,7 +151,10 @@ unsafe fn crushing_floor_moves() {
     load(1);
     let (sector, mut line) = tagged_sector();
     let start = (*sector).floorheight;
-    assert_eq!(EV_DoFloor((&raw mut line).cast(), 9), 1);
+    assert_eq!(
+        EV_DoFloor((&raw mut line).cast(), FloorKind::RaiseFloorCrush),
+        1
+    );
     let floor = (*sector).specialdata as *mut floormove_t;
     assert_eq!((*floor).crush, 1);
     let target = (*floor).floordestheight;
@@ -347,7 +355,10 @@ unsafe fn saves_restore_the_game(dir: &Path) {
     load(1);
     let (sector, mut line) = tagged_sector();
     let index = sector.offset_from(sectors) as usize;
-    assert_eq!(EV_DoFloor((&raw mut line).cast(), 9), 1);
+    assert_eq!(
+        EV_DoFloor((&raw mut line).cast(), FloorKind::RaiseFloorCrush),
+        1
+    );
     let target = (*((*sector).specialdata as *mut floormove_t)).floordestheight;
     p_tick::P_Ticker();
     save_and_load(dir);
@@ -355,6 +366,58 @@ unsafe fn saves_restore_the_game(dir: &Path) {
     assert!((*sector).floorheight < target);
     run_until(500, "loaded floor", || (*sector).specialdata.is_null());
     assert_eq!((*sector).floorheight, target);
+}
+
+/// The C code never set the kind of a rising stairs step, so saves can hold
+/// any number for it.
+unsafe fn old_saves_with_rising_stairs_load(dir: &Path) {
+    const MARK: c_int = 0x5AFE_57E9;
+
+    load(3);
+    let line = (0..numlines as usize)
+        .map(|i| lines.add(i))
+        .find(|&l| matches!((*l).special, 7 | 8))
+        .expect("no stairs line");
+    assert_eq!(EV_BuildStairs(line.cast(), StairKind::Build8), 1);
+    let steps: Vec<_> = (0..numsectors as usize)
+        .filter(|&i| !(*sectors.add(i)).specialdata.is_null())
+        .map(|i| {
+            let floor = (*sectors.add(i)).specialdata as *mut floormove_t;
+            assert_eq!((*floor).r#type, FloorKind::RaiseFloor);
+            assert_eq!((*floor).crush, 0);
+            (*floor).newspecial = MARK;
+            (i, (*floor).floordestheight)
+        })
+        .collect();
+    assert_eq!(steps.len(), 10);
+
+    g_game::G_SaveGame(0, c"test".as_ptr());
+    g_game::G_DoSaveGame();
+    let path = dir.join("doomsav0.dsg");
+    let mut save = std::fs::read(&path).unwrap();
+    let marks: Vec<_> = (0..save.len() - 3)
+        .filter(|&i| save[i..i + 4] == MARK.to_le_bytes())
+        .collect();
+    assert_eq!(marks.len(), steps.len());
+    for mark in marks {
+        // kind, crush, sector, direction, newspecial
+        let kind = &mut save[mark - 16..mark - 12];
+        assert_eq!(kind, (FloorKind::RaiseFloor as c_int).to_le_bytes());
+        kind.copy_from_slice(&0x1234_5678_i32.to_le_bytes());
+    }
+    std::fs::write(&path, save).unwrap();
+
+    let path = CString::new(path.to_str().unwrap()).unwrap();
+    g_game::G_LoadGame(path.as_ptr().cast_mut());
+    g_game::G_DoLoadGame();
+    run_until(2000, "loaded stairs", || {
+        steps
+            .iter()
+            .all(|&(i, _)| (*sectors.add(i)).specialdata.is_null())
+    });
+    for (i, height) in steps {
+        assert_eq!((*sectors.add(i)).floorheight, height);
+    }
 }
 
 /// The DOS version quit when a save was larger than 180 KB.
@@ -661,6 +724,7 @@ fn map_specials() {
         zone_frees_long_block_lists();
         let saves = dir.join(".savegame/doom.wad");
         saves_restore_the_game(&saves);
+        old_saves_with_rising_stairs_load(&saves);
         big_maps_can_be_saved(&saves);
         failed_save_keeps_the_old_one(&saves);
         sector_sounds_come_from_the_middle();

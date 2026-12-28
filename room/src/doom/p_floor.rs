@@ -7,6 +7,7 @@
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
 use crate::doom::c_ffi::side_t;
+use crate::types::c_enum;
 use std::ffi::{c_int, c_void};
 use std::os::raw::c_short;
 
@@ -30,47 +31,59 @@ pub const FLOORSPEED: fixed_t = FRACUNIT;
 /// Convenience alias for `c_int::MAX`, used as an initial "infinity" in texture height searches.
 const INT_MAX: c_int = c_int::MAX;
 
-// result_e enum values
-/// `T_MovePlane` return: plane moved without reaching destination or crushing.
-pub(crate) const result_ok: c_int = 0;
-/// `T_MovePlane` return: plane was blocked by a thing (crushing).
-pub(crate) const result_crushed: c_int = 1;
-/// `T_MovePlane` return: plane reached its destination this tic.
-pub(crate) const result_pastdest: c_int = 2;
+c_enum! {
+    /// What [`T_MovePlane`] did (`result_e` in `p_spec.h`).
+    pub enum MoveResult {
+        /// `T_MovePlane` return: plane moved without reaching destination or crushing.
+        Ok,
+        /// `T_MovePlane` return: plane was blocked by a thing (crushing).
+        Crushed,
+        /// `T_MovePlane` return: plane reached its destination this tic.
+        PastDest,
+    }
+}
 
-// floor_e enum values
-/// Lower floor to the highest surrounding floor height.
-pub(crate) const floor_lowerFloor: c_int = 0;
-/// Lower floor to the lowest surrounding floor height.
-pub(crate) const floor_lowerFloorToLowest: c_int = 1;
-/// Lower floor at 4x speed, rising 8 units above the highest surrounding floor.
-pub(crate) const floor_turboLower: c_int = 2;
-/// Raise floor to the lowest surrounding ceiling minus 8 units (crush variant sets crush flag).
-pub(crate) const floor_raiseFloor: c_int = 3;
-/// Raise floor to the next-highest surrounding floor.
-pub(crate) const floor_raiseFloorToNearest: c_int = 4;
-/// Raise floor by the height of the shortest lower texture on its linedefs.
-pub(crate) const floor_raiseToTexture: c_int = 5;
-/// Lower floor to the lowest surrounding floor and transfer texture/special from neighbor.
-const floor_lowerAndChange: c_int = 6;
-/// Raise floor 24 units.
-const floor_raiseFloor24: c_int = 7;
-/// Raise floor 24 units and copy texture/special from the triggering linedef's front sector.
-const floor_raiseFloor24AndChange: c_int = 8;
-/// Raise floor to lowest surrounding ceiling (with crush enabled).
-pub(crate) const floor_raiseFloorCrush: c_int = 9;
-/// Raise floor at 4x speed to the next-highest surrounding floor.
-pub(crate) const floor_raiseFloorTurbo: c_int = 10;
-/// Raise floor for a donut special (transfers texture/special when done).
-const floor_donutRaise: c_int = 11;
-/// Raise floor 512 units.
-pub(crate) const floor_raiseFloor512: c_int = 12;
+c_enum! {
+    /// Kinds of moving floors (`floor_e` in `p_spec.h`).
+    pub enum FloorKind {
+        /// Lower floor to the highest surrounding floor height.
+        LowerFloor,
+        /// Lower floor to the lowest surrounding floor height.
+        LowerFloorToLowest,
+        /// Lower floor at 4x speed, rising 8 units above the highest surrounding floor.
+        TurboLower,
+        /// Raise floor to the lowest surrounding ceiling minus 8 units (crush variant sets crush flag).
+        RaiseFloor,
+        /// Raise floor to the next-highest surrounding floor.
+        RaiseFloorToNearest,
+        /// Raise floor by the height of the shortest lower texture on its linedefs.
+        RaiseToTexture,
+        /// Lower floor to the lowest surrounding floor and transfer texture/special from neighbor.
+        LowerAndChange,
+        /// Raise floor 24 units.
+        RaiseFloor24,
+        /// Raise floor 24 units and copy texture/special from the triggering linedef's front sector.
+        RaiseFloor24AndChange,
+        /// Raise floor to lowest surrounding ceiling (with crush enabled).
+        RaiseFloorCrush,
+        /// Raise floor at 4x speed to the next-highest surrounding floor.
+        RaiseFloorTurbo,
+        /// Raise floor for a donut special (transfers texture/special when done).
+        DonutRaise,
+        /// Raise floor 512 units.
+        RaiseFloor512,
+    }
+}
 
-// stair_e enum values
-/// Build an 8-unit staircase at quarter speed (`FLOORSPEED / 4`).
-pub(crate) const stair_build8: c_int = 0;
-/// Build a 16-unit staircase at 4x speed (`FLOORSPEED * 4`).
-pub(crate) const stair_turbo16: c_int = 1;
+c_enum! {
+    /// Kinds of rising stairs (`stair_e` in `p_spec.h`).
+    pub enum StairKind {
+        /// Build an 8-unit staircase at quarter speed (`FLOORSPEED / 4`).
+        Build8,
+        /// Build a 16-unit staircase at 4x speed (`FLOORSPEED * 4`).
+        Turbo16,
+    }
+}
 
 use crate::doom::c_ffi::LinedefFlag;
 
@@ -87,14 +100,14 @@ pub struct floormove_t {
     /// Embedded thinker header; must be the first field.
     pub thinker: thinker_t,
     /// Floor movement type (`floor_*` constant).
-    pub r#type: c_int,
+    pub r#type: FloorKind,
     /// Non-zero if this floor should crush things it encounters.
     pub crush: c_int,
     /// The sector whose floor is being moved.
     pub sector: *mut sector_t,
     /// Direction of movement: `1` = up, `-1` = down.
     pub direction: c_int,
-    /// Sector special to apply when the floor finishes (`floor_lowerAndChange` / `floor_donutRaise`).
+    /// Sector special to apply when the floor finishes (`FloorKind::LowerAndChange` / `FloorKind::DonutRaise`).
     pub newspecial: c_int,
     /// Floor flat (texture) to apply when the floor finishes.
     pub texture: c_short,
@@ -140,9 +153,9 @@ mod layout_checks {
 /// `crush`: non-zero enables crushing things caught by the moving plane.
 ///
 /// Returns one of:
-/// - `result_ok` — moved without incident.
-/// - `result_crushed` — a thing was crushed; the plane may have been reversed.
-/// - `result_pastdest` — the plane reached `dest` this tic.
+/// - `MoveResult::Ok` — moved without incident.
+/// - `MoveResult::Crushed` — a thing was crushed; the plane may have been reversed.
+/// - `MoveResult::PastDest` — the plane reached `dest` this tic.
 #[no_mangle]
 pub extern "C" fn T_MovePlane(
     sector: *mut sector_t,
@@ -151,7 +164,7 @@ pub extern "C" fn T_MovePlane(
     crush: c_int,
     floorOrCeiling: c_int,
     direction: c_int,
-) -> c_int {
+) -> MoveResult {
     unsafe {
         let sec = &mut *sector;
         match floorOrCeiling {
@@ -168,7 +181,7 @@ pub extern "C" fn T_MovePlane(
                                 sec.floorheight = lastpos;
                                 P_ChangeSector(sector, crush);
                             }
-                            return result_pastdest;
+                            return MoveResult::PastDest;
                         } else {
                             let lastpos = sec.floorheight;
                             sec.floorheight -= speed;
@@ -176,7 +189,7 @@ pub extern "C" fn T_MovePlane(
                             if flag != 0 {
                                 sec.floorheight = lastpos;
                                 P_ChangeSector(sector, crush);
-                                return result_crushed;
+                                return MoveResult::Crushed;
                             }
                         }
                     }
@@ -190,18 +203,18 @@ pub extern "C" fn T_MovePlane(
                                 sec.floorheight = lastpos;
                                 P_ChangeSector(sector, crush);
                             }
-                            return result_pastdest;
+                            return MoveResult::PastDest;
                         } else {
                             let lastpos = sec.floorheight;
                             sec.floorheight += speed;
                             let flag = P_ChangeSector(sector, crush);
                             if flag != 0 {
                                 if crush != 0 {
-                                    return result_crushed;
+                                    return MoveResult::Crushed;
                                 }
                                 sec.floorheight = lastpos;
                                 P_ChangeSector(sector, crush);
-                                return result_crushed;
+                                return MoveResult::Crushed;
                             }
                         }
                     }
@@ -221,18 +234,18 @@ pub extern "C" fn T_MovePlane(
                                 sec.ceilingheight = lastpos;
                                 P_ChangeSector(sector, crush);
                             }
-                            return result_pastdest;
+                            return MoveResult::PastDest;
                         } else {
                             let lastpos = sec.ceilingheight;
                             sec.ceilingheight -= speed;
                             let flag = P_ChangeSector(sector, crush);
                             if flag != 0 {
                                 if crush != 0 {
-                                    return result_crushed;
+                                    return MoveResult::Crushed;
                                 }
                                 sec.ceilingheight = lastpos;
                                 P_ChangeSector(sector, crush);
-                                return result_crushed;
+                                return MoveResult::Crushed;
                             }
                         }
                     }
@@ -246,7 +259,7 @@ pub extern "C" fn T_MovePlane(
                                 sec.ceilingheight = lastpos;
                                 P_ChangeSector(sector, crush);
                             }
-                            return result_pastdest;
+                            return MoveResult::PastDest;
                         } else {
                             let _lastpos = sec.ceilingheight;
                             sec.ceilingheight += speed;
@@ -259,14 +272,14 @@ pub extern "C" fn T_MovePlane(
             }
             _ => {}
         }
-        result_ok
+        MoveResult::Ok
     }
 }
 
 /// Per-tic update for a moving floor.
 ///
 /// Calls `T_MovePlane` every tic and plays `sfx_stnmov` every 8 tics. When the
-/// floor reaches `floordestheight` (`result_pastdest`), it applies any pending
+/// floor reaches `floordestheight` (`MoveResult::PastDest`), it applies any pending
 /// texture/special changes, removes the thinker, and plays `sfx_pstop`.
 ///
 /// # Safety
@@ -292,15 +305,15 @@ pub unsafe extern "C" fn T_MoveFloor(floor: *mut floormove_t) {
         );
     }
 
-    if res == result_pastdest {
+    if res == MoveResult::PastDest {
         (*(*floor).sector).specialdata = std::ptr::null_mut();
 
         if (*floor).direction == 1 {
-            if (*floor).r#type == floor_donutRaise {
+            if (*floor).r#type == FloorKind::DonutRaise {
                 (*(*floor).sector).special = (*floor).newspecial as i16;
                 (*(*floor).sector).floorpic = (*floor).texture;
             }
-        } else if (*floor).direction == -1 && (*floor).r#type == floor_lowerAndChange {
+        } else if (*floor).direction == -1 && (*floor).r#type == FloorKind::LowerAndChange {
             (*(*floor).sector).special = (*floor).newspecial as i16;
             (*(*floor).sector).floorpic = (*floor).texture;
         }
@@ -324,7 +337,7 @@ pub unsafe extern "C" fn T_MoveFloor(floor: *mut floormove_t) {
 /// `line` must be a valid non-null pointer for the current map; the global
 /// `sectors` array must be initialised.
 #[no_mangle]
-pub unsafe extern "C" fn EV_DoFloor(line: *mut line_t, floortype: c_int) -> c_int {
+pub unsafe extern "C" fn EV_DoFloor(line: *mut line_t, floortype: FloorKind) -> c_int {
     let mut secnum: c_int = -1;
     let mut rtn: c_int = 0;
 
@@ -355,19 +368,19 @@ pub unsafe extern "C" fn EV_DoFloor(line: *mut line_t, floortype: c_int) -> c_in
         (*floor).crush = 0;
 
         match floortype {
-            floor_lowerFloor => {
+            FloorKind::LowerFloor => {
                 (*floor).direction = -1;
                 (*floor).sector = sec;
                 (*floor).speed = FLOORSPEED;
                 (*floor).floordestheight = P_FindHighestFloorSurrounding(sec);
             }
-            floor_lowerFloorToLowest => {
+            FloorKind::LowerFloorToLowest => {
                 (*floor).direction = -1;
                 (*floor).sector = sec;
                 (*floor).speed = FLOORSPEED;
                 (*floor).floordestheight = P_FindLowestFloorSurrounding(sec);
             }
-            floor_turboLower => {
+            FloorKind::TurboLower => {
                 (*floor).direction = -1;
                 (*floor).sector = sec;
                 (*floor).speed = FLOORSPEED * 4;
@@ -376,8 +389,8 @@ pub unsafe extern "C" fn EV_DoFloor(line: *mut line_t, floortype: c_int) -> c_in
                     (*floor).floordestheight += 8 * FRACUNIT;
                 }
             }
-            floor_raiseFloorCrush | floor_raiseFloor => {
-                (*floor).crush = (floortype == floor_raiseFloorCrush) as c_int;
+            FloorKind::RaiseFloorCrush | FloorKind::RaiseFloor => {
+                (*floor).crush = (floortype == FloorKind::RaiseFloorCrush) as c_int;
                 (*floor).direction = 1;
                 (*floor).sector = sec;
                 (*floor).speed = FLOORSPEED;
@@ -386,33 +399,33 @@ pub unsafe extern "C" fn EV_DoFloor(line: *mut line_t, floortype: c_int) -> c_in
                     (*floor).floordestheight = (*sec).ceilingheight;
                 }
                 (*floor).floordestheight -=
-                    (8 * FRACUNIT) * ((floortype == floor_raiseFloorCrush) as c_int);
+                    (8 * FRACUNIT) * ((floortype == FloorKind::RaiseFloorCrush) as c_int);
             }
-            floor_raiseFloorTurbo => {
+            FloorKind::RaiseFloorTurbo => {
                 (*floor).direction = 1;
                 (*floor).sector = sec;
                 (*floor).speed = FLOORSPEED * 4;
                 (*floor).floordestheight = P_FindNextHighestFloor(sec, (*sec).floorheight);
             }
-            floor_raiseFloorToNearest => {
+            FloorKind::RaiseFloorToNearest => {
                 (*floor).direction = 1;
                 (*floor).sector = sec;
                 (*floor).speed = FLOORSPEED;
                 (*floor).floordestheight = P_FindNextHighestFloor(sec, (*sec).floorheight);
             }
-            floor_raiseFloor24 => {
+            FloorKind::RaiseFloor24 => {
                 (*floor).direction = 1;
                 (*floor).sector = sec;
                 (*floor).speed = FLOORSPEED;
                 (*floor).floordestheight = (*sec).floorheight + 24 * FRACUNIT;
             }
-            floor_raiseFloor512 => {
+            FloorKind::RaiseFloor512 => {
                 (*floor).direction = 1;
                 (*floor).sector = sec;
                 (*floor).speed = FLOORSPEED;
                 (*floor).floordestheight = (*sec).floorheight + 512 * FRACUNIT;
             }
-            floor_raiseFloor24AndChange => {
+            FloorKind::RaiseFloor24AndChange => {
                 (*floor).direction = 1;
                 (*floor).sector = sec;
                 (*floor).speed = FLOORSPEED;
@@ -420,7 +433,7 @@ pub unsafe extern "C" fn EV_DoFloor(line: *mut line_t, floortype: c_int) -> c_in
                 (*sec).floorpic = (*(*line).frontsector).floorpic;
                 (*sec).special = (*(*line).frontsector).special;
             }
-            floor_raiseToTexture => {
+            FloorKind::RaiseToTexture => {
                 (*floor).direction = 1;
                 (*floor).sector = sec;
                 (*floor).speed = FLOORSPEED;
@@ -445,7 +458,7 @@ pub unsafe extern "C" fn EV_DoFloor(line: *mut line_t, floortype: c_int) -> c_in
                 }
                 (*floor).floordestheight = (*sec).floorheight + minsize;
             }
-            floor_lowerAndChange => {
+            FloorKind::LowerAndChange => {
                 (*floor).direction = -1;
                 (*floor).sector = sec;
                 (*floor).speed = FLOORSPEED;
@@ -494,7 +507,7 @@ pub unsafe extern "C" fn EV_DoFloor(line: *mut line_t, floortype: c_int) -> c_in
 /// `line` must be a valid non-null pointer for the current map; the global
 /// `sectors` array must be initialised.
 #[no_mangle]
-pub unsafe extern "C" fn EV_BuildStairs(line: *mut line_t, stype: c_int) -> c_int {
+pub unsafe extern "C" fn EV_BuildStairs(line: *mut line_t, stype: StairKind) -> c_int {
     let mut secnum: c_int = -1;
     let mut rtn: c_int = 0;
 
@@ -521,13 +534,15 @@ pub unsafe extern "C" fn EV_BuildStairs(line: *mut line_t, stype: c_int) -> c_in
             unsafe extern "C" fn(*mut floormove_t),
             unsafe extern "C" fn(*mut c_void),
         >(T_MoveFloor));
+        // The C code leaves both unset.
+        (*floor).r#type = FloorKind::RaiseFloor;
+        (*floor).crush = 0;
         (*floor).direction = 1;
         (*floor).sector = sec;
 
         let (speed, stairsize): (fixed_t, fixed_t) = match stype {
-            stair_build8 => (FLOORSPEED / 4, 8 * FRACUNIT),
-            stair_turbo16 => (FLOORSPEED * 4, 16 * FRACUNIT),
-            _ => (FLOORSPEED, 8 * FRACUNIT),
+            StairKind::Build8 => (FLOORSPEED / 4, 8 * FRACUNIT),
+            StairKind::Turbo16 => (FLOORSPEED * 4, 16 * FRACUNIT),
         };
 
         (*floor).speed = speed;
@@ -580,6 +595,9 @@ pub unsafe extern "C" fn EV_BuildStairs(line: *mut line_t, stype: c_int) -> c_in
                     unsafe extern "C" fn(*mut floormove_t),
                     unsafe extern "C" fn(*mut c_void),
                 >(T_MoveFloor));
+                // The C code leaves both unset.
+                (*floor).r#type = FloorKind::RaiseFloor;
+                (*floor).crush = 0;
                 (*floor).direction = 1;
                 (*floor).sector = sec;
                 (*floor).speed = speed;
