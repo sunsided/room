@@ -321,12 +321,6 @@ unsafe fn logical_gamemission() -> c_int {
     }
 }
 
-/// DEH_String is identity in this build.
-#[inline(always)]
-unsafe fn DEH_String(s: *mut c_char) -> *mut c_char {
-    s
-}
-
 // ---------------------------------------------------------------------------
 // Data tables
 // ---------------------------------------------------------------------------
@@ -707,9 +701,6 @@ pub extern "C" fn F_StartFinale() {
                 finaleflat = screen.background;
             }
         }
-
-        finaletext = DEH_String(finaletext);
-        finaleflat = DEH_String(finaleflat);
 
         FINALE_STAGE = FinaleStage::Text;
         FINALE_COUNT = 0;
@@ -1142,9 +1133,9 @@ pub extern "C" fn F_CastDrawer() {
         V_DrawPatch(
             0,
             0,
-            W_CacheLumpName(DEH_String(c"BOSSBACK".as_ptr().cast_mut()), PU_CACHE) as *mut patch_t,
+            W_CacheLumpName(c"BOSSBACK".as_ptr().cast_mut(), PU_CACHE) as *mut patch_t,
         );
-        F_CastPrint(DEH_String(CASTORDER[castnum as usize].name));
+        F_CastPrint(CASTORDER[castnum as usize].name);
 
         let sprdef = &*(sprites as *mut spritedef_t).add((*caststate).sprite as usize);
         let sprframe = &*sprdef
@@ -1203,10 +1194,8 @@ pub extern "C" fn F_DrawPatchCol(x: c_int, patch: *mut patch_t, col: c_int) {
 #[no_mangle]
 pub extern "C" fn F_BunnyScroll() {
     unsafe {
-        let p1 =
-            W_CacheLumpName(DEH_String(c"PFUB2".as_ptr().cast_mut()), PU_LEVEL) as *mut patch_t;
-        let p2 =
-            W_CacheLumpName(DEH_String(c"PFUB1".as_ptr().cast_mut()), PU_LEVEL) as *mut patch_t;
+        let p1 = W_CacheLumpName(c"PFUB2".as_ptr().cast_mut(), PU_LEVEL) as *mut patch_t;
+        let p2 = W_CacheLumpName(c"PFUB1".as_ptr().cast_mut(), PU_LEVEL) as *mut patch_t;
 
         V_MarkRect(0, 0, SCREENWIDTH, SCREENHEIGHT);
 
@@ -1228,7 +1217,7 @@ pub extern "C" fn F_BunnyScroll() {
             V_DrawPatch(
                 (SCREENWIDTH - 13 * 8) / 2,
                 (SCREENHEIGHT - 8 * 8) / 2,
-                W_CacheLumpName(DEH_String(c"END0".as_ptr().cast_mut()), PU_CACHE) as *mut patch_t,
+                W_CacheLumpName(c"END0".as_ptr().cast_mut(), PU_CACHE) as *mut patch_t,
             );
             LAST_STAGE = 0;
             return;
@@ -1287,11 +1276,7 @@ pub extern "C" fn F_ArtScreenDrawer() {
             _ => return,
         };
 
-        V_DrawPatch(
-            0,
-            0,
-            W_CacheLumpName(DEH_String(lumpname), PU_CACHE) as *mut patch_t,
-        );
+        V_DrawPatch(0, 0, W_CacheLumpName(lumpname, PU_CACHE) as *mut patch_t);
     }
 }
 

@@ -90,22 +90,12 @@ const PD_YELLOWK: *mut c_char = c"You need a yellow key to open this door"
     .as_ptr()
     .cast_mut();
 
-/// Passes `s` through unchanged.
-///
-/// When DEHacked support is compiled in this function would look up a patched
-/// string replacement. Here it is a no-op identity shim because
-/// `FEATURE_DEHACKED` is not defined.
-#[inline(always)]
-unsafe fn DEH_String(s: *mut c_char) -> *mut c_char {
-    s
-}
-
 #[inline(always)]
 unsafe fn locked_object_message(special: c_int) -> *mut c_char {
     match special {
-        99 | 133 => DEH_String(PD_BLUEO),
-        134 | 135 => DEH_String(PD_REDO),
-        136 | 137 => DEH_String(PD_YELLOWO),
+        99 | 133 => PD_BLUEO,
+        134 | 135 => PD_REDO,
+        136 | 137 => PD_YELLOWO,
         _ => unreachable!("unexpected locked object special: {special}"),
     }
 }
@@ -113,9 +103,9 @@ unsafe fn locked_object_message(special: c_int) -> *mut c_char {
 #[inline(always)]
 unsafe fn locked_door_message(special: c_int) -> *mut c_char {
     match special {
-        26 | 32 => DEH_String(PD_BLUEK),
-        27 | 34 => DEH_String(PD_YELLOWK),
-        28 | 33 => DEH_String(PD_REDK),
+        26 | 32 => PD_BLUEK,
+        27 | 34 => PD_YELLOWK,
+        28 | 33 => PD_REDK,
         _ => unreachable!("unexpected locked door special: {special}"),
     }
 }
@@ -309,9 +299,6 @@ pub unsafe extern "C" fn T_VerticalDoor(door: *mut vldoor_t) {
 /// # Safety
 ///
 /// `line`, `thing` must be valid non-null pointers for the current map.
-///
-/// Lock-failure messages are routed through `DEH_String`, matching the C
-/// original so Dehacked patches can override them.
 #[no_mangle]
 pub unsafe extern "C" fn EV_DoLockedDoor(
     line: *mut line_t,
@@ -463,9 +450,6 @@ pub unsafe extern "C" fn EV_DoDoor(line: *mut line_t, r#type: c_int) -> c_int {
 ///
 /// `line` and `thing` must be valid non-null pointers for the current map; the
 /// global `sides` array must be initialised.
-///
-/// Key-locked door messages are routed through `DEH_String`, matching the C
-/// original so Dehacked patches can override them.
 #[no_mangle]
 pub unsafe extern "C" fn EV_VerticalDoor(line: *mut line_t, thing: *mut mobj_t) {
     let side = 0;
@@ -740,28 +724,28 @@ mod tests {
     }
 
     #[test]
-    fn locked_object_specials_map_to_dehacked_messages() {
+    fn locked_object_specials_map_to_messages() {
         let _g = LOCK.lock().unwrap();
         unsafe {
-            assert_eq!(locked_object_message(99), DEH_String(PD_BLUEO));
-            assert_eq!(locked_object_message(133), DEH_String(PD_BLUEO));
-            assert_eq!(locked_object_message(134), DEH_String(PD_REDO));
-            assert_eq!(locked_object_message(135), DEH_String(PD_REDO));
-            assert_eq!(locked_object_message(136), DEH_String(PD_YELLOWO));
-            assert_eq!(locked_object_message(137), DEH_String(PD_YELLOWO));
+            assert_eq!(locked_object_message(99), PD_BLUEO);
+            assert_eq!(locked_object_message(133), PD_BLUEO);
+            assert_eq!(locked_object_message(134), PD_REDO);
+            assert_eq!(locked_object_message(135), PD_REDO);
+            assert_eq!(locked_object_message(136), PD_YELLOWO);
+            assert_eq!(locked_object_message(137), PD_YELLOWO);
         }
     }
 
     #[test]
-    fn vertical_door_specials_map_to_dehacked_messages() {
+    fn vertical_door_specials_map_to_messages() {
         let _g = LOCK.lock().unwrap();
         unsafe {
-            assert_eq!(locked_door_message(26), DEH_String(PD_BLUEK));
-            assert_eq!(locked_door_message(32), DEH_String(PD_BLUEK));
-            assert_eq!(locked_door_message(27), DEH_String(PD_YELLOWK));
-            assert_eq!(locked_door_message(34), DEH_String(PD_YELLOWK));
-            assert_eq!(locked_door_message(28), DEH_String(PD_REDK));
-            assert_eq!(locked_door_message(33), DEH_String(PD_REDK));
+            assert_eq!(locked_door_message(26), PD_BLUEK);
+            assert_eq!(locked_door_message(32), PD_BLUEK);
+            assert_eq!(locked_door_message(27), PD_YELLOWK);
+            assert_eq!(locked_door_message(34), PD_YELLOWK);
+            assert_eq!(locked_door_message(28), PD_REDK);
+            assert_eq!(locked_door_message(33), PD_REDK);
         }
     }
 }

@@ -420,28 +420,6 @@ type TeleptLine = crate::doom::p_telept::line_t;
 type TeleptMobj = crate::doom::p_telept::mobj_t;
 
 // ---------------------------------------------------------------------------
-// DEH_String shim — identity when dehacked is disabled.
-// ---------------------------------------------------------------------------
-
-/// Returns `s` unchanged; a no-op shim for the Dehacked string-replacement
-/// hook that exists in the full Chocolate Doom build.
-///
-/// In the C source, `DEH_String` may redirect a hard-coded string to a
-/// Dehacked patch string.  Because this port does not support Dehacked, the
-/// shim simply returns its argument so that all call sites compile without
-/// conditional compilation guards.
-///
-/// # Safety
-///
-/// `s` must be a valid, non-null pointer to a NUL-terminated C string for the
-/// duration of the call (the pointer is returned unchanged and must remain valid
-/// for however long the caller uses it).
-#[inline(always)]
-unsafe fn DEH_String(s: *mut c_char) -> *mut c_char {
-    s
-}
-
-// ---------------------------------------------------------------------------
 // P_InitPicAnims
 // ---------------------------------------------------------------------------
 
@@ -465,9 +443,6 @@ pub unsafe extern "C" fn P_InitPicAnims() {
         if istexture == -1 {
             break;
         }
-        let startname = DEH_String(startname);
-        let endname = DEH_String(endname);
-
         if istexture != 0 {
             if R_CheckTextureNumForName(startname) == -1 {
                 continue;

@@ -453,9 +453,6 @@ type CffiMobj = crate::doom::c_ffi::mobj_t;
 /// Populates `switchlist` with alternating texture-number pairs and sets
 /// `numswitches`.  A sentinel value of `-1` is written after the last valid
 /// pair.
-///
-/// C passes each name through `DEH_String()`. That does nothing here, because
-/// this port has no DeHackEd support.
 #[no_mangle]
 pub extern "C" fn P_InitSwitchList() {
     unsafe {

@@ -769,25 +769,6 @@ use crate::doom::m_controls::{
 use crate::doom::z_zone::PU_STATIC;
 
 // ---------------------------------------------------------------------------
-// DEH_String identity (no dehacked support)
-// ---------------------------------------------------------------------------
-
-/// Stand-in for the Dehacked string-substitution macro from `deh_str.h`.
-///
-/// This port does not implement Dehacked patches, so the lookup is the
-/// identity function. Kept as a wrapper to make the original C call sites
-/// translate cleanly and to leave a single seam where Dehacked support could
-/// later be added.
-///
-/// # Safety
-/// Caller must ensure `s` is a valid NUL-terminated C string for the
-/// lifetime of the returned pointer.
-#[inline]
-unsafe fn DEH_String(s: *const c_char) -> *const c_char {
-    s
-}
-
-// ---------------------------------------------------------------------------
 // logical_gamemission helper (mirrors doomstat.h macro)
 // ---------------------------------------------------------------------------
 
@@ -1238,7 +1219,7 @@ pub unsafe extern "C" fn G_BuildTiccmd(cmd: *mut TiccmdT, maketic: c_int) {
 /// the input rings, the players array). Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
 pub unsafe extern "C" fn G_DoLoadLevel() {
-    skyflatnum = R_FlatNumForName(DEH_String(c"F_SKY1".as_ptr()) as *mut c_char);
+    skyflatnum = R_FlatNumForName(c"F_SKY1".as_ptr() as *mut c_char);
 
     // Fix sky texture for Final Doom / Chex
     if gamemode == commercial && (gameversion == exe_final2 || gameversion == exe_chex) {
@@ -1249,7 +1230,7 @@ pub unsafe extern "C" fn G_DoLoadLevel() {
         } else {
             c"SKY3".as_ptr()
         };
-        skytexture = R_TextureNumForName(DEH_String(skytexturename) as *mut c_char);
+        skytexture = R_TextureNumForName(skytexturename as *mut c_char);
     }
 
     levelstarttic = gametic;
@@ -1512,8 +1493,7 @@ pub unsafe extern "C" fn G_Ticker() {
             ga_worlddone => G_DoWorldDone(),
             ga_screenshot => {
                 V_ScreenShot(c"DOOM%02i.%s".as_ptr().cast_mut());
-                players[consoleplayer as usize].message =
-                    DEH_String(c"screen shot".as_ptr()) as *mut c_char;
+                players[consoleplayer as usize].message = c"screen shot".as_ptr() as *mut c_char;
                 gameaction = ga_nothing;
             }
             _ => {}
@@ -2338,7 +2318,7 @@ pub unsafe extern "C" fn G_DoSaveGame() {
     } else {
         c"saving failed! the old save was kept."
     };
-    players[consoleplayer as usize].message = DEH_String(message.as_ptr()) as *mut c_char;
+    players[consoleplayer as usize].message = message.as_ptr() as *mut c_char;
 
     R_FillBackScreen();
 }
@@ -2487,7 +2467,7 @@ pub unsafe extern "C" fn G_InitNew(skill: skill_t, episode: c_int, map: c_int) {
         }
     };
 
-    skytexture = R_TextureNumForName(DEH_String(skytexturename) as *mut c_char);
+    skytexture = R_TextureNumForName(skytexturename as *mut c_char);
 
     G_DoLoadLevel();
 }

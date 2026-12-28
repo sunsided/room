@@ -173,16 +173,6 @@ const AM_MSGENTERED: c_int = AM_MSGHEADER | (('e' as c_int) << 8);
 /// C origin: `AM_MSGEXITED` in am_map.c.
 const AM_MSGEXITED: c_int = AM_MSGHEADER | (('x' as c_int) << 8);
 
-/// Pass-through stub for DEH_String when dehacked patching is disabled.
-///
-/// In a dehacked build this would look up the string in a replacement table;
-/// here it simply returns its argument unchanged.
-/// C origin: `DEH_String` macro/function pattern used throughout Chocolate Doom.
-#[inline(always)]
-unsafe fn DEH_String(s: *mut c_char) -> *mut c_char {
-    s
-}
-
 // ---------------------------------------------------------------------------
 // C globals still provided by unported C modules
 // ---------------------------------------------------------------------------
@@ -1354,16 +1344,16 @@ pub unsafe extern "C" fn AM_Responder(ev: *mut event_t) -> c_int {
             followplayer = (followplayer == 0) as c_int;
             f_oldloc.x = c_int::MAX;
             if followplayer != 0 {
-                (*plr).message = DEH_String(c"Follow Mode ON".as_ptr().cast_mut());
+                (*plr).message = c"Follow Mode ON".as_ptr().cast_mut();
             } else {
-                (*plr).message = DEH_String(c"Follow Mode OFF".as_ptr().cast_mut());
+                (*plr).message = c"Follow Mode OFF".as_ptr().cast_mut();
             }
         } else if key == key_map_grid {
             grid = !grid;
             if grid != 0 {
-                (*plr).message = DEH_String(c"Grid ON".as_ptr().cast_mut());
+                (*plr).message = c"Grid ON".as_ptr().cast_mut();
             } else {
-                (*plr).message = DEH_String(c"Grid OFF".as_ptr().cast_mut());
+                (*plr).message = c"Grid OFF".as_ptr().cast_mut();
             }
         } else if key == key_map_mark {
             static mut AM_MARK_MSG: [c_char; 20] = [0; 20];
@@ -1372,7 +1362,7 @@ pub unsafe extern "C" fn AM_Responder(ev: *mut event_t) -> c_int {
             AM_addMark();
         } else if key == key_map_clearmark {
             AM_clearMarks();
-            (*plr).message = DEH_String(c"All Marks Cleared".as_ptr().cast_mut());
+            (*plr).message = c"All Marks Cleared".as_ptr().cast_mut();
         } else {
             rc = 0;
         }

@@ -172,7 +172,6 @@ use crate::doom::w_wad::W_CacheLumpName;
 #[no_mangle]
 pub extern "C" fn STlib_init() {
     unsafe {
-        // DEH_String("STTMINUS") is identity — just pass the string.
         sttminus = W_CacheLumpName(c"STTMINUS".as_ptr(), PU_STATIC) as *mut patch_t;
     }
 }

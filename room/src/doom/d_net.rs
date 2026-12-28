@@ -21,8 +21,6 @@
 //! Notable Rust-vs-C differences:
 //! * `PlayerQuitGame` takes a player index (`usize`) instead of a `player_t *`
 //!   pointer; pointer arithmetic is replaced by array indexing.
-//! * `DEH_String` is a no-op inline stub (DeHackEd support is not implemented);
-//!   the C original calls into `deh_main.c`.
 //! * The `DEH_printf` diagnostic prints present in `D_CheckNetGame` in C are
 //!   omitted in this port.
 //! * `deh_sha1sum` in `InitConnectData` is left zeroed (the C original called
@@ -279,9 +277,7 @@ extern "C" {
 /// message pointer to that buffer, and (if demo recording is active) stops the
 /// demo via `G_CheckDemoStatus`.
 ///
-/// The message template [`EXIT_MSG`] is DeHackEd-patchable in the original C
-/// via `DEH_String`; the Rust `DEH_String` stub is a no-op, so the message is
-/// always the default string. The player number is encoded by incrementing
+/// The message is always the default string, [`EXIT_MSG`]. The player number is encoded by incrementing
 /// `exitmsg[7]` (the `'1'` digit in `"Player 1 left the game"`).
 ///
 /// Corresponds to the static `PlayerQuitGame(player_t *player)` in `d_net.c`,
@@ -302,7 +298,7 @@ unsafe fn PlayerQuitGame(player_idx: usize) {
 
     M_StringCopy(
         std::ptr::addr_of_mut!(EXITMSG[0]),
-        DEH_String(EXIT_MSG.as_ptr() as *const c_char),
+        EXIT_MSG.as_ptr() as *const c_char,
         EXITMSG_LEN,
     );
 
@@ -484,19 +480,8 @@ unsafe fn InitConnectData(connect_data: *mut NetConnectDataT) {
 ///
 /// The `'1'` at index 7 is incremented in `PlayerQuitGame` to encode the
 /// player number. The string is NUL-terminated and matches the C literal
-/// `"Player 1 left the game"` passed to `DEH_String` in `d_net.c`.
+/// `"Player 1 left the game"` in `d_net.c`.
 static EXIT_MSG: [u8; 23] = *b"Player 1 left the game\0";
-
-/// No-op DeHackEd string lookup stub.
-///
-/// In the original engine `DEH_String` looked up a string in the DeHackEd
-/// patch database and returned the replacement if one was loaded. This port
-/// does not implement DeHackEd, so the input pointer is returned unchanged.
-/// Corresponds to `DEH_String` from `deh_main.h`.
-#[inline(always)]
-unsafe fn DEH_String(s: *const c_char) -> *const c_char {
-    s
-}
 
 /// The loop callback table registered with `d_loop.c`.
 ///
