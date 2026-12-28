@@ -1,8 +1,9 @@
-//! Raw FFI bindings to the doomgeneric C library.
+//! Declarations for the tests of the `room` crate.
 //!
-//! This crate wraps the vendored [doomgeneric] C source, providing the
-//! minimal set of foreign function declarations needed by the `room` crate
-//! (the Rust platform implementation).
+//! - The `room_test_*` functions come from `test_helpers.c` and return values
+//!   from the original [doomgeneric] headers.
+//! - [`doomgeneric_Create`], [`doomgeneric_Tick`] and [`DG_ScreenBuffer`] are
+//!   implemented in Rust in the `room` crate and only declared here.
 //!
 //! # Safety
 //!

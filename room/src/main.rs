@@ -1,23 +1,23 @@
 //! `room` – a Rust port of doomgeneric using winit and wgpu.
 //!
 //! This binary provides the platform back-end for the doomgeneric Doom engine.
-//! The engine is compiled from the vendored C source (see `doomgeneric-sys`)
-//! and linked into this binary.  The Rust code provides:
+//! The engine itself is also Rust and lives in `src/doom/`; no C engine code is
+//! compiled.  This binary adds:
 //!
 //! - A winit window for display and keyboard input.
 //! - A wgpu renderer that blits the engine's 640 × 400 frame buffer to the
 //!   window each tick.
-//! - Implementations of the six `DG_*` C callbacks required by doomgeneric.
+//! - Implementations of the seven `DG_*` callbacks required by doomgeneric.
 //!
 //! ## Usage
 //!
 //! ```text
-//! room -- -iwad /path/to/doom1.wad
+//! room -iwad /path/to/doom1.wad
 //! ```
 //!
-//! Any arguments following `--` are forwarded to the Doom engine as-is.
-//! A DOOM WAD file (`doom1.wad`, `doom.wad`, `doom2.wad`, etc.) must be
-//! provided.
+//! All arguments are forwarded to the Doom engine as-is.  Without `-iwad`, the
+//! engine looks for a known file (`doom1.wad`, `doom.wad`, `doom2.wad`, etc.) in
+//! the current directory.
 //!
 //! ## Architecture
 //!
@@ -33,7 +33,7 @@
 //!                                └─ I_FinishUpdate() → DG_DrawFrame()
 //! ```
 //!
-//! The six `DG_*` functions (defined in `platform/mod.rs`) access window and
+//! The seven `DG_*` functions (defined in `platform/mod.rs`) access window and
 //! GPU resources through [`thread_local!`] statics, which is safe because
 //! everything runs on the main thread.
 

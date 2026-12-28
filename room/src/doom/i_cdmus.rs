@@ -5,8 +5,7 @@
 //! but doomgeneric compiles all of that out (the SDL paths sit behind
 //! `#ifdef ORIGCODE`, which is never defined). The Rust port mirrors that:
 //! every function is a no-op that returns success and resets the `cd_Error`
-//! flag. The symbols remain exported because Hexen and shared Heretic code
-//! still reference them.
+//! flag. Nothing calls them.
 
 #![allow(non_upper_case_globals, non_snake_case)]
 

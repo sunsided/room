@@ -65,9 +65,8 @@
 //!
 //! ## Layout / FFI
 //!
-//! Every table is `#[no_mangle]` so the C portions of the engine (and the
-//! `c2rust-intermediate` sources) link against the same symbols as the
-//! original `vendor/doomgeneric/tables.c` exported. The constants in this
+//! Every table is `#[no_mangle]` and keeps the name it has in
+//! `vendor/doomgeneric/tables.c`. The constants in this
 //! module mirror `tables.h` 1:1.
 
 use std::ffi::{c_int, c_uint};

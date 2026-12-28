@@ -1,9 +1,8 @@
 //! Diagnostic binary that prints the size and field offsets of the most
 //! ABI-sensitive map-data structs.
 //!
-//! The Doom map format and the C engine both rely on `#[repr(C)]` layouts
-//! matching exactly between the runtime types and the compiled-in tables (and
-//! across the FFI boundary with any residual C code).  Running this binary
+//! The Doom map format relies on `#[repr(C)]` layouts matching the original C
+//! structs exactly.  Running this binary
 //! gives a quick visual diff against the expected layout when chasing
 //! save-game corruption, render glitches, or BSP-traversal bugs introduced by
 //! struct edits.

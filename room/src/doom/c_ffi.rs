@@ -1,9 +1,8 @@
-//! Centralized FFI declarations for unported C modules.
+//! Types, constants and declarations shared by several modules, grouped by the
+//! `.c` or `.h` file they come from.
 //!
-//! Each `extern "C"` block is organized by the original `.c` source file.
-//! These declarations allow Rust unit tests to call the original C functions
-//! directly and read C global variables, establishing behavioral baselines
-//! before porting each module.
+//! The name dates from the time when parts of the engine were still C. Today
+//! everything declared in the `extern "C"` blocks is implemented in Rust.
 
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
 
@@ -230,7 +229,7 @@ pub struct mobj_t {
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// r_draw.c — remaining C functions
+// r_draw.c
 // ---------------------------------------------------------------------------
 
 extern "C" {
@@ -373,7 +372,7 @@ pub const FUZZTABLE: usize = 50;
 pub const FUZZOFF: c_int = SCREENWIDTH;
 
 // ---------------------------------------------------------------------------
-// Runtime renderer types (r_defs.h) — used by unported r_segs.c / r_things.c
+// Runtime renderer types (r_defs.h)
 // ---------------------------------------------------------------------------
 
 /// SideDef: visual appearance of a wall segment (`side_t` in `r_defs.h`).
