@@ -9,6 +9,10 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::d_mode::sk_medium;
+use crate::doom::g_game::{
+    ga_loadgame, ga_nothing, ga_playdemo, GS_DEMOSCREEN, GS_FINALE, GS_INTERMISSION, GS_LEVEL,
+};
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr;
 
@@ -51,46 +55,6 @@ type skill_t = c_int;
 /// Single byte, matching the C `byte` typedef.
 type byte = u8;
 
-/// Game state: playing a level.
-const GS_LEVEL: gamestate_t = 0;
-/// Game state: intermission screen between levels.
-const GS_INTERMISSION: gamestate_t = 1;
-/// Game state: end-of-episode finale.
-const GS_FINALE: gamestate_t = 2;
-/// Game state: title / demo screen.
-const GS_DEMOSCREEN: gamestate_t = 3;
-
-/// No pending action.
-const ga_nothing: gameaction_t = 0;
-/// Pending action: load a level.
-const ga_loadlevel: gameaction_t = 1;
-/// Pending action: start a new game.
-const ga_newgame: gameaction_t = 2;
-/// Pending action: load a saved game.
-const ga_loadgame: gameaction_t = 3;
-/// Pending action: save the current game.
-const ga_savegame: gameaction_t = 4;
-/// Pending action: play a demo.
-const ga_playdemo: gameaction_t = 5;
-/// Pending action: level completed.
-const ga_completed: gameaction_t = 6;
-/// Pending action: episode victory sequence.
-const ga_victory: gameaction_t = 7;
-/// Pending action: world (episode) done.
-const ga_worlddone: gameaction_t = 8;
-/// Pending action: take a screenshot.
-const ga_screenshot: gameaction_t = 9;
-
-/// Skill level: "I'm Too Young To Die" (baby).
-const sk_baby: skill_t = 0;
-/// Skill level: "Hey, Not Too Rough" (easy).
-const sk_easy: skill_t = 1;
-/// Skill level: "Hurt Me Plenty" (medium).
-const sk_medium: skill_t = 2;
-/// Skill level: "Ultra-Violence" (hard).
-const sk_hard: skill_t = 3;
-/// Skill level: "Nightmare!".
-const sk_nightmare: skill_t = 4;
 /// Sentinel: no items mode (internal use only).
 const sk_noitems: skill_t = -1;
 
@@ -875,7 +839,7 @@ pub extern "C" fn doomgeneric_Tick() {
         } else {
             std::ptr::null_mut()
         };
-        S_UpdateSounds(mo as *mut crate::doom::s_sound::MobjStub);
+        S_UpdateSounds(mo);
 
         // Update display
         if screenvisible != 0 {

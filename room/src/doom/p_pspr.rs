@@ -6,81 +6,46 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::d_event::BT_ATTACK;
+use crate::doom::d_player::{
+    am_cell, am_clip, am_misl, am_noammo, am_shell, pw_strength, wp_bfg, wp_chaingun, wp_chainsaw,
+    wp_fist, wp_missile, wp_nochange, wp_pistol, wp_plasma, wp_shotgun, wp_supershotgun, PST_DEAD,
+};
+use crate::doom::p_mobj::MELEERANGE;
 use crate::doom::sounds::Sfx;
+use crate::doom::tables::{ANG180, ANG90};
 use std::ffi::c_void;
 use std::os::raw::c_int;
 
+use crate::doom::c_ffi::mobj_t;
 use crate::doom::c_ffi::{LOWERSPEED, RAISESPEED, WEAPONBOTTOM, WEAPONTOP};
 use crate::doom::d_items::weaponinfo;
 use crate::doom::d_mode::{commercial, shareware};
-use crate::doom::d_player::{PlayerT, PspdefT, NUMAMMO, NUMPSPRITES, NUMWEAPONS};
+use crate::doom::d_player::{PlayerT, PspdefT, NUMAMMO, NUMPSPRITES};
 use crate::doom::doomstat::gamemode;
 use crate::doom::info::{self, *};
 use crate::doom::m_fixed::{fixed_t, FixedMul};
 use crate::doom::m_fixed::{FRACBITS, FRACUNIT};
 use crate::doom::m_random::P_Random;
-use crate::doom::p_telept::mobj_t;
 use crate::doom::p_tick::leveltime;
 use crate::doom::s_sound::S_StartSound;
 use crate::doom::tables::{finecosine, finesine, FINEANGLES, FINEMASK};
 
 // Weapon type constants (from doomdef.h)
-/// Weapon slot index for the fist (melee, no ammo).
-const wp_fist: c_int = 0;
-/// Weapon slot index for the pistol.
-const wp_pistol: c_int = 1;
-/// Weapon slot index for the shotgun.
-const wp_shotgun: c_int = 2;
-/// Weapon slot index for the chaingun.
-const wp_chaingun: c_int = 3;
-/// Weapon slot index for the rocket launcher.
-const wp_missile: c_int = 4;
-/// Weapon slot index for the plasma rifle.
-const wp_plasma: c_int = 5;
-/// Weapon slot index for the BFG 9000.
-const wp_bfg: c_int = 6;
-/// Weapon slot index for the chainsaw (no ammo).
-const wp_chainsaw: c_int = 7;
-/// Weapon slot index for the super shotgun (Doom II only).
-const wp_supershotgun: c_int = 8;
-/// Sentinel value meaning no pending weapon change is queued.
-const wp_nochange: c_int = NUMWEAPONS as c_int;
 
 // Ammo type constants
-/// Ammo type index meaning the weapon uses no ammo.
-const am_noammo: c_int = 5;
-/// Ammo type index for bullets (clip).
-const am_clip: c_int = 0;
-/// Ammo type index for shells.
-const am_shell: c_int = 1;
-/// Ammo type index for cells (plasma / BFG).
-const am_cell: c_int = 2;
-/// Ammo type index for missiles (rockets).
-const am_misl: c_int = 3;
 
 // Power type constants
-/// Power-up slot index for Berserk (strength); multiplies fist damage by 10.
-const pw_strength: usize = 1;
 
 // Button constants
-/// Bit mask in `ticcmd_t::buttons` that signals the attack button is held.
-const BT_ATTACK: u8 = 1;
 
 // Player state constants
-/// Player state value for a dead player (`PST_DEAD`).
-const PST_DEAD: c_int = 1;
 
 // Angle constants
-/// Binary-angle for 90 degrees (0x40000000).
-const ANG90: u32 = 0x40000000;
-/// Binary-angle for 180 degrees (0x80000000).
-const ANG180: u32 = 0x80000000;
 
 // Range constants (from p_local.h)
-/// Maximum reach for melee attacks, in fixed-point world units (64 map units).
-const MELEERANGE: c_int = 64 * FRACUNIT;
 /// Maximum range for hitscan (bullet) attacks (32 * 64 map units).
-const MISSILERANGE: c_int = 32 * 64 * FRACUNIT;
+pub(crate) const MISSILERANGE: c_int = 32 * 64 * FRACUNIT;
 
 // Dehacked default
 /// Default number of cells consumed per BFG shot (Dehacked-patchable in C; hardcoded here).
@@ -91,9 +56,6 @@ use crate::doom::p_inter::P_DamageMobj;
 use crate::doom::p_map::{linetarget, P_AimLineAttack, P_LineAttack};
 use crate::doom::p_mobj::{P_SetMobjState, P_SpawnMobj, P_SpawnPlayerMissile};
 use crate::doom::r_main::R_PointToAngle2;
-
-/// Type alias used for cross-module pointer casts where both sides are `#[repr(C)]`-identical.
-type CffiMobj = crate::doom::c_ffi::mobj_t;
 
 /// Horizontal weapon-bob offset; updated each tic by `P_CalcSwing`.
 #[no_mangle]
@@ -129,7 +91,7 @@ pub unsafe extern "C" fn P_SetPsprite(player: *mut PlayerT, position: c_int, stn
         }
 
         let state = &mut info::states[stnum as usize] as *mut State;
-        (*psp).state = state as *mut crate::doom::d_player::state_t;
+        (*psp).state = state;
         (*psp).tics = (*state).tics;
 
         if (*state).misc1 != 0 {
@@ -148,7 +110,7 @@ pub unsafe extern "C" fn P_SetPsprite(player: *mut PlayerT, position: c_int, stn
         }
 
         // Read nextstate from psp->state (action may have changed it).
-        stnum = ((*psp).state as *mut State).read().nextstate;
+        stnum = (*psp).state.read().nextstate;
 
         if (*psp).tics != 0 {
             break;
@@ -286,10 +248,10 @@ pub unsafe extern "C" fn P_FireWeapon(player: *mut PlayerT) {
         return;
     }
 
-    P_SetMobjState((*player).mo as *mut mobj_t, S_PLAY_ATK1);
+    P_SetMobjState((*player).mo, S_PLAY_ATK1);
     let newstate = weaponinfo[(*player).readyweapon as usize].atkstate;
     P_SetPsprite(player, 0, newstate);
-    P_NoiseAlert((*player).mo as *mut mobj_t, (*player).mo as *mut mobj_t);
+    P_NoiseAlert((*player).mo, (*player).mo);
 }
 
 /// Begin lowering the current weapon (called on player death or weapon switch).
@@ -317,10 +279,10 @@ pub unsafe extern "C" fn P_DropWeapon(player: *mut PlayerT) {
 /// weapon psprite slot.
 #[no_mangle]
 pub unsafe extern "C" fn A_WeaponReady(player: *mut PlayerT, psp: *mut PspdefT) {
-    let mo = (*player).mo as *mut mobj_t;
+    let mo = (*player).mo;
 
     // Get out of attack state.
-    let state_ptr = (*mo).state as *mut State;
+    let state_ptr = (*mo).state;
     if std::ptr::eq(state_ptr, &info::states[S_PLAY_ATK1 as usize])
         || std::ptr::eq(state_ptr, &info::states[S_PLAY_ATK2 as usize])
     {
@@ -328,7 +290,7 @@ pub unsafe extern "C" fn A_WeaponReady(player: *mut PlayerT, psp: *mut PspdefT) 
     }
 
     if (*player).readyweapon == wp_chainsaw
-        && std::ptr::eq((*psp).state as *mut State, &info::states[S_SAW as usize])
+        && std::ptr::eq((*psp).state, &info::states[S_SAW as usize])
     {
         S_StartSound(mo as *mut c_void, Sfx::Sawidl as c_int);
     }
@@ -462,7 +424,7 @@ pub unsafe extern "C" fn A_Raise(player: *mut PlayerT, psp: *mut PspdefT) {
 /// whose `mo` field points to a valid `mobj_t`.
 #[no_mangle]
 pub unsafe extern "C" fn A_GunFlash(player: *mut PlayerT, _psp: *mut PspdefT) {
-    let mo = (*player).mo as *mut mobj_t;
+    let mo = (*player).mo;
     P_SetMobjState(mo, S_PLAY_ATK2);
     P_SetPsprite(
         player,
@@ -482,7 +444,7 @@ pub unsafe extern "C" fn A_GunFlash(player: *mut PlayerT, _psp: *mut PspdefT) {
 /// whose `mo` field points to a valid `mobj_t`.
 #[no_mangle]
 pub unsafe extern "C" fn A_Punch(player: *mut PlayerT, _psp: *mut PspdefT) {
-    let mo = (*player).mo as *mut mobj_t;
+    let mo = (*player).mo;
 
     let mut damage = ((P_Random() % 10) + 1) << 1;
     if (*player).powers[pw_strength] != 0 {
@@ -491,14 +453,8 @@ pub unsafe extern "C" fn A_Punch(player: *mut PlayerT, _psp: *mut PspdefT) {
 
     let mut angle = (*mo).angle;
     angle = angle.wrapping_add(((P_Random() - P_Random()) as u32) << 18);
-    let slope = P_AimLineAttack(mo as *mut _ as *mut CffiMobj, angle, MELEERANGE);
-    P_LineAttack(
-        mo as *mut _ as *mut CffiMobj,
-        angle,
-        MELEERANGE,
-        slope,
-        damage,
-    );
+    let slope = P_AimLineAttack(mo as *mut _, angle, MELEERANGE);
+    P_LineAttack(mo as *mut _, angle, MELEERANGE, slope, damage);
 
     // Turn to face target.
     if !linetarget.is_null() {
@@ -518,20 +474,14 @@ pub unsafe extern "C" fn A_Punch(player: *mut PlayerT, _psp: *mut PspdefT) {
 /// whose `mo` field points to a valid `mobj_t`.
 #[no_mangle]
 pub unsafe extern "C" fn A_Saw(player: *mut PlayerT, _psp: *mut PspdefT) {
-    let mo = (*player).mo as *mut mobj_t;
+    let mo = (*player).mo;
 
     let damage = 2 * ((P_Random() % 10) + 1);
     let mut angle = (*mo).angle;
     angle = angle.wrapping_add(((P_Random() - P_Random()) as u32) << 18);
 
-    let slope = P_AimLineAttack(mo as *mut _ as *mut CffiMobj, angle, MELEERANGE + 1);
-    P_LineAttack(
-        mo as *mut _ as *mut CffiMobj,
-        angle,
-        MELEERANGE + 1,
-        slope,
-        damage,
-    );
+    let slope = P_AimLineAttack(mo as *mut _, angle, MELEERANGE + 1);
+    P_LineAttack(mo as *mut _, angle, MELEERANGE + 1, slope, damage);
 
     if linetarget.is_null() {
         S_StartSound(mo as *mut c_void, Sfx::Sawful as c_int);
@@ -583,7 +533,7 @@ unsafe fn DecreaseAmmo(player: *mut PlayerT, ammonum: c_int, amount: c_int) {
 /// whose `mo` field points to a valid `mobj_t`.
 #[no_mangle]
 pub unsafe extern "C" fn A_FireMissile(player: *mut PlayerT, _psp: *mut PspdefT) {
-    let mo = (*player).mo as *mut mobj_t;
+    let mo = (*player).mo;
     DecreaseAmmo(player, weaponinfo[(*player).readyweapon as usize].ammo, 1);
     P_SpawnPlayerMissile(mo, MT_ROCKET);
 }
@@ -597,7 +547,7 @@ pub unsafe extern "C" fn A_FireMissile(player: *mut PlayerT, _psp: *mut PspdefT)
 /// whose `mo` field points to a valid `mobj_t`.
 #[no_mangle]
 pub unsafe extern "C" fn A_FireBFG(player: *mut PlayerT, _psp: *mut PspdefT) {
-    let mo = (*player).mo as *mut mobj_t;
+    let mo = (*player).mo;
     DecreaseAmmo(
         player,
         weaponinfo[(*player).readyweapon as usize].ammo,
@@ -615,7 +565,7 @@ pub unsafe extern "C" fn A_FireBFG(player: *mut PlayerT, _psp: *mut PspdefT) {
 /// whose `mo` field points to a valid `mobj_t`.
 #[no_mangle]
 pub unsafe extern "C" fn A_FirePlasma(player: *mut PlayerT, _psp: *mut PspdefT) {
-    let mo = (*player).mo as *mut mobj_t;
+    let mo = (*player).mo;
     DecreaseAmmo(player, weaponinfo[(*player).readyweapon as usize].ammo, 1);
 
     P_SetPsprite(
@@ -637,14 +587,14 @@ pub unsafe extern "C" fn A_FirePlasma(player: *mut PlayerT, _psp: *mut PspdefT) 
 #[no_mangle]
 pub unsafe extern "C" fn P_BulletSlope(mo: *mut mobj_t) {
     let mut an = (*mo).angle;
-    bulletslope = P_AimLineAttack(mo as *mut _ as *mut CffiMobj, an, 16 * 64 * FRACUNIT);
+    bulletslope = P_AimLineAttack(mo as *mut _, an, 16 * 64 * FRACUNIT);
 
     if linetarget.is_null() {
         an = an.wrapping_add(1 << 26);
-        bulletslope = P_AimLineAttack(mo as *mut _ as *mut CffiMobj, an, 16 * 64 * FRACUNIT);
+        bulletslope = P_AimLineAttack(mo as *mut _, an, 16 * 64 * FRACUNIT);
         if linetarget.is_null() {
             an = an.wrapping_sub(2 << 26);
-            bulletslope = P_AimLineAttack(mo as *mut _ as *mut CffiMobj, an, 16 * 64 * FRACUNIT);
+            bulletslope = P_AimLineAttack(mo as *mut _, an, 16 * 64 * FRACUNIT);
         }
     }
 }
@@ -667,13 +617,7 @@ pub unsafe extern "C" fn P_GunShot(mo: *mut mobj_t, accurate: c_int) {
         angle = angle.wrapping_add(((P_Random() - P_Random()) as u32) << 18);
     }
 
-    P_LineAttack(
-        mo as *mut _ as *mut CffiMobj,
-        angle,
-        MISSILERANGE,
-        bulletslope,
-        damage,
-    );
+    P_LineAttack(mo as *mut _, angle, MISSILERANGE, bulletslope, damage);
 }
 
 /// Weapon action: fire the pistol (one accurate bullet, then spread on refire).
@@ -684,7 +628,7 @@ pub unsafe extern "C" fn P_GunShot(mo: *mut mobj_t, accurate: c_int) {
 /// whose `mo` field points to a valid `mobj_t`.
 #[no_mangle]
 pub unsafe extern "C" fn A_FirePistol(player: *mut PlayerT, _psp: *mut PspdefT) {
-    let mo = (*player).mo as *mut mobj_t;
+    let mo = (*player).mo;
     S_StartSound(mo as *mut c_void, Sfx::Pistol as c_int);
 
     P_SetMobjState(mo, S_PLAY_ATK2);
@@ -708,7 +652,7 @@ pub unsafe extern "C" fn A_FirePistol(player: *mut PlayerT, _psp: *mut PspdefT) 
 /// whose `mo` field points to a valid `mobj_t`.
 #[no_mangle]
 pub unsafe extern "C" fn A_FireShotgun(player: *mut PlayerT, _psp: *mut PspdefT) {
-    let mo = (*player).mo as *mut mobj_t;
+    let mo = (*player).mo;
     S_StartSound(mo as *mut c_void, Sfx::Shotgn as c_int);
     P_SetMobjState(mo, S_PLAY_ATK2);
 
@@ -736,7 +680,7 @@ pub unsafe extern "C" fn A_FireShotgun(player: *mut PlayerT, _psp: *mut PspdefT)
 /// whose `mo` field points to a valid `mobj_t`.
 #[no_mangle]
 pub unsafe extern "C" fn A_FireShotgun2(player: *mut PlayerT, _psp: *mut PspdefT) {
-    let mo = (*player).mo as *mut mobj_t;
+    let mo = (*player).mo;
     S_StartSound(mo as *mut c_void, Sfx::Dshtgn as c_int);
     P_SetMobjState(mo, S_PLAY_ATK2);
 
@@ -755,7 +699,7 @@ pub unsafe extern "C" fn A_FireShotgun2(player: *mut PlayerT, _psp: *mut PspdefT
         let mut angle = (*mo).angle;
         angle = angle.wrapping_add(((P_Random() - P_Random()) as u32) << 19);
         P_LineAttack(
-            mo as *mut _ as *mut CffiMobj,
+            mo as *mut _,
             angle,
             MISSILERANGE,
             bulletslope + (((P_Random() - P_Random()) as c_int) << 5),
@@ -775,7 +719,7 @@ pub unsafe extern "C" fn A_FireShotgun2(player: *mut PlayerT, _psp: *mut PspdefT
 /// `S_CHAIN2`.
 #[no_mangle]
 pub unsafe extern "C" fn A_FireCGun(player: *mut PlayerT, psp: *mut PspdefT) {
-    let mo = (*player).mo as *mut mobj_t;
+    let mo = (*player).mo;
     S_StartSound(mo as *mut c_void, Sfx::Pistol as c_int);
 
     if (*player).ammo[weaponinfo[(*player).readyweapon as usize].ammo as usize] == 0 {
@@ -846,11 +790,7 @@ pub unsafe extern "C" fn A_BFGSpray(mo: *mut mobj_t) {
             .wrapping_sub(ANG90 / 2)
             .wrapping_add((ANG90 / 40) * i as u32);
 
-        P_AimLineAttack(
-            (*mo).target as *mut _ as *mut CffiMobj,
-            an,
-            16 * 64 * FRACUNIT,
-        );
+        P_AimLineAttack((*mo).target as *mut _, an, 16 * 64 * FRACUNIT);
 
         if linetarget.is_null() {
             continue;
@@ -868,12 +808,7 @@ pub unsafe extern "C" fn A_BFGSpray(mo: *mut mobj_t) {
             damage += (P_Random() & 7) + 1;
         }
 
-        P_DamageMobj(
-            linetarget as *mut mobj_t,
-            (*mo).target,
-            (*mo).target,
-            damage,
-        );
+        P_DamageMobj(linetarget, (*mo).target, (*mo).target, damage);
     }
 }
 
@@ -916,7 +851,7 @@ pub unsafe extern "C" fn P_MovePsprites(player: *mut PlayerT) {
     let mut psp = (*player).psprites.as_mut_ptr();
 
     for i in 0..NUMPSPRITES {
-        let state = (*psp).state as *mut State;
+        let state = (*psp).state;
         if !state.is_null() {
             // Drop tic count and possibly change state.
             // A -1 tic count never changes.
@@ -937,6 +872,7 @@ pub unsafe extern "C" fn P_MovePsprites(player: *mut PlayerT) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::doom::d_player::NUMWEAPONS;
     use std::sync::Mutex;
 
     static LOCK: Mutex<()> = Mutex::new(());
@@ -983,7 +919,7 @@ mod tests {
         }
     }
 
-    /// Regression tests for mobjtype constants used by weapon fire functions.
+    /// Regression tests for type_ constants used by weapon fire functions.
     /// These caught an off-by-one bug where MT_ROCKET/MT_PLASMA/MT_BFG were
     /// all 1 too high, causing A_FireMissile to spawn plasma balls instead
     /// of rockets (which then crashed on the missing PLSS sprite in the

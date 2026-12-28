@@ -13656,7 +13656,7 @@ mod tests {
                 "MT_MISC84" => MT_MISC84,
                 "MT_MISC85" => MT_MISC85,
                 "MT_MISC86" => MT_MISC86,
-                _ => panic!("unknown mobjtype enum member: {}", name),
+                _ => panic!("unknown type_ enum member: {}", name),
             };
             assert_eq!(
                 actual, expected,

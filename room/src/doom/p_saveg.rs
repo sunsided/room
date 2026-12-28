@@ -30,6 +30,8 @@ use crate::i_error;
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr;
 
+use crate::doom::c_ffi::side_t;
+use crate::doom::c_ffi::{line_t, sector_t};
 use crate::doom::c_ffi::{SAVEGAME_EOF, VERSIONSIZE};
 use crate::doom::d_player::{
     players, PlayerT, PspdefT, TiccmdT, MAXPLAYERS, NUMAMMO, NUMCARDS, NUMPOWERS, NUMPSPRITES,
@@ -38,10 +40,8 @@ use crate::doom::d_player::{
 use crate::doom::info::{mobjinfo, states, MobjInfo, State, NUMMOBJTYPES, NUMSTATES};
 use crate::doom::p_ceilng::{ceiling_t, P_AddActiveCeiling, T_MoveCeiling, MAXCEILINGS};
 use crate::doom::p_doors::{vldoor_t, T_VerticalDoor};
-use crate::doom::p_floor::{floormove_t, side_t, T_MoveFloor};
-use crate::doom::p_lights::{
-    glow_t, lightflash_t, line_t, sector_t, strobe_t, T_Glow, T_LightFlash, T_StrobeFlash,
-};
+use crate::doom::p_floor::{floormove_t, T_MoveFloor};
+use crate::doom::p_lights::{glow_t, lightflash_t, strobe_t, T_Glow, T_LightFlash, T_StrobeFlash};
 use crate::doom::p_plats::{plat_t, P_AddActivePlat, T_PlatRaise};
 use crate::doom::p_tick::{
     actionf_t, leveltime, thinker_t, thinkercap, P_AddThinker, P_InitThinkers,
@@ -56,7 +56,7 @@ use crate::doom::z_zone::{Z_Free, Z_Malloc, PU_LEVEL};
 /// Maximum length (in bytes, including NUL) of the human-readable save-game
 /// description string written at the start of every save file.
 /// Corresponds to `SAVESTRINGSIZE` in the C source.
-const SAVESTRINGSIZE: usize = 24;
+pub(crate) const SAVESTRINGSIZE: usize = 24;
 
 // ---------------------------------------------------------------------------
 // Globals — now owned by Rust since p_saveg.c is ported.
@@ -464,7 +464,7 @@ unsafe fn saveg_read_mobj_t(mobj: *mut c_void) {
 
     // thinker_t
     {
-        let thinker_ptr = std::ptr::addr_of_mut!((*mo).thinker_prev) as *mut thinker_t;
+        let thinker_ptr = &raw mut (*mo).thinker;
         (*thinker_ptr).prev = saveg_read32() as usize as *mut thinker_t;
         (*thinker_ptr).next = saveg_read32() as usize as *mut thinker_t;
         let raw = saveg_read32() as usize;
@@ -484,8 +484,8 @@ unsafe fn saveg_read_mobj_t(mobj: *mut c_void) {
     (*mo).z = saveg_read32() as c_int;
 
     // snext, sprev
-    (*mo).snext = saveg_read32() as *mut c_void;
-    (*mo).sprev = saveg_read32() as *mut c_void;
+    (*mo).snext = saveg_read32() as *mut crate::doom::c_ffi::mobj_t;
+    (*mo).sprev = saveg_read32() as *mut crate::doom::c_ffi::mobj_t;
 
     // angle, sprite, frame
     (*mo).angle = saveg_read32();
@@ -493,11 +493,11 @@ unsafe fn saveg_read_mobj_t(mobj: *mut c_void) {
     (*mo).frame = saveg_read32() as c_int;
 
     // bnext, bprev
-    (*mo).bnext = saveg_read32() as *mut c_void;
-    (*mo).bprev = saveg_read32() as *mut c_void;
+    (*mo).bnext = saveg_read32() as *mut crate::doom::c_ffi::mobj_t;
+    (*mo).bprev = saveg_read32() as *mut crate::doom::c_ffi::mobj_t;
 
     // subsector
-    (*mo).subsector = saveg_read32() as *mut c_void;
+    (*mo).subsector = saveg_read32() as *mut crate::doom::c_ffi::subsector_t;
 
     // floorz, ceilingz, radius, height
     (*mo).floorz = saveg_read32() as c_int;
@@ -517,14 +517,14 @@ unsafe fn saveg_read_mobj_t(mobj: *mut c_void) {
     (*mo).type_ = saveg_read_enum() as c_int;
 
     // info (raw pointer)
-    (*mo).info = saveg_read32() as *mut crate::doom::c_ffi::mobjinfo_t;
+    (*mo).info = saveg_read32() as *mut MobjInfo;
 
     // tics
     (*mo).tics = saveg_read32() as c_int;
 
     // state (index into states array)
     let state_idx = saveg_read32();
-    (*mo).state = saveg_read_state_ptr(state_idx) as *mut crate::doom::c_ffi::state_t;
+    (*mo).state = saveg_read_state_ptr(state_idx);
 
     // flags
     (*mo).flags = saveg_read32() as c_int;
@@ -537,7 +537,7 @@ unsafe fn saveg_read_mobj_t(mobj: *mut c_void) {
     (*mo).movecount = saveg_read32() as c_int;
 
     // target (raw pointer)
-    (*mo).target = saveg_read32() as *mut c_void;
+    (*mo).target = saveg_read32() as *mut crate::doom::c_ffi::mobj_t;
 
     // reactiontime, threshold
     (*mo).reactiontime = saveg_read32() as c_int;
@@ -546,10 +546,10 @@ unsafe fn saveg_read_mobj_t(mobj: *mut c_void) {
     // player (index + 1)
     let pl = saveg_read32();
     if pl > 0 {
-        (*mo).player = saveg_read_player_ptr(pl) as *mut c_void;
-        let player = (*mo).player as *mut PlayerT;
+        (*mo).player = saveg_read_player_ptr(pl);
+        let player = (*mo).player;
         if !player.is_null() {
-            (*player).mo = mobj as *mut crate::doom::d_player::mobj_t;
+            (*player).mo = mobj as *mut crate::doom::c_ffi::mobj_t;
         }
     } else {
         (*mo).player = std::ptr::null_mut();
@@ -562,7 +562,7 @@ unsafe fn saveg_read_mobj_t(mobj: *mut c_void) {
     saveg_read_mapthing_t(std::ptr::addr_of_mut!((*mo).spawnpoint));
 
     // tracer (raw pointer)
-    (*mo).tracer = saveg_read32() as *mut c_void;
+    (*mo).tracer = saveg_read32() as *mut crate::doom::c_ffi::mobj_t;
 }
 
 /// Writes a full `mobj_t` record to the save stream from `mobj`.
@@ -577,7 +577,7 @@ unsafe fn saveg_write_mobj_t(mobj: *const c_void) {
 
     // thinker_t
     {
-        let thinker_ptr = std::ptr::addr_of!((*mo).thinker_prev) as *const thinker_t;
+        let thinker_ptr = &raw const (*mo).thinker;
         saveg_write32((*thinker_ptr).prev as u32);
         saveg_write32((*thinker_ptr).next as u32);
         saveg_write32(
@@ -729,7 +729,7 @@ unsafe fn saveg_read_pspdef_t(psp: *mut PspdefT) {
     s.state = if state_idx == 0 {
         std::ptr::null_mut()
     } else {
-        saveg_read_state_ptr(state_idx) as *mut crate::doom::d_player::state_t
+        saveg_read_state_ptr(state_idx)
     };
     s.tics = saveg_read32() as c_int;
     s.sx = saveg_read32() as c_int;
@@ -774,7 +774,7 @@ unsafe fn saveg_read_player_t(pl: *mut PlayerT) {
     let s = &mut *pl;
 
     // mo (raw pointer, will be NULL after)
-    s.mo = saveg_read32() as *mut crate::doom::d_player::mobj_t;
+    s.mo = saveg_read32() as *mut crate::doom::c_ffi::mobj_t;
 
     // playerstate
     s.playerstate = saveg_read_enum() as c_int;
@@ -851,7 +851,7 @@ unsafe fn saveg_read_player_t(pl: *mut PlayerT) {
     s.bonuscount = saveg_read32() as c_int;
 
     // attacker (raw pointer)
-    s.attacker = saveg_read32() as *mut crate::doom::d_player::mobj_t;
+    s.attacker = saveg_read32() as *mut crate::doom::c_ffi::mobj_t;
 
     // extralight, fixedcolormap, colormap
     s.extralight = saveg_read32() as c_int;
@@ -1778,13 +1778,12 @@ pub unsafe extern "C" fn P_UnArchiveThinkers() {
 
                 // rebuild info from mobjinfo
                 (*mo).info = &mut mobjinfo[saveg_check_index((*mo).type_ as u32, NUMMOBJTYPES)]
-                    as *mut MobjInfo
-                    as *mut crate::doom::c_ffi::mobjinfo_t;
+                    as *mut MobjInfo;
 
                 // rebuild floorz/ceilingz from subsector
-                let subsec = (*mo).subsector as *mut crate::doom::c_ffi::subsector_t;
+                let subsec = (*mo).subsector;
                 if !subsec.is_null() {
-                    let sector = (*subsec).sector as *mut sector_t;
+                    let sector = (*subsec).sector;
                     if !sector.is_null() {
                         (*mo).floorz = (*sector).floorheight;
                         (*mo).ceilingz = (*sector).ceilingheight;
@@ -1792,7 +1791,7 @@ pub unsafe extern "C" fn P_UnArchiveThinkers() {
                 }
 
                 // set thinker function
-                let thinker_ptr = std::ptr::addr_of_mut!((*mo).thinker_prev) as *mut thinker_t;
+                let thinker_ptr = &raw mut (*mo).thinker;
                 (*thinker_ptr).function = actionf_t {
                     acp1: Some(P_MobjThinker),
                 };
@@ -2093,10 +2092,6 @@ pub unsafe extern "C" fn P_UnArchiveSpecials() {
 }
 
 // ---------------------------------------------------------------------------
-// Link anchor
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
 
@@ -2188,7 +2183,7 @@ mod tests {
                 function: actionf_t { acp1: None },
             };
             with_mem_stream(&mut data, || {
-                saveg_read_thinker_t(&raw mut th as *mut thinker_t);
+                saveg_read_thinker_t(&raw mut th);
             });
             assert!(
                 th.function.acp1.is_none(),
@@ -2208,9 +2203,9 @@ mod tests {
         unsafe {
             let mut mo = std::mem::MaybeUninit::<mobj_t>::zeroed().assume_init();
             with_mem_stream(&mut data, || {
-                saveg_read_mobj_t(&raw mut mo as *mut mobj_t as *mut libc::c_void);
+                saveg_read_mobj_t(&raw mut mo as *mut libc::c_void);
             });
-            let thinker_ptr = std::ptr::addr_of!(mo.thinker_prev) as *const thinker_t;
+            let thinker_ptr = &raw const mo.thinker;
             assert!(
                 (*thinker_ptr).function.acp1.is_none(),
                 "zero function pointer in mobj thinker must deserialize as None, not Some(NULL)"

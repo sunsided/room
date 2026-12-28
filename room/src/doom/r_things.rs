@@ -7,16 +7,21 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::c_ffi::spritedef_t;
+use crate::doom::d_player::pw_invisibility;
+use crate::doom::r_main::{LIGHTLEVELS, LIGHTSCALESHIFT, LIGHTSEGSHIFT, MAXLIGHTSCALE};
+use crate::doom::r_segs::{SIL_BOTTOM, SIL_TOP};
+use crate::doom::v_video::{column_t, patch_t};
 use crate::i_error;
 use std::ffi::{c_char, c_int, c_short, c_void, CStr};
 use std::ptr;
 
+use crate::doom::c_ffi::sector_t;
 use crate::doom::c_ffi::{spriteframe_t, vissprite_t, BASEYCENTER, MINZ};
 use crate::doom::d_player::{PspdefT, NUMPSPRITES};
 use crate::doom::info::*;
 use crate::doom::m_fixed::{fixed_t, FixedDiv, FixedMul};
 use crate::doom::m_fixed::{FRACBITS, FRACUNIT};
-use crate::doom::r_bsp::sector_t;
 use crate::doom::tables::ANG45;
 
 // ---------------------------------------------------------------------------
@@ -30,85 +35,14 @@ const SCREENWIDTH: usize = crate::doom::i_video::SCREENWIDTH as usize;
 /// Sprites beyond this limit are silently dropped into `overflowsprite`.
 const MAXVISSPRITES: usize = 128;
 
-/// Number of distinct light level bands used by the scale-light table.
-const LIGHTLEVELS: usize = 16;
-
-/// Right-shift applied to a sector's light level to obtain a band index.
-const LIGHTSEGSHIFT: u32 = 4;
-
-/// Maximum scale-light index; caps the luminosity lookup so the table is not
-/// over-indexed for very close sprites.
-const MAXLIGHTSCALE: usize = 48;
-
-/// Right-shift applied to a sprite's screen scale to produce a `scalelight` index.
-const LIGHTSCALESHIFT: u32 = 12;
-
 /// Bitmask that isolates the frame index bits from a state frame field.
 /// The upper bit (`FF_FULLBRIGHT`) is stripped so that only the 0-based
 /// animation frame number remains.
-const FF_FRAMEMASK: c_int = 0x7fff;
+pub(crate) const FF_FRAMEMASK: c_int = 0x7fff;
 
 /// Flag bit in a state frame field indicating the sprite should be drawn
 /// at full brightness regardless of sector lighting.
 const FF_FULLBRIGHT: c_int = 0x8000;
-
-/// Index into the player `powers` array for the partial-invisibility power-up.
-/// Used when deciding whether to draw the player weapon with a fuzz (shadow)
-/// column function.
-const pw_invisibility: usize = 2;
-
-/// Silhouette flag: the drawseg has a valid bottom silhouette that can clip
-/// sprites from below.
-const SIL_BOTTOM: c_int = 1;
-
-/// Silhouette flag: the drawseg has a valid top silhouette that can clip
-/// sprites from above.
-const SIL_TOP: c_int = 2;
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
-/// Sprite definition table entry for one sprite name (e.g., "TROO").
-/// Points to an array of `spriteframe_t` records, one per animation frame.
-/// Mirrors `spritedef_t` from `r_local.h`.
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct spritedef_t {
-    /// Number of animation frames defined for this sprite.
-    numframes: c_int,
-    /// Pointer to the heap-allocated array of frame descriptors.
-    spriteframes: *mut spriteframe_t,
-}
-
-/// On-disk / in-memory header of a `patch_t` graphic lump.
-/// The column offset array immediately follows in the lump data (not part of
-/// this struct), accessed via pointer arithmetic in `R_DrawVisSprite`.
-/// Packed to match the WAD lump layout exactly.
-#[repr(C, packed)]
-#[derive(Clone, Copy)]
-struct patch_t {
-    /// Total width of the patch in pixels.
-    width: i16,
-    /// Total height of the patch in pixels.
-    height: i16,
-    /// Horizontal draw offset from the patch origin to column 0.
-    leftoffset: i16,
-    /// Vertical draw offset from the patch origin to row 0.
-    topoffset: i16,
-}
-
-/// Header of a single vertical post (run of opaque pixels) within a `patch_t`
-/// column. The actual pixel bytes follow immediately after this struct in memory.
-/// A `topdelta` value of `0xff` signals the end of the column.
-#[repr(C, packed)]
-#[derive(Clone, Copy)]
-struct column_t {
-    /// Y offset of the top of this post relative to the patch top.
-    topdelta: u8,
-    /// Number of pixel rows in this post.
-    length: u8,
-}
 
 // ---------------------------------------------------------------------------
 // Externs from other modules
@@ -805,10 +739,10 @@ pub unsafe extern "C" fn R_AddSprites(sec: *mut sector_t) {
     }
 
     // Handle all things in sector.
-    let mut thing = sec.thinglist as *mut crate::doom::c_ffi::mobj_t;
+    let mut thing = sec.thinglist;
     while !thing.is_null() {
         R_ProjectSprite(thing as *mut c_void);
-        thing = (*thing).snext as *mut crate::doom::c_ffi::mobj_t;
+        thing = (*thing).snext;
     }
 }
 
@@ -843,7 +777,7 @@ pub unsafe extern "C" fn R_DrawPSprite(psp: *mut PspdefT) {
         return;
     }
 
-    let state = psp.state as *mut State;
+    let state = psp.state;
 
     let sprite = (*state).sprite;
     if sprite as u32 >= numsprites as u32 {
@@ -948,8 +882,8 @@ pub unsafe extern "C" fn R_DrawPSprite(psp: *mut PspdefT) {
 ///   all be valid before this function is called.
 #[no_mangle]
 pub unsafe extern "C" fn R_DrawPlayerSprites() {
-    let mo = (*viewplayer).mo as *mut crate::doom::c_ffi::mobj_t;
-    let sub = (*mo).subsector as *mut crate::doom::r_bsp::subsector_t;
+    let mo = (*viewplayer).mo;
+    let sub = (*mo).subsector;
     let sec = (*sub).sector;
     let lightnum = ((*sec).lightlevel >> LIGHTSEGSHIFT as i16) as c_int + extralight;
 
@@ -1224,7 +1158,3 @@ pub unsafe extern "C" fn R_DrawMasked() {
         R_DrawPlayerSprites();
     }
 }
-
-// ---------------------------------------------------------------------------
-// Anchor
-// ---------------------------------------------------------------------------

@@ -7,10 +7,19 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::d_mode::{commercial, exe_chex, sk_baby, sk_nightmare};
+use crate::doom::d_player::{
+    am_cell, am_clip, am_misl, am_noammo, am_shell, it_bluecard, it_blueskull, it_redcard,
+    it_redskull, it_yellowcard, it_yellowskull, pw_allmap, pw_infrared, pw_invisibility,
+    pw_invulnerability, pw_ironfeet, pw_strength, wp_bfg, wp_chaingun, wp_chainsaw, wp_fist,
+    wp_missile, wp_pistol, wp_plasma, wp_shotgun, wp_supershotgun, NUMAMMO,
+};
+use crate::doom::p_mobj::ONFLOORZ;
 use crate::doom::sounds::Sfx;
 use std::ffi::c_char;
 use std::os::raw::c_int;
 
+use crate::doom::c_ffi::mobj_t;
 use crate::doom::d_items::weaponinfo;
 use crate::doom::d_player::{consoleplayer, players, PlayerT, CF_GODMODE};
 use crate::doom::doomstat::{gamemode, gameversion};
@@ -18,7 +27,6 @@ use crate::doom::info::{self, *};
 use crate::doom::m_fixed::{FixedMul, FRACUNIT};
 use crate::doom::m_random::P_Random;
 use crate::doom::p_pspr::P_DropWeapon;
-use crate::doom::p_telept::mobj_t;
 use crate::doom::tables::{finecosine, finesine, ANG180, ANGLETOFINESHIFT};
 use crate::i_error;
 
@@ -30,27 +38,14 @@ use crate::i_error;
 /// causing a brief gold screen-flash. Matches `BONUSADD` in `p_inter.c`.
 pub(crate) const BONUSADD: c_int = 6;
 
-/// Number of distinct ammo types (clip, shell, cell, missile).
-pub(crate) const NUMAMMO: usize = 4;
-
 /// Maximum health for normal health items; over-100 bonuses use
 /// `DEH_DEFAULT_MAX_HEALTH` instead.
 const MAXHEALTH: c_int = 100;
-
-/// Special Z value meaning "place mobj at floor level of its sector".
-/// Stored as `i32::MIN` to match the C `ONFLOORZ` sentinel.
-const ONFLOORZ: c_int = i32::MIN;
 
 /// Initial `target.threshold` assigned when a monster acquires a new target.
 const BASETHRESHOLD: c_int = 100;
 
 // Skill levels
-
-/// Skill 0 — "I'm Too Young to Die" / baby mode. Damage is halved.
-const sk_baby: c_int = 0;
-
-/// Skill 4 — Nightmare. Ammo doublers apply and monsters are fast.
-const sk_nightmare: c_int = 4;
 
 // Power-up durations (TICRATE = 35 tics/second)
 
@@ -68,98 +63,13 @@ const IRONTICS: c_int = 60 * 35;
 
 // Weapon type indices (match `weapontype_t` in `info.h`)
 
-/// Fist — the starting melee weapon.
-const wp_fist: c_int = 0;
-
-/// Pistol — the starting ranged weapon.
-const wp_pistol: c_int = 1;
-
-/// Single-barrelled shotgun.
-const wp_shotgun: c_int = 2;
-
-/// Chaingun.
-const wp_chaingun: c_int = 3;
-
-/// Rocket launcher.
-const wp_missile: c_int = 4;
-
-/// Plasma gun.
-const wp_plasma: c_int = 5;
-
-/// BFG 9000.
-const wp_bfg: c_int = 6;
-
-/// Chainsaw.
-const wp_chainsaw: c_int = 7;
-
-/// Super shotgun (Doom II only).
-const wp_supershotgun: c_int = 8;
-
 // Ammo type indices (match `ammotype_t`)
-
-/// Sentinel value meaning "this weapon uses no ammo".
-const am_noammo: c_int = 5;
-
-/// Bullet clip ammo (pistol / chaingun).
-const am_clip: c_int = 0;
-
-/// Shell ammo (shotgun / super shotgun).
-const am_shell: c_int = 1;
-
-/// Energy cell ammo (plasma gun / BFG).
-const am_cell: c_int = 2;
-
-/// Rocket ammo.
-const am_misl: c_int = 3;
 
 // Card/key type indices (match `card_t`)
 
-/// Blue keycard index.
-const it_bluecard: c_int = 0;
-
-/// Yellow keycard index.
-const it_yellowcard: c_int = 1;
-
-/// Red keycard index.
-const it_redcard: c_int = 2;
-
-/// Blue skull key index.
-const it_blueskull: c_int = 3;
-
-/// Yellow skull key index.
-const it_yellowskull: c_int = 4;
-
-/// Red skull key index.
-const it_redskull: c_int = 5;
-
 // Power type indices (match `powertype_t`)
 
-/// Invulnerability sphere power-up slot.
-const pw_invulnerability: usize = 0;
-
-/// Berserk pack power-up slot (also boosts fist damage).
-const pw_strength: usize = 1;
-
-/// Partial-invisibility power-up slot.
-const pw_invisibility: usize = 2;
-
-/// Radiation-shielding suit power-up slot.
-const pw_ironfeet: usize = 3;
-
-/// Computer area map power-up slot (reveals the automap).
-const pw_allmap: usize = 4;
-
-/// Light-amplification visor power-up slot.
-const pw_infrared: usize = 5;
-
 // Game version / mode constants
-
-/// Chex Quest game-version code. Monsters drop no items in Chex Quest.
-const exe_chex: c_int = 9;
-
-/// Commercial game-mode code (Doom II / TNT / Plutonia). Required for
-/// MegaSphere pickup.
-const commercial: c_int = 2;
 
 // DEH defaults — used when FEATURE_DEHACKED is not compiled in.
 
@@ -519,7 +429,7 @@ unsafe fn p_give_body(player: &mut PlayerT, num: c_int) -> c_int {
     if player.health > MAXHEALTH {
         player.health = MAXHEALTH;
     }
-    let mo = &mut *(player.mo as *mut mobj_t);
+    let mo = &mut *player.mo;
     mo.health = player.health;
     1
 }
@@ -569,12 +479,12 @@ fn p_give_armor(player: &mut PlayerT, armortype: c_int) -> c_int {
 /// `player` must be a valid, non-null pointer to a live `PlayerT`.
 #[no_mangle]
 pub unsafe extern "C" fn P_GiveCard(player: *mut PlayerT, card: c_int) {
-    p_give_card(&mut *player, card)
+    p_give_card(&mut *player, card as usize)
 }
 
 /// Rust-side body of [`P_GiveCard`]. See [`p_give_ammo`] for rationale.
-fn p_give_card(player: &mut PlayerT, card: c_int) {
-    let idx = card as usize;
+fn p_give_card(player: &mut PlayerT, card: usize) {
+    let idx = card;
     if player.cards[idx] != 0 {
         return;
     }
@@ -613,7 +523,7 @@ unsafe fn p_give_power(player: &mut PlayerT, power: c_int) -> c_int {
     }
     if power == pw_invisibility {
         player.powers[power] = INVISTICS;
-        let mo = &mut *(player.mo as *mut mobj_t);
+        let mo = &mut *player.mo;
         mo.flags |= MF_SHADOW;
         return 1;
     }
@@ -678,7 +588,7 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
     }
 
     let mut sound: c_int = Sfx::Itemup as c_int;
-    let player_ptr = (*toucher).player as *mut PlayerT;
+    let player_ptr = (*toucher).player;
     let sprite = (*special).sprite;
     let special_flags = (*special).flags;
     // Snapshot the DEH-tunable `static mut` values into locals so each
@@ -716,7 +626,7 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
             if player.health > max_health {
                 player.health = max_health;
             }
-            let mo = &mut *(player.mo as *mut mobj_t);
+            let mo = &mut *player.mo;
             mo.health = player.health;
             player.message = GOTHTHBONUS;
         }
@@ -737,7 +647,7 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
             if player.health > max_soulsphere {
                 player.health = max_soulsphere;
             }
-            let mo = &mut *(player.mo as *mut mobj_t);
+            let mo = &mut *player.mo;
             mo.health = player.health;
             player.message = GOTSUPER;
             sound = Sfx::Getpow as c_int;
@@ -748,7 +658,7 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
             }
             player.health = megasphere_health;
             {
-                let mo = &mut *(player.mo as *mut mobj_t);
+                let mo = &mut *player.mo;
                 mo.health = player.health;
             }
             // We always give armor type 2 for the megasphere; DEHacked
@@ -1054,21 +964,21 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
 /// statics must only be accessed from the game-logic thread.
 #[no_mangle]
 pub unsafe extern "C" fn P_KillMobj(source: *mut mobj_t, target: *mut mobj_t) {
-    let info = (*target).info as *mut MobjInfo;
+    let info = (*target).info;
     (*target).flags &= !(MF_SHOOTABLE | MF_FLOAT | MF_SKULLFLY);
-    if (*target).mobjtype != MT_SKULL {
+    if (*target).type_ != MT_SKULL {
         (*target).flags &= !MF_NOGRAVITY;
     }
     (*target).flags |= MF_CORPSE | MF_DROPOFF;
     (*target).height >>= 2;
 
     if !source.is_null() && !(*source).player.is_null() {
-        let source_player = (*source).player as *mut PlayerT;
+        let source_player = (*source).player;
         if (*target).flags & MF_COUNTKILL != 0 {
             (*source_player).killcount += 1;
         }
         if !(*target).player.is_null() {
-            let target_player = (*target).player as *mut PlayerT;
+            let target_player = (*target).player;
             let idx = target_player.offset_from(std::ptr::addr_of_mut!(players[0])) as usize;
             (*source_player).frags[idx] += 1;
         }
@@ -1077,7 +987,7 @@ pub unsafe extern "C" fn P_KillMobj(source: *mut mobj_t, target: *mut mobj_t) {
     }
 
     if !(*target).player.is_null() {
-        let target_player = (*target).player as *mut PlayerT;
+        let target_player = (*target).player;
         if source.is_null() {
             let idx = target_player.offset_from(std::ptr::addr_of_mut!(players[0])) as usize;
             (*target_player).frags[idx] += 1;
@@ -1108,7 +1018,7 @@ pub unsafe extern "C" fn P_KillMobj(source: *mut mobj_t, target: *mut mobj_t) {
         return;
     }
 
-    let item: c_int = match (*target).mobjtype {
+    let item: c_int = match (*target).type_ {
         MT_WOLFSS | MT_POSSESSED => MT_CLIP,
         MT_SHOTGUY => MT_SHOTGUN,
         MT_CHAINGUY => MT_CHAINGUN,
@@ -1171,7 +1081,7 @@ pub unsafe extern "C" fn P_DamageMobj(
         (*target).momz = 0;
     }
 
-    let player = (*target).player as *mut PlayerT;
+    let player = (*target).player;
     if !player.is_null() && gameskill == sk_baby {
         damage >>= 1;
     }
@@ -1180,10 +1090,10 @@ pub unsafe extern "C" fn P_DamageMobj(
         && ((*target).flags & MF_NOCLIP) == 0
         && (source.is_null()
             || (*source).player.is_null()
-            || (*((*source).player as *mut PlayerT)).readyweapon != wp_chainsaw)
+            || (*(*source).player).readyweapon != wp_chainsaw)
     {
         let mut ang = R_PointToAngle2((*inflictor).x, (*inflictor).y, (*target).x, (*target).y);
-        let info = (*target).info as *mut MobjInfo;
+        let info = (*target).info;
         // Telefrags (damage 10000) overflow here; C relies on the wrap.
         let mut thrust = damage.wrapping_mul(FRACUNIT >> 3).wrapping_mul(100) / (*info).mass;
 
@@ -1231,7 +1141,7 @@ pub unsafe extern "C" fn P_DamageMobj(
         if (*player).health < 0 {
             (*player).health = 0;
         }
-        (*player).attacker = source as *mut crate::doom::d_player::mobj_t;
+        (*player).attacker = source;
         (*player).damagecount += damage;
         if (*player).damagecount > 100 {
             (*player).damagecount = 100;
@@ -1251,7 +1161,7 @@ pub unsafe extern "C" fn P_DamageMobj(
         return;
     }
 
-    let info = (*target).info as *mut MobjInfo;
+    let info = (*target).info;
     if P_Random() < (*info).painchance && ((*target).flags & MF_SKULLFLY) == 0 {
         (*target).flags |= MF_JUSTHIT;
         P_SetMobjState(target, (*info).painstate);
@@ -1259,24 +1169,20 @@ pub unsafe extern "C" fn P_DamageMobj(
 
     (*target).reactiontime = 0;
 
-    if ((*target).threshold == 0 || (*target).mobjtype == MT_VILE)
+    if ((*target).threshold == 0 || (*target).type_ == MT_VILE)
         && !source.is_null()
         && source != target
-        && (*source).mobjtype != MT_VILE
+        && (*source).type_ != MT_VILE
     {
         (*target).target = source;
         (*target).threshold = BASETHRESHOLD;
-        let state_ptr = (*target).state as *mut State;
+        let state_ptr = (*target).state;
         let spawnstate_ptr = &info::states[(*info).spawnstate as usize] as *const State;
         if std::ptr::eq(state_ptr, spawnstate_ptr) && (*info).seestate != S_NULL {
             P_SetMobjState(target, (*info).seestate);
         }
     }
 }
-
-// ---------------------------------------------------------------------------
-// Link anchor
-// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // Tests

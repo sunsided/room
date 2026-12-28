@@ -269,8 +269,8 @@ mod tests {
             thinkercap.prev = 0 as *mut thinker_t;
             thinkercap.next = 0 as *mut thinker_t;
             P_InitThinkers();
-            assert_eq!(thinkercap.prev, &raw mut thinkercap as *mut thinker_t);
-            assert_eq!(thinkercap.next, &raw mut thinkercap as *mut thinker_t);
+            assert_eq!(thinkercap.prev, &raw mut thinkercap);
+            assert_eq!(thinkercap.next, &raw mut thinkercap);
         }
     }
 }

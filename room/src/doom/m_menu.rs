@@ -16,6 +16,8 @@
 
 #![allow(non_upper_case_globals, non_snake_case)]
 
+use crate::doom::hu_stuff::HU_FONTSIZE;
+use crate::doom::p_saveg::SAVESTRINGSIZE;
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr;
 
@@ -50,18 +52,11 @@ const LINEHEIGHT: c_int = 16;
 const SKULLXOFF: c_int = -32;
 
 /// ASCII code of the first character in the HUD font (matches C `HU_FONTSTART`).
-const HU_FONTSTART: c_int = b'!' as c_int;
+const HU_FONTSTART: c_int = crate::doom::hu_stuff::HU_FONTSTART as c_int;
 /// ASCII code of the last character in the HUD font (matches C `HU_FONTEND`).
-const HU_FONTEND: c_int = b'_' as c_int;
-/// Number of glyphs in the HUD font (derived from `HU_FONTSTART`/`HU_FONTEND`).
-const HU_FONTSIZE: usize = (HU_FONTEND - HU_FONTSTART + 1) as usize;
+const HU_FONTEND: c_int = crate::doom::hu_stuff::HU_FONTEND as c_int;
 
 use crate::doom::i_video::{SCREENHEIGHT, SCREENWIDTH};
-
-/// Maximum number of characters in a save-game description string (matches C `SAVESTRINGSIZE`).
-const SAVESTRINGSIZE: usize = 24;
-/// Maximum number of simultaneous players; local alias for `d_player::MAXPLAYERS`.
-const MAXPLAYERS: usize = 4;
 
 /// Event type: key-down (matches C `ev_keydown`).
 const EV_KEYDOWN: c_int = 0;
@@ -75,13 +70,13 @@ const EV_JOYSTICK: c_int = 3;
 const EV_QUIT: c_int = 4;
 
 /// Key code for the Escape key (ASCII 27).
-const KEY_ESCAPE: c_int = 27;
+const KEY_ESCAPE: c_int = crate::doom::doomkeys::KEY_ESCAPE as c_int;
 /// Key code for the Enter/Return key (ASCII 13).
-const KEY_ENTER: c_int = 13;
+const KEY_ENTER: c_int = crate::doom::doomkeys::KEY_ENTER as c_int;
 /// Key code for the Backspace key (0x7f delete).
-const KEY_BACKSPACE: c_int = 0x7f;
+const KEY_BACKSPACE: c_int = crate::doom::doomkeys::KEY_BACKSPACE as c_int;
 /// Key code for the Pause key (matches C `KEY_PAUSE`).
-const KEY_PAUSE: c_int = 0xff;
+const KEY_PAUSE: c_int = crate::doom::doomkeys::KEY_PAUSE as c_int;
 /// Key code for Caps Lock (matches C `KEY_CAPSLOCK`).
 const KEY_CAPSLOCK: c_int = 0x80 + 0x3a;
 /// Key code for Num Lock (matches C `KEY_NUMLOCK`).
@@ -177,17 +172,6 @@ const _: () = assert!(
     "menuitem_t size mismatch"
 );
 const _: () = assert!(std::mem::size_of::<menu_t>() == 40, "menu_t size mismatch");
-
-/// Minimal prefix of `patch_t` needed to read width/height without pulling in the full type.
-///
-/// Used when measuring HUD font glyphs for text centering.
-#[repr(C)]
-struct patch_stub {
-    /// Pixel width of the patch.
-    width: i16,
-    /// Pixel height of the patch.
-    height: i16,
-}
 
 extern "C" {
     fn fopen(path: *const c_char, mode: *const c_char) -> *mut c_void;
@@ -1399,7 +1383,7 @@ fn M_StringWidth(string: *mut c_char) -> c_int {
             if c < 0 || c as usize >= HU_FONTSIZE {
                 w += 4;
             } else {
-                let patch = hu_font[c as usize] as *const patch_stub;
+                let patch = hu_font[c as usize] as *const patch_t;
                 w += (*patch).width as c_int;
             }
         }
@@ -1410,7 +1394,7 @@ fn M_StringWidth(string: *mut c_char) -> c_int {
 /// Return the pixel height of `string` rendered in the HUD font, accounting for newlines.
 fn M_StringHeight(string: *mut c_char) -> c_int {
     unsafe {
-        let patch = hu_font[0] as *const patch_stub;
+        let patch = hu_font[0] as *const patch_t;
         let height = (*patch).height as c_int;
         let mut h = height;
         let len = strlen(string);
@@ -1452,7 +1436,7 @@ fn M_WriteText(x: c_int, y: c_int, string: *mut c_char) {
                 continue;
             }
 
-            let patch = hu_font[c as usize] as *const patch_stub;
+            let patch = hu_font[c as usize] as *const patch_t;
             let w = (*patch).width as c_int;
             if cx + w > SCREENWIDTH {
                 break;
@@ -1914,7 +1898,7 @@ pub extern "C" fn M_Drawer() {
 
                 messx = SCREENWIDTH / 2 - M_StringWidth(string.as_mut_ptr()) / 2;
                 M_WriteText(messx, messy, string.as_mut_ptr());
-                let patch = hu_font[0] as *const patch_stub;
+                let patch = hu_font[0] as *const patch_t;
                 messy += (*patch).height as c_int;
             }
             return;

@@ -14,6 +14,7 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::d_net::NET_MAXPLAYERS;
 use std::os::raw::c_int;
 
 use crate::i_error;
@@ -23,13 +24,6 @@ use crate::doom::d_net::{LoopInterfaceT, NetConnectDataT, NetGameSettingsT};
 use crate::doom::d_player::TiccmdT;
 use crate::doom::i_timer::tics_from_ms;
 use crate::doom::m_fixed::FRACUNIT;
-
-/// Maximum number of players in a multiplayer session.
-///
-/// Mirrors `NET_MAXPLAYERS` from `net_defs.h`. Even in single-player mode,
-/// arrays are sized by this constant to keep the data layout compatible with
-/// the C original.
-const NET_MAXPLAYERS: usize = 8;
 
 /// Number of tic slots kept in the circular `TICDATA` ring buffer.
 ///

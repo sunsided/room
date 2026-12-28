@@ -77,14 +77,12 @@ extern "C" {
 /// platform-specific context.
 ///
 /// Steps performed:
-/// 1. Call each ported module's link-anchor to prevent LTO from removing
-///    `#[no_mangle]` symbols that are only declared as `extern "C"`.
-/// 2. Store the arguments with [`set_args`], which expands `@file` arguments.
-/// 3. Allocate the screen buffer ([`DOOMGENERIC_PIXELS`] × 4 bytes) via
+/// 1. Store the arguments with [`set_args`], which expands `@file` arguments.
+/// 2. Allocate the screen buffer ([`DOOMGENERIC_PIXELS`] × 4 bytes) via
 ///    `Vec` and intentionally leak it so the lifetime matches the C `malloc`
 ///    version.
-/// 4. Call `DG_Init` so the platform backend can create its window/context.
-/// 5. Call `D_DoomMain`, which never returns under normal operation.
+/// 3. Call `DG_Init` so the platform backend can create its window/context.
+/// 4. Call `D_DoomMain`, which never returns under normal operation.
 ///
 /// # Safety
 /// - `argv` must point to an array of at least `argc` valid NUL-terminated

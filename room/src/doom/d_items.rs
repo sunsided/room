@@ -7,23 +7,14 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::d_player::{am_cell, am_clip, am_misl, am_noammo, am_shell, NUMWEAPONS};
 use std::ffi::c_int;
 
 // ---------------------------------------------------------------------------
 // Ammo type enum values (from doomdef.h)
 // ---------------------------------------------------------------------------
 
-/// Clip (bullet) ammo type.
-const am_clip: c_int = 0;
-/// Shell ammo type.
-const am_shell: c_int = 1;
-/// Cell (energy) ammo type.
-const am_cell: c_int = 2;
-/// Missile ammo type.
-const am_misl: c_int = 3;
 // NUMAMMO = 4 (not used directly)
-/// Sentinel value: weapon uses no ammunition (fist, chainsaw).
-const am_noammo: c_int = 5;
 
 // ---------------------------------------------------------------------------
 // State index constants (from info.h statenum_t enum)
@@ -59,9 +50,6 @@ pub struct weaponinfo_t {
     /// State index for the muzzle-flash animation (`S_NULL` if none).
     pub flashstate: c_int,
 }
-
-/// Number of weapons in the game (fist through super shotgun).
-const NUMWEAPONS: usize = 9;
 
 /// Weapon animation state table.
 ///

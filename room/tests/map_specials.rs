@@ -10,6 +10,7 @@ use std::path::Path;
 use room::doom::c_ffi::{line_t, mobj_t, sector_t};
 use room::doom::d_event::event_t;
 use room::doom::d_player::TiccmdT;
+use room::doom::info::MT_TFOG;
 use room::doom::m_fixed::FRACUNIT;
 use room::doom::p_ceilng::{activeceilings, ceiling_t, EV_DoCeiling};
 use room::doom::p_floor::{floormove_t, EV_BuildStairs, EV_DoFloor};
@@ -156,17 +157,17 @@ unsafe fn crushing_floor_moves() {
 unsafe fn last_baron_lowers_the_floor() {
     load(8);
     const MT_BRUISER: c_int = 15;
-    let mut baron: room::doom::p_telept::mobj_t = std::mem::zeroed();
-    baron.mobjtype = MT_BRUISER;
+    let mut baron: room::doom::c_ffi::mobj_t = std::mem::zeroed();
+    baron.type_ = MT_BRUISER;
     let cap = &raw mut p_tick::thinkercap;
     let mut thinker = (*cap).next;
     while thinker != cap {
-        let mo = thinker as *mut room::doom::p_telept::mobj_t;
+        let mo = thinker as *mut room::doom::c_ffi::mobj_t;
         // Movers do not exist right after loading; lights are smaller than a
         // mobj, so identify mobjs by their thinker function.
         if (*thinker).function.acp1.map(|f| f as usize)
             == Some(room::doom::p_mobj::P_MobjThinker as *const () as usize)
-            && (*mo).mobjtype == MT_BRUISER
+            && (*mo).type_ == MT_BRUISER
         {
             (*mo).health = 0;
         }
@@ -368,13 +369,39 @@ unsafe fn big_maps_can_be_saved(dir: &Path) {
     assert_eq!(mobjs().len(), 1200);
 }
 
+/// Doors and lifts sound from the middle of their sector.
+unsafe fn sector_sounds_come_from_the_middle() {
+    use room::doom::p_setup::{numsectors, sectors};
+    load(1);
+    for i in 0..numsectors as usize {
+        let sector = &*sectors.add(i);
+        let (mut min, mut max) = ((i32::MAX, i32::MAX), (i32::MIN, i32::MIN));
+        for j in 0..sector.linecount as usize {
+            let line = *sector.lines.add(j);
+            for v in [*(*line).v1, *(*line).v2] {
+                min = (min.0.min(v.x), min.1.min(v.y));
+                max = (max.0.max(v.x), max.1.max(v.y));
+            }
+        }
+        let sound = (sector.soundorg.x, sector.soundorg.y);
+        assert_eq!(sound, ((min.0 + max.0) / 2, (min.1 + max.1) / 2), "{i}");
+    }
+}
+
 /// `-solo-net` checks the start spot when the player respawns.
 unsafe fn players_respawn_facing_any_direction() {
     load(1);
     let mut start = room::doom::p_setup::playerstarts[0];
     for angle in (-45..=360).step_by(45) {
         start.angle = angle;
+        let before = mobjs();
         assert_eq!(g_game::G_CheckSpot(0, (&raw mut start).cast()), 1);
+        let new: Vec<_> = mobjs()
+            .into_iter()
+            .filter(|m| !before.contains(m))
+            .map(|m| (*m).type_)
+            .collect();
+        assert_eq!(new, [MT_TFOG], "respawning shows teleport fog");
     }
     load(1);
 }
@@ -602,6 +629,7 @@ fn map_specials() {
         saves_restore_the_game(&saves);
         big_maps_can_be_saved(&saves);
         failed_save_keeps_the_old_one(&saves);
+        sector_sounds_come_from_the_middle();
         players_respawn_facing_any_direction();
         automap_shows_the_level();
         turning_starts_slowly();

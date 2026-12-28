@@ -21,6 +21,22 @@
 
 use std::ffi::c_int;
 
+/// Bit mask in `ticcmd_t::buttons` that signals the attack button is held.
+pub(crate) const BT_ATTACK: u8 = 1;
+/// `BT_CHANGE` ticcmd button bit - request weapon change.
+pub(crate) const BT_CHANGE: u8 = 4;
+/// Button flag: this `ticcmd` carries a special (menu/cheat) event rather
+/// than a normal game button. When set, all other button bits are ignored.
+pub(crate) const BT_SPECIAL: u8 = 128;
+/// `BT_USE` ticcmd button bit - activate door / switch.
+pub(crate) const BT_USE: u8 = 2;
+/// Bitmask that extracts the requested weapon index from `buttons` when
+/// `BT_CHANGE` is set. Three bits wide (weapons 0-7), shifted by `BT_WEAPONSHIFT`.
+pub(crate) const BT_WEAPONMASK: u8 = 8 + 16 + 32;
+/// Number of bits to right-shift `buttons & BT_WEAPONMASK` to obtain the
+/// raw weapon index.
+pub(crate) const BT_WEAPONSHIFT: u8 = 3;
+
 /// Maximum number of events that can be queued before the oldest is dropped.
 ///
 /// Corresponds to `#define MAXEVENTS 64` in `d_event.c`.

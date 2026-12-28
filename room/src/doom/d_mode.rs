@@ -34,6 +34,17 @@ use std::ffi::{c_char, c_int};
 
 use crate::types::Boolean;
 
+/// Skill 0 — "I'm Too Young to Die" / baby mode. Damage is halved.
+pub(crate) const sk_baby: c_int = 0;
+/// Skill level index for Easy (Hey Not Too Rough) difficulty; mirrors `sk_easy` from `doomdef.h`.
+pub(crate) const sk_easy: c_int = 1;
+/// Skill level: "Hurt Me Plenty" (medium).
+pub(crate) const sk_medium: c_int = 2;
+/// Skill level: "Ultra-Violence" (hard).
+pub(crate) const sk_hard: c_int = 3;
+/// Skill level index for Nightmare difficulty; mirrors `sk_nightmare` from `doomdef.h`.
+pub(crate) const sk_nightmare: c_int = 4;
+
 // ---------------------------------------------------------------------------
 // GameMission_t constants
 //

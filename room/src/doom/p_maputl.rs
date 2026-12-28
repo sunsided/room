@@ -8,12 +8,12 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
-use std::ffi::{c_int, c_uint, c_void};
+use std::ffi::{c_int, c_uint};
 use std::ptr;
 
+use crate::doom::c_ffi::slopetype_t;
 use crate::doom::c_ffi::{
-    divline_t, intercept_t, intercept_t_d, line_t, mobj_t, sector_t, subsector_t, MAPBLOCKSHIFT,
-    MAPBLOCKSIZE, MAPBTOFRAC,
+    divline_t, intercept_t, intercept_t_d, line_t, mobj_t, MAPBLOCKSHIFT, MAPBLOCKSIZE, MAPBTOFRAC,
 };
 use crate::doom::info::*;
 use crate::doom::m_fixed::{fixed_t, FixedDiv, FixedMul};
@@ -305,8 +305,7 @@ pub extern "C" fn P_BoxOnLineSide(tmbox: *mut c_int, ld: *mut line_t) -> c_int {
         let mut p1: c_int;
         let mut p2: c_int;
         match ld.slopetype {
-            0 => {
-                // ST_HORIZONTAL
+            slopetype_t::ST_HORIZONTAL => {
                 p1 = (tmbox[0] > (*ld.v1).y) as c_int;
                 p2 = (tmbox[1] > (*ld.v1).y) as c_int;
                 if ld.dx < 0 {
@@ -314,8 +313,7 @@ pub extern "C" fn P_BoxOnLineSide(tmbox: *mut c_int, ld: *mut line_t) -> c_int {
                     p2 ^= 1;
                 }
             }
-            1 => {
-                // ST_VERTICAL
+            slopetype_t::ST_VERTICAL => {
                 p1 = (tmbox[3] < (*ld.v1).x) as c_int;
                 p2 = (tmbox[2] < (*ld.v1).x) as c_int;
                 if ld.dy < 0 {
@@ -323,13 +321,11 @@ pub extern "C" fn P_BoxOnLineSide(tmbox: *mut c_int, ld: *mut line_t) -> c_int {
                     p2 ^= 1;
                 }
             }
-            2 => {
-                // ST_POSITIVE
+            slopetype_t::ST_POSITIVE => {
                 p1 = P_PointOnLineSide(tmbox[2], tmbox[0], ld as *const _ as *mut _);
                 p2 = P_PointOnLineSide(tmbox[3], tmbox[1], ld as *const _ as *mut _);
             }
-            _ => {
-                // ST_NEGATIVE
+            slopetype_t::ST_NEGATIVE => {
                 p1 = P_PointOnLineSide(tmbox[3], tmbox[0], ld as *const _ as *mut _);
                 p2 = P_PointOnLineSide(tmbox[2], tmbox[1], ld as *const _ as *mut _);
             }
@@ -370,8 +366,8 @@ pub extern "C" fn P_LineOpening(linedef: *mut line_t) {
             openrange = 0;
             return;
         }
-        let front = linedef.frontsector as *mut sector_t;
-        let back = linedef.backsector as *mut sector_t;
+        let front = linedef.frontsector;
+        let back = linedef.backsector;
         if (*front).ceilingheight < (*back).ceilingheight {
             opentop = (*front).ceilingheight;
         } else {
@@ -415,25 +411,25 @@ pub extern "C" fn P_UnsetThingPosition(thing: *mut mobj_t) {
         let thing = &mut *thing;
         if (thing.flags & MF_NOSECTOR) == 0 {
             if !thing.snext.is_null() {
-                let snext = thing.snext as *mut mobj_t;
+                let snext = thing.snext;
                 (*snext).sprev = thing.sprev;
             }
             if !thing.sprev.is_null() {
-                let sprev = thing.sprev as *mut mobj_t;
+                let sprev = thing.sprev;
                 (*sprev).snext = thing.snext;
             } else {
-                let subsector = thing.subsector as *mut subsector_t;
-                let sector = (*subsector).sector as *mut sector_t;
+                let subsector = thing.subsector;
+                let sector = (*subsector).sector;
                 (*sector).thinglist = thing.snext;
             }
         }
         if (thing.flags & MF_NOBLOCKMAP) == 0 {
             if !thing.bnext.is_null() {
-                let bnext = thing.bnext as *mut mobj_t;
+                let bnext = thing.bnext;
                 (*bnext).bprev = thing.bprev;
             }
             if !thing.bprev.is_null() {
-                let bprev = thing.bprev as *mut mobj_t;
+                let bprev = thing.bprev;
                 (*bprev).bnext = thing.bnext;
             } else {
                 let blockx = (thing.x - crate::doom::p_setup::bmaporgx) >> MAPBLOCKSHIFT;
@@ -474,17 +470,17 @@ pub extern "C" fn P_UnsetThingPosition(thing: *mut mobj_t) {
 pub extern "C" fn P_SetThingPosition(thing: *mut mobj_t) {
     unsafe {
         let thing = &mut *thing;
-        let ss = crate::doom::r_main::R_PointInSubsector(thing.x, thing.y) as *mut subsector_t;
-        thing.subsector = ss as *mut c_void;
+        let ss = crate::doom::r_main::R_PointInSubsector(thing.x, thing.y);
+        thing.subsector = ss;
         if (thing.flags & MF_NOSECTOR) == 0 {
-            let sec = (*ss).sector as *mut sector_t;
+            let sec = (*ss).sector;
             thing.sprev = ptr::null_mut();
             thing.snext = (*sec).thinglist;
             if !(*sec).thinglist.is_null() {
-                let thinglist = (*sec).thinglist as *mut mobj_t;
-                (*thinglist).sprev = thing as *mut mobj_t as *mut c_void;
+                let thinglist = (*sec).thinglist;
+                (*thinglist).sprev = thing;
             }
-            (*sec).thinglist = thing as *mut mobj_t as *mut c_void;
+            (*sec).thinglist = thing;
         }
         if (thing.flags & MF_NOBLOCKMAP) == 0 {
             let blockx = (thing.x - crate::doom::p_setup::bmaporgx) >> MAPBLOCKSHIFT;
@@ -499,10 +495,10 @@ pub extern "C" fn P_SetThingPosition(thing: *mut mobj_t) {
                 thing.bprev = ptr::null_mut();
                 thing.bnext = *link;
                 if !(*link).is_null() {
-                    let l = *link as *mut mobj_t;
-                    (*l).bprev = thing as *mut mobj_t as *mut c_void;
+                    let l = *link;
+                    (*l).bprev = thing;
                 }
-                *link = thing as *mut mobj_t as *mut c_void;
+                *link = thing;
             } else {
                 thing.bnext = ptr::null_mut();
                 thing.bprev = ptr::null_mut();
@@ -594,12 +590,12 @@ pub extern "C" fn P_BlockThingsIterator(
             return 1;
         }
         let idx = (y * crate::doom::p_setup::bmapwidth + x) as isize;
-        let mut mobj = *crate::doom::p_setup::blocklinks.offset(idx) as *mut mobj_t;
+        let mut mobj = *crate::doom::p_setup::blocklinks.offset(idx);
         while !mobj.is_null() {
             if func.unwrap()(mobj) == 0 {
                 return 0;
             }
-            mobj = (*mobj).bnext as *mut mobj_t;
+            mobj = (*mobj).bnext;
         }
         1
     }
@@ -847,7 +843,7 @@ pub extern "C" fn PIT_AddThingIntercepts(thing: *mut mobj_t) -> c_uint {
         }
         (*intercept_p).frac = frac;
         (*intercept_p).isaline = 0;
-        (*intercept_p).d.thing = thing as *const _ as *mut c_void;
+        (*intercept_p).d.thing = thing as *const _ as *mut mobj_t;
         InterceptsOverrun(
             intercept_p.offset_from(std::ptr::addr_of_mut!(intercepts[0])) as c_int,
             intercept_p,

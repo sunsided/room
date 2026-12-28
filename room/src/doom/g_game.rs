@@ -36,11 +36,18 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::d_event::{BT_ATTACK, BT_CHANGE, BT_SPECIAL, BT_USE, BT_WEAPONSHIFT};
+use crate::doom::d_player::{
+    am_clip, pw_strength, wp_bfg, wp_chainsaw, wp_fist, wp_nochange, wp_pistol, wp_plasma,
+    wp_supershotgun, PST_DEAD, PST_LIVE, PST_REBORN,
+};
+use crate::doom::info::MT_TFOG;
 use crate::doom::sounds::Sfx;
 use std::ffi::{c_char, c_int, c_uint, c_void, CStr, CString};
 
 use std::ptr;
 
+use crate::doom::c_ffi::{mapthing_t, mobj_t};
 use crate::doom::d_mode::{
     commercial, doom, exe_chex, exe_doom_1_2, exe_doom_1_666, exe_doom_1_7, exe_doom_1_8,
     exe_final2, exe_ultimate, shareware,
@@ -49,10 +56,7 @@ use crate::doom::d_player::{PlayerT, TiccmdT, MAXPLAYERS};
 use crate::doom::doomstat::{gamemission, gamemode, gameversion};
 use crate::doom::m_random::P_Random;
 use crate::doom::p_inter::maxammo;
-use crate::doom::p_setup::{
-    deathmatch_p, deathmatchstarts, mapthing_t as SetupMapThing, playerstarts,
-};
-use crate::doom::p_telept::{mapthing_t, mobj_t};
+use crate::doom::p_setup::{deathmatch_p, deathmatchstarts, playerstarts};
 use crate::doom::tables::{finecosine, finesine, finetangent};
 use crate::doom::wi_stuff::{wbplayerstruct_t, wbstartstruct_t};
 
@@ -76,92 +80,43 @@ type c_long = libc::c_long;
 // ---------------------------------------------------------------------------
 
 /// `GS_LEVEL` - actively playing a map; `P_Ticker` advances world simulation.
-const GS_LEVEL: c_int = 0;
+pub(crate) const GS_LEVEL: c_int = 0;
 /// `GS_INTERMISSION` - between-level statistics screen driven by `WI_Ticker`.
-const GS_INTERMISSION: c_int = 1;
+pub(crate) const GS_INTERMISSION: c_int = 1;
 /// `GS_FINALE` - end-of-episode text crawl / cast call, driven by `F_Ticker`.
-const GS_FINALE: c_int = 2;
+pub(crate) const GS_FINALE: c_int = 2;
 /// `GS_DEMOSCREEN` - title/credits/demo cycle, driven by `D_PageTicker`.
-const GS_DEMOSCREEN: c_int = 3;
+pub(crate) const GS_DEMOSCREEN: c_int = 3;
 
 // ---------------------------------------------------------------------------
 // Game-action constants (from doomstat.h)
 // ---------------------------------------------------------------------------
 
 /// No deferred action pending; `G_Ticker` falls through to normal state.
-const ga_nothing: c_int = 0;
+pub(crate) const ga_nothing: c_int = 0;
 /// Defer a level (re)load via `G_DoLoadLevel`.
-const ga_loadlevel: c_int = 1;
+pub(crate) const ga_loadlevel: c_int = 1;
 /// Defer a new game start via `G_DoNewGame`.
-const ga_newgame: c_int = 2;
+pub(crate) const ga_newgame: c_int = 2;
 /// Defer a savegame load via `G_DoLoadGame`.
-const ga_loadgame: c_int = 3;
+pub(crate) const ga_loadgame: c_int = 3;
 /// Defer a savegame write via `G_DoSaveGame`.
-const ga_savegame: c_int = 4;
+pub(crate) const ga_savegame: c_int = 4;
 /// Defer demo playback via `G_DoPlayDemo`.
-const ga_playdemo: c_int = 5;
+pub(crate) const ga_playdemo: c_int = 5;
 /// Defer the end-of-level transition via `G_DoCompleted`.
-const ga_completed: c_int = 6;
+pub(crate) const ga_completed: c_int = 6;
 /// Defer the end-of-game finale via `F_StartFinale`.
-const ga_victory: c_int = 7;
+pub(crate) const ga_victory: c_int = 7;
 /// Defer the intermission-to-next-level transition via `G_DoWorldDone`.
-const ga_worlddone: c_int = 8;
+pub(crate) const ga_worlddone: c_int = 8;
 /// Defer a screenshot grab via `V_ScreenShot`.
-const ga_screenshot: c_int = 9;
-
-// ---------------------------------------------------------------------------
-// Player state constants (from d_player.h)
-// ---------------------------------------------------------------------------
-
-/// `PST_LIVE` - player is alive and active.
-const PST_LIVE: c_int = 0;
-/// `PST_DEAD` - player is dead, awaiting respawn input.
-const PST_DEAD: c_int = 1;
-/// `PST_REBORN` - player should be respawned on the next tick.
-const PST_REBORN: c_int = 2;
-
-// ---------------------------------------------------------------------------
-// Weapon constants (from doomdef.h)
-// ---------------------------------------------------------------------------
-
-/// `wp_fist` weapon index (slot 1).
-const wp_fist: c_int = 0;
-/// `wp_pistol` weapon index (slot 2).
-const wp_pistol: c_int = 1;
-/// `wp_chainsaw` weapon index (also slot 1).
-const wp_chainsaw: c_int = 7;
-/// `wp_supershotgun` weapon index (Doom II only, also slot 3).
-const wp_supershotgun: c_int = 8;
-/// `wp_plasma` weapon index (slot 6).
-const wp_plasma: c_int = 5;
-/// `wp_bfg` weapon index (slot 7).
-const wp_bfg: c_int = 6;
-/// `wp_nochange` sentinel - pending weapon means "keep current".
-const wp_nochange: c_int = 9;
-
-// ---------------------------------------------------------------------------
-// Power types (from doomdef.h)
-// ---------------------------------------------------------------------------
-
-/// `pw_strength` index into `players[].powers` - berserk pack timer.
-const pw_strength: usize = 1;
+pub(crate) const ga_screenshot: c_int = 9;
 
 // ---------------------------------------------------------------------------
 // Button constants (from d_event.h)
 // ---------------------------------------------------------------------------
 
-/// `BT_ATTACK` ticcmd button bit - fire weapon.
-const BT_ATTACK: u8 = 1;
-/// `BT_USE` ticcmd button bit - activate door / switch.
-const BT_USE: u8 = 2;
-/// `BT_CHANGE` ticcmd button bit - request weapon change.
-const BT_CHANGE: u8 = 4;
-/// Mask used to extract the weapon-change index encoded in `buttons`.
-const BT_WEAPONMASK: u8 = 8 + 16 + 32;
-/// Left shift for encoding the weapon-change index into `buttons`.
-const BT_WEAPONSHIFT: u8 = 3;
-/// `BT_SPECIAL` flag - the ticcmd carries a pause/save/load request.
-const BT_SPECIAL: u8 = 128;
 /// Mask used to decode the special-button kind after `BT_SPECIAL`.
 const BT_SPECIALMASK: u8 = 3;
 /// Special-button value for "pause toggle".
@@ -191,10 +146,6 @@ pub(crate) const SLOWTURNTICS: c_int = 6;
 pub(crate) const TURBOTHRESHOLD: c_int = 0x32;
 /// Number of player corpses that stay in the level.
 pub(crate) const BODYQUESIZE: usize = 32;
-/// Ammo-type index for the clip (bullets) ammo class.
-const am_clip: usize = 0;
-/// `MT_TFOG` mobj type index - teleport fog spawned at player respawn spots.
-const MT_TFOG: c_int = 28;
 
 /// Default starting health (100); patched by Dehacked in vanilla.
 const DEH_INITIAL_HEALTH: c_int = 100;
@@ -1530,7 +1481,7 @@ pub unsafe extern "C" fn G_Ticker() {
                         consistancy[i][buf]
                     );
                 }
-                let mo = players[i].mo as *mut mobj_t;
+                let mo = players[i].mo;
                 if !mo.is_null() {
                     consistancy[i][buf] = (*mo).x as u8;
                 } else {
@@ -1636,7 +1587,7 @@ pub unsafe extern "C" fn G_PlayerFinishLevel(player: c_int) {
     let p = &mut players[player as usize];
     p.powers = [0; 6];
     p.cards = [0; 6];
-    (*(p.mo as *mut mobj_t)).flags &= !crate::doom::info::MF_SHADOW;
+    (*p.mo).flags &= !crate::doom::info::MF_SHADOW;
     p.extralight = 0;
     p.fixedcolormap = 0;
     p.damagecount = 0;
@@ -1680,7 +1631,7 @@ pub unsafe extern "C" fn G_PlayerReborn(player: c_int) {
     players[idx].pendingweapon = wp_pistol;
     players[idx].weaponowned[wp_fist as usize] = 1;
     players[idx].weaponowned[wp_pistol as usize] = 1;
-    players[idx].ammo[am_clip] = DEH_INITIAL_BULLETS;
+    players[idx].ammo[am_clip as usize] = DEH_INITIAL_BULLETS;
 
     for i in 0..4 {
         // NUMAMMO = 4
@@ -1714,7 +1665,7 @@ pub unsafe extern "C" fn G_CheckSpot(playernum: c_int, mthing: *mut mapthing_t) 
     if players[playernum as usize].mo.is_null() {
         // First spawn of level, before corpses
         for i in 0..playernum as usize {
-            let mo = players[i].mo as *mut mobj_t;
+            let mo = players[i].mo;
             if (*mo).x == ((*mthing).x as fixed_t) << 16
                 && (*mo).y == ((*mthing).y as fixed_t) << 16
             {
@@ -1727,12 +1678,7 @@ pub unsafe extern "C" fn G_CheckSpot(playernum: c_int, mthing: *mut mapthing_t) 
     let x = ((*mthing).x as fixed_t) << 16;
     let y = ((*mthing).y as fixed_t) << 16;
 
-    if P_CheckPosition(
-        players[playernum as usize].mo as *mut crate::doom::c_ffi::mobj_t,
-        x,
-        y,
-    ) == 0
-    {
+    if P_CheckPosition(players[playernum as usize].mo, x, y) == 0 {
         return 0;
     }
 
@@ -1740,7 +1686,7 @@ pub unsafe extern "C" fn G_CheckSpot(playernum: c_int, mthing: *mut mapthing_t) 
     if bodyqueslot >= BODYQUESIZE as c_int {
         P_RemoveMobj(bodyque[bodyqueslot as usize % BODYQUESIZE]);
     }
-    bodyque[bodyqueslot as usize % BODYQUESIZE] = players[playernum as usize].mo as *mut mobj_t;
+    bodyque[bodyqueslot as usize % BODYQUESIZE] = players[playernum as usize].mo;
     bodyqueslot += 1;
 
     // Spawn teleport fog
@@ -1817,17 +1763,13 @@ pub unsafe extern "C" fn G_DeathMatchSpawnPlayer(playernum: c_int) {
 
     for _ in 0..20 {
         let i = (P_Random() % selections as c_int) as usize;
-        if G_CheckSpot(
-            playernum,
-            &mut deathmatchstarts[i] as *mut SetupMapThing as *mut mapthing_t,
-        ) != 0
-        {
+        if G_CheckSpot(playernum, &mut deathmatchstarts[i] as *mut mapthing_t) != 0 {
             deathmatchstarts[i].r#type = (playernum + 1) as i16;
-            P_SpawnPlayer(&mut deathmatchstarts[i] as *mut SetupMapThing as *mut mapthing_t);
+            P_SpawnPlayer(&mut deathmatchstarts[i] as *mut mapthing_t);
             return;
         }
     }
-    P_SpawnPlayer(&mut playerstarts[playernum as usize] as *mut SetupMapThing as *mut mapthing_t);
+    P_SpawnPlayer(&mut playerstarts[playernum as usize] as *mut mapthing_t);
 }
 
 // ---------------------------------------------------------------------------
@@ -1851,7 +1793,7 @@ pub unsafe extern "C" fn G_DoReborn(playernum: c_int) {
     if netgame == 0 {
         gameaction = ga_loadlevel;
     } else {
-        let mo = players[playernum as usize].mo as *mut mobj_t;
+        let mo = players[playernum as usize].mo;
         if !mo.is_null() {
             (*mo).player = ptr::null_mut();
         }
@@ -1863,32 +1805,22 @@ pub unsafe extern "C" fn G_DoReborn(playernum: c_int) {
 
         if G_CheckSpot(
             playernum,
-            &mut playerstarts[playernum as usize] as *mut SetupMapThing as *mut mapthing_t,
+            &mut playerstarts[playernum as usize] as *mut mapthing_t,
         ) != 0
         {
-            P_SpawnPlayer(
-                &mut playerstarts[playernum as usize] as *mut SetupMapThing as *mut mapthing_t,
-            );
+            P_SpawnPlayer(&mut playerstarts[playernum as usize] as *mut mapthing_t);
             return;
         }
 
         for i in 0..MAXPLAYERS as c_int {
-            if G_CheckSpot(
-                playernum,
-                &mut playerstarts[i as usize] as *mut SetupMapThing as *mut mapthing_t,
-            ) != 0
-            {
+            if G_CheckSpot(playernum, &mut playerstarts[i as usize] as *mut mapthing_t) != 0 {
                 playerstarts[i as usize].r#type = (playernum + 1) as i16;
-                P_SpawnPlayer(
-                    &mut playerstarts[i as usize] as *mut SetupMapThing as *mut mapthing_t,
-                );
+                P_SpawnPlayer(&mut playerstarts[i as usize] as *mut mapthing_t);
                 playerstarts[i as usize].r#type = (i + 1) as i16;
                 return;
             }
         }
-        P_SpawnPlayer(
-            &mut playerstarts[playernum as usize] as *mut SetupMapThing as *mut mapthing_t,
-        );
+        P_SpawnPlayer(&mut playerstarts[playernum as usize] as *mut mapthing_t);
     }
 }
 

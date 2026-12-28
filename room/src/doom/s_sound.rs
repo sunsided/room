@@ -10,14 +10,12 @@
 //! derived from listener-to-source distance and angle.
 //!
 //! Notable Rust-vs-C differences:
-//! - `MobjStub` is a layout-compatible prefix of `mobj_t` (see the struct doc).
-//!   Only the fields actually touched by attenuation are named; the rest are
-//!   opaque padding so we do not need to mirror `r_defs::mobj_t` here.
 //! - C linkage is preserved via `#[no_mangle]` on every exported function and
 //!   tunable global so other ported modules and the test harness keep working.
 
 #![allow(non_upper_case_globals, non_snake_case)]
 
+use crate::doom::c_ffi::{degenmobj_t, mobj_t};
 use std::ffi::{c_char, c_int, c_uint, c_void};
 
 use crate::types::Boolean;
@@ -49,9 +47,6 @@ const NORM_PRIORITY: c_int = 64;
 /// Stereo separation value meaning "centred" (0 = full left, 255 = full right).
 const NORM_SEP: c_int = 128;
 
-/// Mirror of `MAXPLAYERS` from `doomdef.h`; used to index `players[]`.
-const MAXPLAYERS: usize = 4;
-
 /// Music device id for AdLib, as recognised by `snd_musicdevice` config.
 const SNDDEVICE_ADLIB: c_int = 2;
 /// Music device id for SoundBlaster, as recognised by `snd_musicdevice`.
@@ -68,42 +63,9 @@ pub struct channel_t {
     /// Currently playing sound's metadata, or null if the channel is free.
     pub sfxinfo: *mut SfxInfo,
     /// Map object the sound emanates from, or null for non-positional sounds.
-    pub origin: *mut MobjStub,
+    pub origin: *mut degenmobj_t,
     /// Driver-side handle returned by `I_StartSound` for this channel.
     pub handle: c_int,
-}
-
-/// Layout-compatible prefix of `mobj_t` (`p_mobj.h`).
-///
-/// The sound subsystem only needs the positional/orientation fields of an
-/// mobj, so we expose just those and keep the rest as opaque padding. The
-/// 24-byte `thinker_t` prefix MUST come first or sound effects whose `origin`
-/// is not the player will be positioned at garbage coordinates (see
-/// `MEMORY.md`'s `MobjStub layout bug` note).
-#[repr(C)]
-pub struct MobjStub {
-    // thinker_t prefix (3 pointers * 8 bytes = 24 bytes on 64-bit)
-    /// Padding: `thinker_t.prev` pointer.
-    _thinker_prev: *mut c_void,
-    /// Padding: `thinker_t.next` pointer.
-    _thinker_next: *mut c_void,
-    /// Padding: `thinker_t.function` pointer.
-    _thinker_fn: *mut c_void,
-    // mobj_t positional fields
-    /// World X coordinate, fixed-point.
-    pub x: c_int,
-    /// World Y coordinate, fixed-point.
-    pub y: c_int,
-    /// Padding: `mobj_t.z`.
-    _z: c_int,
-    /// Padding: alignment slot before the sector list pointers.
-    _pad0: u32,
-    /// Padding: `mobj_t.snext`.
-    _snext: *mut c_void,
-    /// Padding: `mobj_t.sprev`.
-    _sprev: *mut c_void,
-    /// Facing angle of the mobj, BAM (binary angle) units.
-    pub angle: u32,
 }
 
 // doomstat.rs
@@ -305,7 +267,7 @@ pub extern "C" fn S_Start() {
 /// Stop any sound whose `origin` matches the given mobj. Walks the channel
 /// list and stops the first match. C origin: `S_StopSound` in `s_sound.c`.
 #[no_mangle]
-pub extern "C" fn S_StopSound(origin: *mut MobjStub) {
+pub extern "C" fn S_StopSound(origin: *mut degenmobj_t) {
     unsafe {
         for cnum in 0..snd_channels {
             let ch = *channels.offset(cnum as isize);
@@ -331,7 +293,7 @@ pub extern "C" fn S_StopSound(origin: *mut MobjStub) {
 /// # Safety
 /// `sfxinfo` must point to a valid `SfxInfo`; `origin` may be null. `channels`
 /// must already be allocated (call `S_Init` first).
-unsafe fn S_GetChannel(origin: *mut MobjStub, sfxinfo: *mut SfxInfo) -> c_int {
+unsafe fn S_GetChannel(origin: *mut degenmobj_t, sfxinfo: *mut SfxInfo) -> c_int {
     // `snd_channels` means "none found yet".
     let mut cnum: c_int = snd_channels;
 
@@ -383,8 +345,8 @@ unsafe fn S_GetChannel(origin: *mut MobjStub, sfxinfo: *mut SfxInfo) -> c_int {
 /// # Safety
 /// `listener`, `source`, `vol`, `sep` must all point at valid memory.
 unsafe fn S_AdjustSoundParams(
-    listener: *mut MobjStub,
-    source: *mut MobjStub,
+    listener: *mut mobj_t,
+    source: *mut degenmobj_t,
     vol: *mut c_int,
     sep: *mut c_int,
 ) -> c_int {
@@ -439,7 +401,7 @@ unsafe fn S_AdjustSoundParams(
 #[no_mangle]
 pub extern "C" fn S_StartSound(origin_p: *mut c_void, sfx_id: c_int) {
     unsafe {
-        let origin = origin_p as *mut MobjStub;
+        let origin = origin_p as *mut degenmobj_t;
         let mut volume = snd_SfxVolume;
 
         if sfx_id < 1 || sfx_id > NUMSFX as c_int {
@@ -463,9 +425,8 @@ pub extern "C" fn S_StartSound(origin_p: *mut c_void, sfx_id: c_int) {
 
         let mut sep: c_int = NORM_SEP;
 
-        let player_mo =
-            (*std::ptr::addr_of!(players[0]).offset(consoleplayer as isize)).mo as *mut MobjStub;
-        if !origin.is_null() && origin != player_mo {
+        let player_mo = (*std::ptr::addr_of!(players[0]).offset(consoleplayer as isize)).mo;
+        if !origin.is_null() && origin != player_mo.cast() {
             let listener = player_mo;
             let rc = S_AdjustSoundParams(listener, origin, &mut volume, &mut sep);
 
@@ -530,7 +491,7 @@ pub extern "C" fn S_ResumeSound() {
 ///
 /// C origin: `S_UpdateSounds` in `s_sound.c`.
 #[no_mangle]
-pub extern "C" fn S_UpdateSounds(listener: *mut MobjStub) {
+pub extern "C" fn S_UpdateSounds(listener: *mut mobj_t) {
     unsafe {
         I_UpdateSound();
 
@@ -553,7 +514,7 @@ pub extern "C" fn S_UpdateSounds(listener: *mut MobjStub) {
                         }
                     }
 
-                    if !c.origin.is_null() && listener != c.origin {
+                    if !c.origin.is_null() && listener.cast() != c.origin {
                         let audible =
                             S_AdjustSoundParams(listener, c.origin, &mut volume, &mut sep);
 

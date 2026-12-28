@@ -16,24 +16,40 @@ use crate::doom::w_wad::W_CacheLumpName;
 use crate::doom::z_zone::{Z_Free, Z_Malloc, PU_CACHE, PU_STATIC};
 use crate::i_error;
 
+/// Patch graphic header, matching the WAD `patch_t` struct (packed, C layout).
+///
+/// Corresponds to `patch_t` in `r_local.h`.  Immediately after the four
+/// header fields, `width` 32-bit column offsets follow (the `columnofs[]`
+/// array), then the column data itself.
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
 pub struct patch_t {
+    /// Width of the patch in pixels.
     pub width: i16,
+    /// Height of the patch in pixels.
     pub height: i16,
+    /// Horizontal draw offset from the patch origin, in pixels.
     pub leftoffset: i16,
+    /// Vertical draw offset from the patch origin, in pixels.
     pub topoffset: i16,
-    // columnofs follows in the WAD data but is variable-length;
-    // we read it via pointer arithmetic to avoid Rust array bounds checks.
 }
 
+/// Single run of opaque pixels within a column (a "post"), packed C layout.
+///
+/// Corresponds to `post_t` in `r_local.h`.  A column is a sequence of posts
+/// terminated by a `topdelta` value of `0xff`.  The actual pixel data follows
+/// immediately after the two-byte header (one byte of padding before the
+/// pixels and one byte of padding after).
 #[repr(C, packed)]
 #[derive(Clone, Copy)]
 pub struct post_t {
+    /// Row offset from the top of the texture column where this post begins.
     pub topdelta: u8,
+    /// Number of pixels in this post.
     pub length: u8,
 }
 
+/// A column is a list of posts.
 pub type column_t = post_t;
 
 pub type vpatchclipfunc_t = Option<extern "C" fn(*mut patch_t, c_int, c_int) -> c_int>;

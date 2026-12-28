@@ -7,15 +7,25 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::c_ffi::mobj_t;
 use crate::doom::c_ffi::LinedefFlag;
+use crate::doom::p_doors::{
+    vld_blazeClose, vld_blazeOpen, vld_blazeRaise, vld_close, vld_normal, vld_open,
+};
+use crate::doom::p_floor::{
+    floor_lowerFloor, floor_lowerFloorToLowest, floor_raiseFloor, floor_raiseFloor512,
+    floor_raiseFloorCrush, floor_raiseFloorToNearest, floor_raiseFloorTurbo, floor_turboLower,
+    stair_build8, stair_turbo16,
+};
 use crate::doom::sounds::Sfx;
 use std::ffi::{c_char, c_int, c_void};
 use std::os::raw::c_short;
 
+use crate::doom::c_ffi::line_t;
 use crate::doom::d_mode;
 use crate::doom::p_ceilng::EV_DoCeiling;
 use crate::doom::p_floor::{EV_BuildStairs, EV_DoFloor};
-use crate::doom::p_lights::{line_t, EV_LightTurnOn};
+use crate::doom::p_lights::EV_LightTurnOn;
 use crate::doom::p_plats::EV_DoPlat;
 use crate::i_error;
 
@@ -48,49 +58,7 @@ const bottom: c_int = 2;
 
 // vldoor_e values — door movement type passed to `EV_DoDoor` / `EV_VerticalDoor`.
 
-/// Normal door: opens then closes after a delay.
-const vld_normal: c_int = 0;
-
-/// Door closes immediately.
-const vld_close: c_int = 2;
-
-/// Door opens and stays open.
-const vld_open: c_int = 3;
-
-/// Blazing door: opens and closes at high speed.
-const vld_blazeRaise: c_int = 5;
-
-/// Blazing door: opens at high speed and stays open.
-const vld_blazeOpen: c_int = 6;
-
-/// Blazing door: closes at high speed.
-const vld_blazeClose: c_int = 7;
-
 // floor_e values — floor movement type passed to `EV_DoFloor`.
-
-/// Lower floor to the highest neighboring floor.
-const floor_lowerFloor: c_int = 0;
-
-/// Lower floor to the lowest neighboring floor.
-const floor_lowerFloorToLowest: c_int = 1;
-
-/// Lower floor quickly (turbo speed).
-const floor_turboLower: c_int = 2;
-
-/// Raise floor to the lowest neighboring ceiling.
-const floor_raiseFloor: c_int = 3;
-
-/// Raise floor to the nearest higher floor.
-const floor_raiseFloorToNearest: c_int = 4;
-
-/// Raise floor while crushing — stays at the raised height.
-const floor_raiseFloorCrush: c_int = 9;
-
-/// Raise floor at turbo speed.
-const floor_raiseFloorTurbo: c_int = 10;
-
-/// Raise floor exactly 512 map units.
-const floor_raiseFloor512: c_int = 12;
 
 // ceiling_e values — ceiling movement type passed to `EV_DoCeiling`.
 
@@ -115,12 +83,6 @@ const plat_raiseToNearestAndChange: c_int = 3;
 const plat_blazeDWUS: c_int = 4;
 
 // stair_e values — stair build type passed to `EV_BuildStairs`.
-
-/// Build stairs with 8-unit step height.
-const stair_build8: c_int = 0;
-
-/// Build stairs with 16-unit step height at turbo speed.
-const stair_turbo16: c_int = 1;
 
 // ---------------------------------------------------------------------------
 // Types
@@ -435,10 +397,6 @@ use crate::doom::p_spec::EV_DoDonut;
 use crate::doom::r_data::R_TextureNumForName;
 use crate::doom::s_sound::S_StartSound;
 
-// Type aliases for cross-module pointer casts (all #[repr(C)] identical layouts).
-type CffiLine = crate::doom::c_ffi::line_t;
-type CffiMobj = crate::doom::c_ffi::mobj_t;
-
 // ---------------------------------------------------------------------------
 // P_InitSwitchList
 // ---------------------------------------------------------------------------
@@ -514,8 +472,7 @@ pub unsafe extern "C" fn P_StartButton(line: *mut line_t, w: c_int, texture: c_i
             buttonlist[i].where_ = w;
             buttonlist[i].btexture = texture;
             buttonlist[i].btimer = time;
-            buttonlist[i].soundorg =
-                &(*(*line).frontsector).soundorg as *const [u8; 40] as *mut c_void;
+            buttonlist[i].soundorg = &raw mut (*(*line).frontsector).soundorg as *mut c_void;
             return;
         }
     }
@@ -653,14 +610,14 @@ pub unsafe extern "C" fn P_UseSpecialLine(
     match (*line).special {
         // MANUALS
         1 | 26 | 27 | 28 | 31 | 32 | 33 | 34 | 117 | 118 => {
-            EV_VerticalDoor(line, thing as *mut CffiMobj);
+            EV_VerticalDoor(line, thing as *mut mobj_t);
         }
 
         // SWITCHES
         7 if EV_BuildStairs(line, stair_build8) != 0 => {
             P_ChangeSwitchTexture(line, 0);
         }
-        9 if EV_DoDonut(line as *mut CffiLine) != 0 => {
+        9 if EV_DoDonut(line) != 0 => {
             P_ChangeSwitchTexture(line, 0);
         }
         11 => {
@@ -734,7 +691,7 @@ pub unsafe extern "C" fn P_UseSpecialLine(
         131 if EV_DoFloor(line, floor_raiseFloorTurbo) != 0 => {
             P_ChangeSwitchTexture(line, 0);
         }
-        133 | 135 | 137 if EV_DoLockedDoor(line, vld_blazeOpen, thing as *mut CffiMobj) != 0 => {
+        133 | 135 | 137 if EV_DoLockedDoor(line, vld_blazeOpen, thing as *mut mobj_t) != 0 => {
             P_ChangeSwitchTexture(line, 0);
         }
         140 if EV_DoFloor(line, floor_raiseFloor512) != 0 => {
@@ -799,7 +756,7 @@ pub unsafe extern "C" fn P_UseSpecialLine(
         132 if EV_DoFloor(line, floor_raiseFloorTurbo) != 0 => {
             P_ChangeSwitchTexture(line, 1);
         }
-        99 | 134 | 136 if EV_DoLockedDoor(line, vld_blazeOpen, thing as *mut CffiMobj) != 0 => {
+        99 | 134 | 136 if EV_DoLockedDoor(line, vld_blazeOpen, thing as *mut mobj_t) != 0 => {
             P_ChangeSwitchTexture(line, 1);
         }
         138 => {
@@ -816,10 +773,6 @@ pub unsafe extern "C" fn P_UseSpecialLine(
 
     1 // true
 }
-
-// ---------------------------------------------------------------------------
-// Link anchor
-// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // Tests

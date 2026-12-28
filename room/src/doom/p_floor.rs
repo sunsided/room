@@ -6,12 +6,12 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::c_ffi::side_t;
 use std::ffi::{c_int, c_void};
 use std::os::raw::c_short;
 
-use crate::doom::c_ffi as cffi;
+use crate::doom::c_ffi::sector_t;
 use crate::doom::m_fixed::{fixed_t, FRACUNIT};
-use crate::doom::p_lights::sector_t;
 use crate::doom::p_map::P_ChangeSector;
 use crate::doom::p_setup::sectors;
 use crate::doom::p_spec::{
@@ -32,23 +32,23 @@ const INT_MAX: c_int = c_int::MAX;
 
 // result_e enum values
 /// `T_MovePlane` return: plane moved without reaching destination or crushing.
-const result_ok: c_int = 0;
+pub(crate) const result_ok: c_int = 0;
 /// `T_MovePlane` return: plane was blocked by a thing (crushing).
-const result_crushed: c_int = 1;
+pub(crate) const result_crushed: c_int = 1;
 /// `T_MovePlane` return: plane reached its destination this tic.
-const result_pastdest: c_int = 2;
+pub(crate) const result_pastdest: c_int = 2;
 
 // floor_e enum values
 /// Lower floor to the highest surrounding floor height.
-const floor_lowerFloor: c_int = 0;
+pub(crate) const floor_lowerFloor: c_int = 0;
 /// Lower floor to the lowest surrounding floor height.
 pub(crate) const floor_lowerFloorToLowest: c_int = 1;
 /// Lower floor at 4x speed, rising 8 units above the highest surrounding floor.
-const floor_turboLower: c_int = 2;
+pub(crate) const floor_turboLower: c_int = 2;
 /// Raise floor to the lowest surrounding ceiling minus 8 units (crush variant sets crush flag).
-const floor_raiseFloor: c_int = 3;
+pub(crate) const floor_raiseFloor: c_int = 3;
 /// Raise floor to the next-highest surrounding floor.
-const floor_raiseFloorToNearest: c_int = 4;
+pub(crate) const floor_raiseFloorToNearest: c_int = 4;
 /// Raise floor by the height of the shortest lower texture on its linedefs.
 pub(crate) const floor_raiseToTexture: c_int = 5;
 /// Lower floor to the lowest surrounding floor and transfer texture/special from neighbor.
@@ -58,19 +58,19 @@ const floor_raiseFloor24: c_int = 7;
 /// Raise floor 24 units and copy texture/special from the triggering linedef's front sector.
 const floor_raiseFloor24AndChange: c_int = 8;
 /// Raise floor to lowest surrounding ceiling (with crush enabled).
-const floor_raiseFloorCrush: c_int = 9;
+pub(crate) const floor_raiseFloorCrush: c_int = 9;
 /// Raise floor at 4x speed to the next-highest surrounding floor.
-const floor_raiseFloorTurbo: c_int = 10;
+pub(crate) const floor_raiseFloorTurbo: c_int = 10;
 /// Raise floor for a donut special (transfers texture/special when done).
 const floor_donutRaise: c_int = 11;
 /// Raise floor 512 units.
-const floor_raiseFloor512: c_int = 12;
+pub(crate) const floor_raiseFloor512: c_int = 12;
 
 // stair_e enum values
 /// Build an 8-unit staircase at quarter speed (`FLOORSPEED / 4`).
-const stair_build8: c_int = 0;
+pub(crate) const stair_build8: c_int = 0;
 /// Build a 16-unit staircase at 4x speed (`FLOORSPEED * 4`).
-const stair_turbo16: c_int = 1;
+pub(crate) const stair_turbo16: c_int = 1;
 
 use crate::doom::c_ffi::LinedefFlag;
 
@@ -105,29 +105,7 @@ pub struct floormove_t {
     pub speed: fixed_t,
 }
 
-/// Partial mirror of `side_t` from `p_local.h`, containing the fields required
-/// by the floor subsystem.
-///
-/// Layout is verified by the `side_t_layout_matches_c` test.
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct side_t {
-    /// Horizontal texture offset for the sidedef.
-    pub textureoffset: c_int,
-    /// Vertical texture offset for the sidedef.
-    pub rowoffset: c_int,
-    /// Top (upper) texture index.
-    pub toptexture: c_short,
-    /// Bottom (lower) texture index.
-    pub bottomtexture: c_short,
-    /// Middle texture index.
-    pub midtexture: c_short,
-    _pad: [u8; 2],
-    /// Sector on this side of the linedef.
-    pub sector: *mut sector_t,
-}
-
-use crate::doom::p_lights::line_t;
+use crate::doom::c_ffi::line_t;
 
 /// Compile-time layout checks for `floormove_t` and `side_t` on 64-bit targets.
 #[cfg(target_pointer_width = "64")]
@@ -185,19 +163,19 @@ pub extern "C" fn T_MovePlane(
                         if sec.floorheight - speed < dest {
                             let lastpos = sec.floorheight;
                             sec.floorheight = dest;
-                            let flag = P_ChangeSector(sector as *mut cffi::sector_t, crush);
+                            let flag = P_ChangeSector(sector, crush);
                             if flag != 0 {
                                 sec.floorheight = lastpos;
-                                P_ChangeSector(sector as *mut cffi::sector_t, crush);
+                                P_ChangeSector(sector, crush);
                             }
                             return result_pastdest;
                         } else {
                             let lastpos = sec.floorheight;
                             sec.floorheight -= speed;
-                            let flag = P_ChangeSector(sector as *mut cffi::sector_t, crush);
+                            let flag = P_ChangeSector(sector, crush);
                             if flag != 0 {
                                 sec.floorheight = lastpos;
-                                P_ChangeSector(sector as *mut cffi::sector_t, crush);
+                                P_ChangeSector(sector, crush);
                                 return result_crushed;
                             }
                         }
@@ -207,22 +185,22 @@ pub extern "C" fn T_MovePlane(
                         if sec.floorheight + speed > dest {
                             let lastpos = sec.floorheight;
                             sec.floorheight = dest;
-                            let flag = P_ChangeSector(sector as *mut cffi::sector_t, crush);
+                            let flag = P_ChangeSector(sector, crush);
                             if flag != 0 {
                                 sec.floorheight = lastpos;
-                                P_ChangeSector(sector as *mut cffi::sector_t, crush);
+                                P_ChangeSector(sector, crush);
                             }
                             return result_pastdest;
                         } else {
                             let lastpos = sec.floorheight;
                             sec.floorheight += speed;
-                            let flag = P_ChangeSector(sector as *mut cffi::sector_t, crush);
+                            let flag = P_ChangeSector(sector, crush);
                             if flag != 0 {
                                 if crush != 0 {
                                     return result_crushed;
                                 }
                                 sec.floorheight = lastpos;
-                                P_ChangeSector(sector as *mut cffi::sector_t, crush);
+                                P_ChangeSector(sector, crush);
                                 return result_crushed;
                             }
                         }
@@ -238,22 +216,22 @@ pub extern "C" fn T_MovePlane(
                         if sec.ceilingheight - speed < dest {
                             let lastpos = sec.ceilingheight;
                             sec.ceilingheight = dest;
-                            let flag = P_ChangeSector(sector as *mut cffi::sector_t, crush);
+                            let flag = P_ChangeSector(sector, crush);
                             if flag != 0 {
                                 sec.ceilingheight = lastpos;
-                                P_ChangeSector(sector as *mut cffi::sector_t, crush);
+                                P_ChangeSector(sector, crush);
                             }
                             return result_pastdest;
                         } else {
                             let lastpos = sec.ceilingheight;
                             sec.ceilingheight -= speed;
-                            let flag = P_ChangeSector(sector as *mut cffi::sector_t, crush);
+                            let flag = P_ChangeSector(sector, crush);
                             if flag != 0 {
                                 if crush != 0 {
                                     return result_crushed;
                                 }
                                 sec.ceilingheight = lastpos;
-                                P_ChangeSector(sector as *mut cffi::sector_t, crush);
+                                P_ChangeSector(sector, crush);
                                 return result_crushed;
                             }
                         }
@@ -263,16 +241,16 @@ pub extern "C" fn T_MovePlane(
                         if sec.ceilingheight + speed > dest {
                             let lastpos = sec.ceilingheight;
                             sec.ceilingheight = dest;
-                            let flag = P_ChangeSector(sector as *mut cffi::sector_t, crush);
+                            let flag = P_ChangeSector(sector, crush);
                             if flag != 0 {
                                 sec.ceilingheight = lastpos;
-                                P_ChangeSector(sector as *mut cffi::sector_t, crush);
+                                P_ChangeSector(sector, crush);
                             }
                             return result_pastdest;
                         } else {
                             let _lastpos = sec.ceilingheight;
                             sec.ceilingheight += speed;
-                            let _flag = P_ChangeSector(sector as *mut cffi::sector_t, crush);
+                            let _flag = P_ChangeSector(sector, crush);
                             // The original C code has #if 0 here, so no crush check.
                         }
                     }
@@ -309,7 +287,7 @@ pub unsafe extern "C" fn T_MoveFloor(floor: *mut floormove_t) {
 
     if (leveltime & 7) == 0 {
         S_StartSound(
-            &(*(*floor).sector).soundorg as *const [u8; 40] as *mut c_void,
+            &raw mut (*(*floor).sector).soundorg as *mut c_void,
             Sfx::Stnmov as c_int,
         );
     }
@@ -329,7 +307,7 @@ pub unsafe extern "C" fn T_MoveFloor(floor: *mut floormove_t) {
         P_RemoveThinker(&mut (*floor).thinker as *mut thinker_t);
 
         S_StartSound(
-            &(*(*floor).sector).soundorg as *const [u8; 40] as *mut c_void,
+            &raw mut (*(*floor).sector).soundorg as *mut c_void,
             Sfx::Pstop as c_int,
         );
     }
@@ -351,7 +329,7 @@ pub unsafe extern "C" fn EV_DoFloor(line: *mut line_t, floortype: c_int) -> c_in
     let mut rtn: c_int = 0;
 
     while {
-        secnum = P_FindSectorFromLineTag(line as *mut cffi::line_t, secnum);
+        secnum = P_FindSectorFromLineTag(line, secnum);
         secnum
     } >= 0
     {
@@ -379,19 +357,19 @@ pub unsafe extern "C" fn EV_DoFloor(line: *mut line_t, floortype: c_int) -> c_in
         match floortype {
             floor_lowerFloor => {
                 (*floor).direction = -1;
-                (*floor).sector = sec as *mut sector_t;
+                (*floor).sector = sec;
                 (*floor).speed = FLOORSPEED;
                 (*floor).floordestheight = P_FindHighestFloorSurrounding(sec);
             }
             floor_lowerFloorToLowest => {
                 (*floor).direction = -1;
-                (*floor).sector = sec as *mut sector_t;
+                (*floor).sector = sec;
                 (*floor).speed = FLOORSPEED;
                 (*floor).floordestheight = P_FindLowestFloorSurrounding(sec);
             }
             floor_turboLower => {
                 (*floor).direction = -1;
-                (*floor).sector = sec as *mut sector_t;
+                (*floor).sector = sec;
                 (*floor).speed = FLOORSPEED * 4;
                 (*floor).floordestheight = P_FindHighestFloorSurrounding(sec);
                 if (*floor).floordestheight != (*sec).floorheight {
@@ -401,7 +379,7 @@ pub unsafe extern "C" fn EV_DoFloor(line: *mut line_t, floortype: c_int) -> c_in
             floor_raiseFloorCrush | floor_raiseFloor => {
                 (*floor).crush = (floortype == floor_raiseFloorCrush) as c_int;
                 (*floor).direction = 1;
-                (*floor).sector = sec as *mut sector_t;
+                (*floor).sector = sec;
                 (*floor).speed = FLOORSPEED;
                 (*floor).floordestheight = P_FindLowestCeilingSurrounding(sec);
                 if (*floor).floordestheight > (*sec).ceilingheight {
@@ -412,31 +390,31 @@ pub unsafe extern "C" fn EV_DoFloor(line: *mut line_t, floortype: c_int) -> c_in
             }
             floor_raiseFloorTurbo => {
                 (*floor).direction = 1;
-                (*floor).sector = sec as *mut sector_t;
+                (*floor).sector = sec;
                 (*floor).speed = FLOORSPEED * 4;
                 (*floor).floordestheight = P_FindNextHighestFloor(sec, (*sec).floorheight);
             }
             floor_raiseFloorToNearest => {
                 (*floor).direction = 1;
-                (*floor).sector = sec as *mut sector_t;
+                (*floor).sector = sec;
                 (*floor).speed = FLOORSPEED;
                 (*floor).floordestheight = P_FindNextHighestFloor(sec, (*sec).floorheight);
             }
             floor_raiseFloor24 => {
                 (*floor).direction = 1;
-                (*floor).sector = sec as *mut sector_t;
+                (*floor).sector = sec;
                 (*floor).speed = FLOORSPEED;
                 (*floor).floordestheight = (*sec).floorheight + 24 * FRACUNIT;
             }
             floor_raiseFloor512 => {
                 (*floor).direction = 1;
-                (*floor).sector = sec as *mut sector_t;
+                (*floor).sector = sec;
                 (*floor).speed = FLOORSPEED;
                 (*floor).floordestheight = (*sec).floorheight + 512 * FRACUNIT;
             }
             floor_raiseFloor24AndChange => {
                 (*floor).direction = 1;
-                (*floor).sector = sec as *mut sector_t;
+                (*floor).sector = sec;
                 (*floor).speed = FLOORSPEED;
                 (*floor).floordestheight = (*sec).floorheight + 24 * FRACUNIT;
                 (*sec).floorpic = (*(*line).frontsector).floorpic;
@@ -444,7 +422,7 @@ pub unsafe extern "C" fn EV_DoFloor(line: *mut line_t, floortype: c_int) -> c_in
             }
             floor_raiseToTexture => {
                 (*floor).direction = 1;
-                (*floor).sector = sec as *mut sector_t;
+                (*floor).sector = sec;
                 (*floor).speed = FLOORSPEED;
                 let mut minsize: c_int = INT_MAX;
                 for i in 0..(*sec).linecount as usize {
@@ -469,7 +447,7 @@ pub unsafe extern "C" fn EV_DoFloor(line: *mut line_t, floortype: c_int) -> c_in
             }
             floor_lowerAndChange => {
                 (*floor).direction = -1;
-                (*floor).sector = sec as *mut sector_t;
+                (*floor).sector = sec;
                 (*floor).speed = FLOORSPEED;
                 (*floor).floordestheight = P_FindLowestFloorSurrounding(sec);
                 (*floor).texture = (*sec).floorpic;
@@ -521,7 +499,7 @@ pub unsafe extern "C" fn EV_BuildStairs(line: *mut line_t, stype: c_int) -> c_in
     let mut rtn: c_int = 0;
 
     while {
-        secnum = P_FindSectorFromLineTag(line as *mut cffi::line_t, secnum);
+        secnum = P_FindSectorFromLineTag(line, secnum);
         secnum
     } >= 0
     {
@@ -544,7 +522,7 @@ pub unsafe extern "C" fn EV_BuildStairs(line: *mut line_t, stype: c_int) -> c_in
             unsafe extern "C" fn(*mut c_void),
         >(T_MoveFloor));
         (*floor).direction = 1;
-        (*floor).sector = sec as *mut sector_t;
+        (*floor).sector = sec;
 
         let (speed, stairsize): (fixed_t, fixed_t) = match stype {
             stair_build8 => (FLOORSPEED / 4, 8 * FRACUNIT),
@@ -562,20 +540,20 @@ pub unsafe extern "C" fn EV_BuildStairs(line: *mut line_t, stype: c_int) -> c_in
         loop {
             let mut ok: c_int = 0;
             for i in 0..(*sec).linecount as c_int {
-                let l = *(*sec).lines.offset(i as isize) as *mut line_t;
+                let l = *(*sec).lines.offset(i as isize);
                 if (*l).flags & LinedefFlag::TWOSIDED as i16 == 0 {
                     continue;
                 }
 
                 let mut tsec = (*l).frontsector;
-                let newsecnum = tsec.offset_from(sectors as *mut sector_t) as c_int;
+                let newsecnum = tsec.offset_from(sectors) as c_int;
 
                 if secnum != newsecnum {
                     continue;
                 }
 
                 tsec = (*l).backsector;
-                let newsecnum = tsec.offset_from(sectors as *mut sector_t) as c_int;
+                let newsecnum = tsec.offset_from(sectors) as c_int;
 
                 if (*tsec).floorpic != texture {
                     continue;
@@ -587,7 +565,7 @@ pub unsafe extern "C" fn EV_BuildStairs(line: *mut line_t, stype: c_int) -> c_in
                     continue;
                 }
 
-                sec = tsec as *mut cffi::sector_t;
+                sec = tsec;
                 secnum = newsecnum;
                 floor = Z_Malloc(
                     std::mem::size_of::<floormove_t>() as c_int,
@@ -603,7 +581,7 @@ pub unsafe extern "C" fn EV_BuildStairs(line: *mut line_t, stype: c_int) -> c_in
                     unsafe extern "C" fn(*mut c_void),
                 >(T_MoveFloor));
                 (*floor).direction = 1;
-                (*floor).sector = sec as *mut sector_t;
+                (*floor).sector = sec;
                 (*floor).speed = speed;
                 (*floor).floordestheight = height;
                 ok = 1;

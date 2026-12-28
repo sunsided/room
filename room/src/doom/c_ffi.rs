@@ -8,29 +8,14 @@
 
 use std::ffi::{c_int, c_short, c_uint, c_ushort, c_void};
 
+use super::d_player::PlayerT;
 pub use super::i_video::SCREENWIDTH;
+use super::info::{MobjInfo, State};
 pub use super::m_fixed::{FRACBITS, FRACUNIT};
+use super::p_tick::thinker_t;
 
 // ---------------------------------------------------------------------------
-// Opaque types — we only need pointers to these for many FFI signatures.
-// ---------------------------------------------------------------------------
-
-/// Opaque animation-state record (`state_t` in `info.h`).
-///
-/// Only pointers to this type appear in cross-module FFI signatures; the
-/// fields are not accessed from Rust here.
-pub enum state_t {}
-/// Opaque map-object class descriptor (`mobjinfo_t` in `info.h`).
-///
-/// Only pointers to this type appear in cross-module FFI signatures; the
-/// fields are not accessed from Rust here.
-pub enum mobjinfo_t {}
-
-// ---------------------------------------------------------------------------
-// Minimal repr(C) types needed for p_maputl.c tests.
-//
-// These definitions match the layouts in p_telept.rs / p_sight.rs so that
-// pointer casts between the two are safe.
+// Map and object records
 // ---------------------------------------------------------------------------
 
 /// Runtime vertex record (`vertex_t` in `r_defs.h`).
@@ -61,14 +46,13 @@ pub struct divline_t {
 ///
 /// `sector` points to the owning `sector_t`; `firstline` indexes into the
 /// segs array and `numlines` is the count of segs forming the convex
-/// polygon for this subsector. Trailing padding aligns to 8 bytes.
+/// polygon for this subsector.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct subsector_t {
-    pub sector: *mut c_void,
+    pub sector: *mut sector_t,
     pub numlines: i16,
     pub firstline: i16,
-    _pad: [u8; 4],
 }
 
 /// On-disk thing record (`mapthing_t` in `doomdata.h`).
@@ -87,12 +71,31 @@ pub struct mapthing_t {
     pub options: i16,
 }
 
+/// Direction class of a line, used to test boxes against it quickly
+/// (`slopetype_t` in `r_defs.h`).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum slopetype_t {
+    ST_HORIZONTAL,
+    ST_VERTICAL,
+    ST_POSITIVE,
+    ST_NEGATIVE,
+}
+
+/// Start of a [`mobj_t`], enough to be the origin of a sound
+/// (`degenmobj_t` in `r_defs.h`).
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct degenmobj_t {
+    pub thinker: thinker_t,
+    pub x: c_int,
+    pub y: c_int,
+    pub z: c_int,
+}
+
 /// Runtime sector record (`sector_t` in `r_defs.h`).
 ///
-/// Layout mirrors the C definition exactly so pointer casts between the
-/// Rust and C halves of the engine remain sound. `soundorg` is opaque
-/// `degenmobj_t` storage (40 bytes); explicit `_pad0` reflects the C
-/// compiler's natural padding after the four packed `c_short` fields.
+/// `soundorg` is the point that sounds of the sector come from.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct sector_t {
@@ -103,16 +106,15 @@ pub struct sector_t {
     pub lightlevel: c_short,
     pub special: c_short,
     pub tag: c_short,
-    _pad0: [u8; 2],
     pub soundtraversed: c_int,
-    pub soundtarget: *mut c_void,
+    pub soundtarget: *mut mobj_t,
     pub blockbox: [c_int; 4],
-    pub soundorg: [u8; 40],
+    pub soundorg: degenmobj_t,
     pub validcount: c_int,
-    pub thinglist: *mut c_void,
+    pub thinglist: *mut mobj_t,
     pub specialdata: *mut c_void,
     pub linecount: c_int,
-    pub lines: *mut *mut c_void,
+    pub lines: *mut *mut line_t,
 }
 
 /// Runtime line definition (`line_t` in `r_defs.h`).
@@ -120,8 +122,7 @@ pub struct sector_t {
 /// A line is bounded by two vertices, has a direction vector `(dx, dy)`,
 /// a `flags` bit mask of [`LinedefFlag`] entries, an optional `special`
 /// trigger, sector tags, and `sidenum[2]` indices (-1 for one-sided lines).
-/// `frontsector` and `backsector` are opaque `sector_t*` pointers; cast
-/// them to [`sector_t`] when access is required.
+/// `backsector` is null for one-sided lines.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct line_t {
@@ -134,9 +135,9 @@ pub struct line_t {
     pub tag: c_short,
     pub sidenum: [c_short; 2],
     pub bbox: [c_int; 4],
-    pub slopetype: c_int,
-    pub frontsector: *mut c_void,
-    pub backsector: *mut c_void,
+    pub slopetype: slopetype_t,
+    pub frontsector: *mut sector_t,
+    pub backsector: *mut sector_t,
     pub validcount: c_int,
     pub specialdata: *mut c_void,
 }
@@ -163,36 +164,27 @@ pub struct intercept_t {
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub union intercept_t_d {
-    pub thing: *mut c_void,
+    pub thing: *mut mobj_t,
     pub line: *mut line_t,
 }
 
 /// Runtime map-object record (`mobj_t` in `p_mobj.h`).
-///
-/// Layout matches the C definition exactly, including the 24-byte
-/// `thinker_t` prefix (`thinker_prev`, `thinker_next`, `thinker_fn`) and
-/// the explicit `_padN` fillers required by the C compiler's alignment
-/// rules on 64-bit platforms. See the project memory note on `MobjStub` for
-/// the consequences of getting this layout wrong.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct mobj_t {
-    pub thinker_prev: *mut c_void,
-    pub thinker_next: *mut c_void,
-    pub thinker_fn: *mut c_void,
+    /// Must be the first field: the thinker list points here.
+    pub thinker: thinker_t,
     pub x: c_int,
     pub y: c_int,
     pub z: c_int,
-    _pad0: [u8; 4],
-    pub snext: *mut c_void,
-    pub sprev: *mut c_void,
+    pub snext: *mut mobj_t,
+    pub sprev: *mut mobj_t,
     pub angle: c_uint,
     pub sprite: c_int,
     pub frame: c_int,
-    _pad1: [u8; 4],
-    pub bnext: *mut c_void,
-    pub bprev: *mut c_void,
-    pub subsector: *mut c_void,
+    pub bnext: *mut mobj_t,
+    pub bprev: *mut mobj_t,
+    pub subsector: *mut subsector_t,
     pub floorz: c_int,
     pub ceilingz: c_int,
     pub radius: c_int,
@@ -202,23 +194,20 @@ pub struct mobj_t {
     pub momz: c_int,
     pub validcount: c_int,
     pub type_: c_int,
-    _pad2: [u8; 4],
-    pub info: *mut mobjinfo_t,
+    pub info: *mut MobjInfo,
     pub tics: c_int,
-    _pad3: [u8; 4],
-    pub state: *mut state_t,
+    pub state: *mut State,
     pub flags: c_int,
     pub health: c_int,
     pub movedir: c_int,
     pub movecount: c_int,
-    pub target: *mut c_void,
+    pub target: *mut mobj_t,
     pub reactiontime: c_int,
     pub threshold: c_int,
-    pub player: *mut c_void,
+    pub player: *mut PlayerT,
     pub lastlook: c_int,
     pub spawnpoint: mapthing_t,
-    _pad4: [u8; 2],
-    pub tracer: *mut c_void,
+    pub tracer: *mut mobj_t,
 }
 
 // ---------------------------------------------------------------------------
@@ -251,11 +240,6 @@ pub const MAPBTOFRAC: c_int = MAPBLOCKSHIFT - FRACBITS as c_int;
 /// Capacity of the per-tic event queue (`ITEMQUESIZE` analogue used by the
 /// engine's input handling).
 pub const ITEMQUESIZE: usize = 128;
-
-/// Slope type for a horizontal line segment (`ST_HORIZONTAL` in `r_defs.h`).
-pub const ST_HORIZONTAL: c_int = 0;
-/// Slope type for a vertical line segment (`ST_VERTICAL` in `r_defs.h`).
-pub const ST_VERTICAL: c_int = 1;
 
 // ---------------------------------------------------------------------------
 // WAD lump-order indices (doomdata.h anonymous enum).
@@ -350,9 +334,6 @@ pub const FUZZOFF: c_int = SCREENWIDTH;
 // ---------------------------------------------------------------------------
 
 /// SideDef: visual appearance of a wall segment (`side_t` in `r_defs.h`).
-///
-/// Two-byte `_pad` matches the C compiler's natural alignment after the
-/// three packed `c_short` texture indices and before the pointer field.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct side_t {
@@ -361,7 +342,6 @@ pub struct side_t {
     pub toptexture: c_short,
     pub bottomtexture: c_short,
     pub midtexture: c_short,
-    _pad: [u8; 2],
     pub sector: *mut sector_t,
 }
 
@@ -468,6 +448,16 @@ pub struct spriteframe_t {
     pub lump: [c_short; 8],
     /// 1 = horizontally flip the lump for this rotation; 0 = no flip.
     pub flip: [u8; 8],
+}
+
+/// All animation frames of one sprite (`spritedef_t` in `r_defs.h`).
+///
+/// `spriteframes` points to `numframes` entries.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct spritedef_t {
+    pub numframes: c_int,
+    pub spriteframes: *mut spriteframe_t,
 }
 
 // ---------------------------------------------------------------------------

@@ -26,12 +26,14 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::r_bsp::MAXDRAWSEGS;
+use crate::doom::r_main::{LIGHTLEVELS, LIGHTSCALESHIFT, LIGHTSEGSHIFT, MAXLIGHTSCALE};
 use std::ffi::{c_int, c_short, c_uchar, c_void};
 use std::ptr;
 
 use super::m_fixed::{angle_t, fixed_t, FixedMul, FRACBITS};
-use super::r_bsp::drawseg_t;
 use super::tables::{self, ANG180, ANG90, ANGLETOFINESHIFT};
+use crate::doom::c_ffi::drawseg_t;
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -50,34 +52,19 @@ const HEIGHTBITS: u32 = 12;
 const HEIGHTUNIT: c_int = 1 << HEIGHTBITS;
 
 /// Silhouette flag: this drawseg occludes sprites below its bottom edge.
-const SIL_BOTTOM: c_int = 1;
+pub(crate) const SIL_BOTTOM: c_int = 1;
 
 /// Silhouette flag: this drawseg occludes sprites above its top edge.
-const SIL_TOP: c_int = 2;
+pub(crate) const SIL_TOP: c_int = 2;
 
 /// Silhouette flag: this drawseg occludes sprites on both sides.
 const SIL_BOTH: c_int = 3;
 
-/// Number of distinct light levels used by the colormap tables.
-const LIGHTLEVELS: usize = 16;
-
-/// Shift applied to a sector's `lightlevel` to derive a scale-light table index.
-const LIGHTSEGSHIFT: u32 = 4;
-
-/// Number of scale-based light entries per light level in `scalelight`.
-const MAXLIGHTSCALE: usize = 48;
-
-/// Shift applied to a column scale value to derive an index into `scalelight[n]`.
-const LIGHTSCALESHIFT: u32 = 12;
-
 /// Mask for the fine-angle table (8192 entries, indices 0..=8191).
-const FINEMASK: usize = 0x1FFF;
+const FINEMASK: usize = crate::doom::tables::FINEMASK as usize;
 
 /// Screen width in pixels, re-exported from [`i_video`] for local use.
 const SCREENWIDTH: usize = crate::doom::i_video::SCREENWIDTH as usize;
-
-/// Maximum number of drawsegs that can be stored per frame.
-const MAXDRAWSEGS: usize = 256;
 
 // ---------------------------------------------------------------------------
 // Externs from other modules

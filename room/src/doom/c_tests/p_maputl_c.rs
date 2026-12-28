@@ -5,7 +5,7 @@
 
 #![allow(non_snake_case)]
 
-use std::ffi::{c_int, c_short, c_uint, c_void};
+use std::ffi::{c_int, c_short, c_uint};
 use std::sync::Mutex;
 
 use crate::doom::c_ffi;
@@ -517,7 +517,7 @@ fn make_divline_copies_fields() {
         tag: 0,
         sidenum: [-1, -1],
         bbox: [0; 4],
-        slopetype: 0,
+        slopetype: c_ffi::slopetype_t::ST_HORIZONTAL,
         frontsector: std::ptr::null_mut(),
         backsector: std::ptr::null_mut(),
         validcount: 0,
@@ -556,7 +556,7 @@ fn box_on_line_horizontal_above() {
         tag: 0,
         sidenum: [-1, -1],
         bbox: [0; 4],
-        slopetype: c_ffi::ST_HORIZONTAL,
+        slopetype: c_ffi::slopetype_t::ST_HORIZONTAL,
         frontsector: std::ptr::null_mut(),
         backsector: std::ptr::null_mut(),
         validcount: 0,
@@ -585,7 +585,7 @@ fn box_on_line_horizontal_below() {
         tag: 0,
         sidenum: [-1, -1],
         bbox: [0; 4],
-        slopetype: c_ffi::ST_HORIZONTAL,
+        slopetype: c_ffi::slopetype_t::ST_HORIZONTAL,
         frontsector: std::ptr::null_mut(),
         backsector: std::ptr::null_mut(),
         validcount: 0,
@@ -614,7 +614,7 @@ fn box_on_line_vertical_right() {
         tag: 0,
         sidenum: [-1, -1],
         bbox: [0; 4],
-        slopetype: c_ffi::ST_VERTICAL,
+        slopetype: c_ffi::slopetype_t::ST_VERTICAL,
         frontsector: std::ptr::null_mut(),
         backsector: std::ptr::null_mut(),
         validcount: 0,
@@ -643,7 +643,7 @@ fn box_on_line_vertical_left() {
         tag: 0,
         sidenum: [-1, -1],
         bbox: [0; 4],
-        slopetype: c_ffi::ST_VERTICAL,
+        slopetype: c_ffi::slopetype_t::ST_VERTICAL,
         frontsector: std::ptr::null_mut(),
         backsector: std::ptr::null_mut(),
         validcount: 0,
@@ -673,7 +673,7 @@ fn box_crosses_line_returns_negative_one() {
         tag: 0,
         sidenum: [-1, -1],
         bbox: [0; 4],
-        slopetype: c_ffi::ST_HORIZONTAL,
+        slopetype: c_ffi::slopetype_t::ST_HORIZONTAL,
         frontsector: std::ptr::null_mut(),
         backsector: std::ptr::null_mut(),
         validcount: 0,
@@ -720,9 +720,9 @@ fn make_line(
         tag: 0,
         sidenum,
         bbox: [0; 4],
-        slopetype: c_ffi::ST_HORIZONTAL,
-        frontsector: frontsector as *mut c_void,
-        backsector: backsector as *mut c_void,
+        slopetype: c_ffi::slopetype_t::ST_HORIZONTAL,
+        frontsector: frontsector,
+        backsector: backsector,
         validcount: 0,
         specialdata: std::ptr::null_mut(),
     }

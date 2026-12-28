@@ -41,7 +41,7 @@ use crate::doom::m_argv::has_arg;
 /// This is the upper bound used by the net layer, which may be larger than the
 /// per-game `MAXPLAYERS` constant (e.g., 4 for Doom). Corresponds to the C
 /// macro `NET_MAXPLAYERS` in `net_defs.h`.
-const NET_MAXPLAYERS: usize = 8;
+pub(crate) const NET_MAXPLAYERS: usize = 8;
 
 /// Data sent by a client to the server when establishing a net connection.
 ///

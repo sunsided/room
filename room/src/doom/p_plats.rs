@@ -7,16 +7,16 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::p_floor::{result_crushed, result_pastdest};
 use crate::doom::sounds::Sfx;
 use std::ffi::c_void;
 use std::os::raw::c_int;
 
-use crate::doom::c_ffi as cffi;
+use crate::doom::c_ffi::{line_t, sector_t};
 use crate::doom::i_timer::TICRATE;
 use crate::doom::m_fixed::{fixed_t, FRACUNIT};
 use crate::doom::m_random::P_Random;
 use crate::doom::p_floor::T_MovePlane;
-use crate::doom::p_lights::{line_t, sector_t};
 use crate::doom::p_setup::{sectors, sides};
 use crate::doom::p_spec::{
     P_FindHighestFloorSurrounding, P_FindLowestFloorSurrounding, P_FindNextHighestFloor,
@@ -45,12 +45,6 @@ pub(crate) const PLATWAIT: c_int = 3;
 pub const MAXPLATS: usize = 30;
 
 // result_e enum values returned by T_MovePlane.
-/// `T_MovePlane` result: the floor moved without incident.
-const result_ok: c_int = 0;
-/// `T_MovePlane` result: the floor crushed something while moving.
-const result_crushed: c_int = 1;
-/// `T_MovePlane` result: the floor reached its destination height.
-const result_pastdest: c_int = 2;
 
 // plat_e enum values — current platform motion state.
 /// Platform is moving upward toward `high`.
@@ -64,17 +58,17 @@ const in_stasis: c_int = 3;
 
 // plattype_e enum values — platform behaviour types.
 /// Perpetually bounces between the lowest and highest surrounding floor heights.
-const perpetualRaise: c_int = 0;
+pub(crate) const perpetualRaise: c_int = 0;
 /// Lowers to the lowest surrounding floor, waits, then rises back and stops.
-const downWaitUpStay: c_int = 1;
+pub(crate) const downWaitUpStay: c_int = 1;
 /// Rises by `amount` units while matching the front sidedef's floor texture,
 /// then stops.
-const raiseAndChange: c_int = 2;
+pub(crate) const raiseAndChange: c_int = 2;
 /// Rises to the next higher surrounding floor while matching texture, then
 /// stops.
-const raiseToNearestAndChange: c_int = 3;
+pub(crate) const raiseToNearestAndChange: c_int = 3;
 /// Like [`downWaitUpStay`] but at twice the speed (`PLATSPEED * 8`).
-const blazeDWUS: c_int = 4;
+pub(crate) const blazeDWUS: c_int = 4;
 
 /// Per-sector thinker for an active platform mover.
 ///
@@ -186,7 +180,7 @@ pub unsafe extern "C" fn T_PlatRaise(plat: *mut plat_t) {
                 && (leveltime & 7) == 0
             {
                 S_StartSound(
-                    &(*(*plat).sector).soundorg as *const [u8; 40] as *mut c_void,
+                    &raw mut (*(*plat).sector).soundorg as *mut c_void,
                     Sfx::Stnmov as c_int,
                 );
             }
@@ -195,14 +189,14 @@ pub unsafe extern "C" fn T_PlatRaise(plat: *mut plat_t) {
                 (*plat).count = (*plat).wait;
                 (*plat).status = down;
                 S_StartSound(
-                    &(*(*plat).sector).soundorg as *const [u8; 40] as *mut c_void,
+                    &raw mut (*(*plat).sector).soundorg as *mut c_void,
                     Sfx::Pstart as c_int,
                 );
             } else if res == result_pastdest {
                 (*plat).count = (*plat).wait;
                 (*plat).status = waiting;
                 S_StartSound(
-                    &(*(*plat).sector).soundorg as *const [u8; 40] as *mut c_void,
+                    &raw mut (*(*plat).sector).soundorg as *mut c_void,
                     Sfx::Pstop as c_int,
                 );
 
@@ -225,7 +219,7 @@ pub unsafe extern "C" fn T_PlatRaise(plat: *mut plat_t) {
                 (*plat).count = (*plat).wait;
                 (*plat).status = waiting;
                 S_StartSound(
-                    &(*(*plat).sector).soundorg as *const [u8; 40] as *mut c_void,
+                    &raw mut (*(*plat).sector).soundorg as *mut c_void,
                     Sfx::Pstop as c_int,
                 );
             }
@@ -239,7 +233,7 @@ pub unsafe extern "C" fn T_PlatRaise(plat: *mut plat_t) {
                     (*plat).status = down;
                 }
                 S_StartSound(
-                    &(*(*plat).sector).soundorg as *const [u8; 40] as *mut c_void,
+                    &raw mut (*(*plat).sector).soundorg as *mut c_void,
                     Sfx::Pstart as c_int,
                 );
             }
@@ -284,7 +278,7 @@ pub unsafe extern "C" fn EV_DoPlat(line: *mut line_t, plattype: c_int, amount: c
     }
 
     while {
-        secnum = P_FindSectorFromLineTag(line as *mut cffi::line_t, secnum);
+        secnum = P_FindSectorFromLineTag(line, secnum);
         secnum
     } >= 0
     {
@@ -303,7 +297,7 @@ pub unsafe extern "C" fn EV_DoPlat(line: *mut line_t, plattype: c_int, amount: c
         P_AddThinker(&mut (*plat).thinker);
 
         (*plat).r#type = plattype;
-        (*plat).sector = sec as *mut sector_t;
+        (*plat).sector = sec;
         (*plat).sector.as_mut().unwrap().specialdata = plat as *mut c_void;
         (*plat).thinker.function.acp1 = Some(core::mem::transmute::<
             unsafe extern "C" fn(*mut plat_t),
@@ -322,7 +316,7 @@ pub unsafe extern "C" fn EV_DoPlat(line: *mut line_t, plattype: c_int, amount: c
                 (*plat).status = up;
                 (*sec).special = 0;
                 S_StartSound(
-                    &(*sec).soundorg as *const [u8; 40] as *mut c_void,
+                    &raw mut (*sec).soundorg as *mut c_void,
                     Sfx::Stnmov as c_int,
                 );
             }
@@ -334,7 +328,7 @@ pub unsafe extern "C" fn EV_DoPlat(line: *mut line_t, plattype: c_int, amount: c
                 (*plat).wait = 0;
                 (*plat).status = up;
                 S_StartSound(
-                    &(*sec).soundorg as *const [u8; 40] as *mut c_void,
+                    &raw mut (*sec).soundorg as *mut c_void,
                     Sfx::Stnmov as c_int,
                 );
             }
@@ -348,7 +342,7 @@ pub unsafe extern "C" fn EV_DoPlat(line: *mut line_t, plattype: c_int, amount: c
                 (*plat).wait = TICRATE * PLATWAIT;
                 (*plat).status = down;
                 S_StartSound(
-                    &(*sec).soundorg as *const [u8; 40] as *mut c_void,
+                    &raw mut (*sec).soundorg as *mut c_void,
                     Sfx::Pstart as c_int,
                 );
             }
@@ -362,7 +356,7 @@ pub unsafe extern "C" fn EV_DoPlat(line: *mut line_t, plattype: c_int, amount: c
                 (*plat).wait = TICRATE * PLATWAIT;
                 (*plat).status = down;
                 S_StartSound(
-                    &(*sec).soundorg as *const [u8; 40] as *mut c_void,
+                    &raw mut (*sec).soundorg as *mut c_void,
                     Sfx::Pstart as c_int,
                 );
             }
@@ -379,7 +373,7 @@ pub unsafe extern "C" fn EV_DoPlat(line: *mut line_t, plattype: c_int, amount: c
                 (*plat).wait = TICRATE * PLATWAIT;
                 (*plat).status = P_Random() & 1;
                 S_StartSound(
-                    &(*sec).soundorg as *const [u8; 40] as *mut c_void,
+                    &raw mut (*sec).soundorg as *mut c_void,
                     Sfx::Pstart as c_int,
                 );
             }
