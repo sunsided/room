@@ -105,10 +105,6 @@ use crate::doom::z_zone::{PU_CACHE, PU_STATIC};
 #[no_mangle]
 pub static mut savegamedir: *mut c_char = ptr::null_mut();
 
-/// Path to the currently loaded IWAD file.
-#[no_mangle]
-pub static mut iwadfile: *mut c_char = ptr::null_mut();
-
 /// Started game with -devparm.
 #[no_mangle]
 pub static mut devparm: c_int = 0;
@@ -409,7 +405,7 @@ use crate::doom::d_event::D_PopEvent;
 use crate::doom::d_loop::{gametic, D_StartGameLoop, NetUpdate, TryRunTics};
 
 // d_iwad.rs
-use crate::doom::d_iwad::{D_FindIWAD, D_SaveGameIWADName, IWAD_MASK_DOOM};
+use crate::doom::d_iwad::{find_iwad, save_game_iwad_name};
 
 // z_zone.rs
 use crate::doom::z_zone::Z_Init;
@@ -1439,16 +1435,15 @@ pub extern "C" fn D_DoomMain() {
         I_AtExit(M_SaveDefaults, Boolean::FALSE);
 
         // Find main IWAD
-        iwadfile = D_FindIWAD(IWAD_MASK_DOOM, &raw mut gamemission);
-
-        if iwadfile.is_null() {
+        let Some((iwadfile, mission)) = find_iwad() else {
             i_error!("Game mode indeterminate.  No IWAD file was found.  Try\nspecifying one with the '-iwad' command line parameter.\n");
-        }
+        };
+        gamemission = mission;
 
         modifiedgame = Boolean::FALSE;
 
         println!("W_Init: Init WADfiles.");
-        D_AddFile(iwadfile);
+        D_AddFile(iwadfile.as_ptr().cast_mut());
 
         W_CheckCorrectIWAD(d_mode::doom);
 
@@ -1501,7 +1496,7 @@ pub extern "C" fn D_DoomMain() {
         D_SetGameDescription();
 
         // Savegame directory
-        savegamedir = M_GetSaveGameDir(D_SaveGameIWADName(gamemission));
+        savegamedir = M_GetSaveGameDir(save_game_iwad_name(gamemission).as_ptr().cast_mut());
 
         // Check for -file in shareware
         if modifiedgame.is_truthy() {
