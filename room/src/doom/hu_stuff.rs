@@ -150,7 +150,7 @@ pub static mut chat_char: c_char = 0;
 #[no_mangle]
 pub static mut hu_font: [*mut patch_t; HU_FONTSIZE] = [ptr::null_mut(); HU_FONTSIZE];
 
-/// Non-zero while the chat input widget is active.
+/// True while the chat input widget is active.
 ///
 /// Used as the `on` pointer for `w_chat`; also read by `g_game.c` to decide
 /// whether typing should be consumed by the chat system. Corresponds to
@@ -158,7 +158,7 @@ pub static mut hu_font: [*mut patch_t; HU_FONTSIZE] = [ptr::null_mut(); HU_FONTS
 #[no_mangle]
 pub static mut chat_on: bool = false;
 
-/// When non-zero, the next player message is treated as critical and will not
+/// When true, the next player message is treated as critical and will not
 /// be suppressed even if `showMessages` is off.
 ///
 /// Set by the game logic (e.g., picked-up key messages) and cleared after
@@ -349,10 +349,10 @@ static mut chat_dest: [c_char; MAXPLAYERS] = [0; MAXPLAYERS];
 /// Hidden input buffer widgets that accumulate incoming chat keystrokes for
 /// each remote player before the message is confirmed with Enter.
 static mut w_inputbuffer: [hu_itext_t; MAXPLAYERS] = unsafe { std::mem::zeroed() };
-/// Non-zero while a player message is being displayed.
+/// True while a player message is being displayed.
 /// Used as the `on` pointer for [`w_message`].
 static mut message_on: bool = false;
-/// Non-zero when the current message must not be overridden by a non-critical
+/// True when the current message must not be overridden by a non-critical
 /// new message. Set when a `message_dontfuckwithme` message is displayed.
 static mut message_nottobefuckedwith: bool = false;
 /// Scrolling player-message widget displayed at the top of the screen.
@@ -761,10 +761,6 @@ pub extern "C" fn HU_Responder(ev: *mut event_t) -> bool {
             }
         }
 
-        if eatkey {
-            true
-        } else {
-            false
-        }
+        eatkey
     }
 }

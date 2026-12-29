@@ -89,7 +89,7 @@ use crate::doom::r_things::{negonearray, screenheightarray, R_DrawMaskedColumn};
 // Globals defined by this module
 // ---------------------------------------------------------------------------
 
-/// Non-zero when the current seg has at least one visible texture.
+/// True when the current seg has at least one visible texture.
 ///
 /// Exported as `#[no_mangle]` for C callers.  Set by [`R_StoreWallRange`]
 /// as the OR of `midtexture | toptexture | bottomtexture | maskedtexture`.
@@ -97,7 +97,7 @@ use crate::doom::r_things::{negonearray, screenheightarray, R_DrawMaskedColumn};
 #[no_mangle]
 pub static mut segtextured: bool = false;
 
-/// Non-zero when the floor plane must be extended for this seg.
+/// True when the floor plane must be extended for this seg.
 ///
 /// Exported as `#[no_mangle]` for C callers.  Set by [`R_StoreWallRange`].
 /// A floor mark is needed when the back sector has a different floor flat,
@@ -105,14 +105,14 @@ pub static mut segtextured: bool = false;
 #[no_mangle]
 pub static mut markfloor: bool = false;
 
-/// Non-zero when the ceiling plane must be extended for this seg.
+/// True when the ceiling plane must be extended for this seg.
 ///
 /// Exported as `#[no_mangle]` for C callers.  Set by [`R_StoreWallRange`].
 /// Analogous to [`markfloor`] for the ceiling.
 #[no_mangle]
 pub static mut markceiling: bool = false;
 
-/// Non-zero when the seg has a transparent mid-texture on a two-sided line.
+/// True when the seg has a transparent mid-texture on a two-sided line.
 ///
 /// Exported as `#[no_mangle]` for C callers.  When set, [`R_StoreWallRange`]
 /// reserves a column slice in the `openings` scratch buffer and
@@ -740,23 +740,13 @@ pub unsafe extern "C" fn R_StoreWallRange(start: c_int, stop: c_int) {
             worldtop = worldhigh;
         }
 
-        if worldlow != worldbottom
+        markfloor = worldlow != worldbottom
             || (*backsector).floorpic != (*frontsector).floorpic
-            || (*backsector).lightlevel != (*frontsector).lightlevel
-        {
-            markfloor = true;
-        } else {
-            markfloor = false;
-        }
+            || (*backsector).lightlevel != (*frontsector).lightlevel;
 
-        if worldhigh != worldtop
+        markceiling = worldhigh != worldtop
             || (*backsector).ceilingpic != (*frontsector).ceilingpic
-            || (*backsector).lightlevel != (*frontsector).lightlevel
-        {
-            markceiling = true;
-        } else {
-            markceiling = false;
-        }
+            || (*backsector).lightlevel != (*frontsector).lightlevel;
 
         if (*backsector).ceilingheight <= (*frontsector).floorheight
             || (*backsector).floorheight >= (*frontsector).ceilingheight

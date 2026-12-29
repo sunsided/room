@@ -536,7 +536,7 @@ pub static mut castnum: c_int = 0;
 #[no_mangle]
 pub static mut casttics: c_int = 0;
 
-/// Non-zero while the current cast enemy is playing its death animation.
+/// True while the current cast enemy is playing its death animation.
 ///
 /// Set by [`F_CastResponder`] when the player presses a key; cleared when the
 /// next enemy begins.  C origin: `castdeath` in f_finale.c.
@@ -557,7 +557,7 @@ pub static mut castframes: c_int = 0;
 #[no_mangle]
 pub static mut castonmelee: bool = false;
 
-/// Non-zero while a cast enemy is in an attack animation.
+/// True while a cast enemy is in an attack animation.
 ///
 /// C origin: `castattacking` in f_finale.c.
 #[no_mangle]

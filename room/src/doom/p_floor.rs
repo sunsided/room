@@ -101,7 +101,7 @@ pub struct floormove_t {
     pub thinker: thinker_t,
     /// Floor movement type (`floor_*` constant).
     pub r#type: FloorKind,
-    /// Non-zero if this floor should crush things it encounters.
+    /// True if this floor should crush things it encounters.
     pub crush: bool,
     /// The sector whose floor is being moved.
     pub sector: *mut sector_t,
@@ -150,7 +150,7 @@ mod layout_checks {
 ///
 /// `floorOrCeiling`: `0` = floor, `1` = ceiling.
 /// `direction`: `1` = up, `-1` = down.
-/// `crush`: non-zero enables crushing things caught by the moving plane.
+/// `crush`: `true` enables crushing things caught by the moving plane.
 ///
 /// Returns one of:
 /// - `MoveResult::Ok` — moved without incident.

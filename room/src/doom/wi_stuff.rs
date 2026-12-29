@@ -107,7 +107,7 @@ pub(crate) const SHOWNEXTLOCDELAY: c_int = 4;
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct wbplayerstruct_t {
-    /// Non-zero if this player slot is in use.
+    /// True if this player slot is in use.
     pub in_: bool,
     /// Number of kills this player scored on the level.
     pub skills: c_int,
@@ -579,7 +579,7 @@ static NUMANIMS: [c_int; NUMEPISODES] = [
 // Internal globals
 // ---------------------------------------------------------------------------
 
-/// Non-zero when the player pressed fire/use to skip the current count-up animation.
+/// True when the player pressed fire/use to skip the current count-up animation.
 static mut acceleratestage: bool = false;
 /// Console player index (0-based); set from `wbs.pnum` by `WI_initVariables`.
 static mut me: c_int = 0;
@@ -593,7 +593,7 @@ static mut plrs: *mut wbplayerstruct_t = ptr::null_mut();
 static mut cnt: c_int = 0;
 /// Background animation beat counter; incremented every tic by `WI_Ticker`.
 static mut bcnt: c_int = 0;
-/// Non-zero on the first draw call after `WI_Start`, triggers a full background blit.
+/// True on the first draw call after `WI_Start`, triggers a full background blit.
 static mut firstrefresh: bool = false;
 
 /// Running kill-percentage display values (count up toward actual percentage).
@@ -683,7 +683,7 @@ static mut ng_state: c_int = 0;
 
 /// Single-player count-up sub-state index.
 static mut sp_state: c_int = 0;
-/// Non-zero when the "you are here" pointer should be drawn in `ShowNextLoc` state.
+/// True when the "you are here" pointer should be drawn in `ShowNextLoc` state.
 static mut snl_pointeron: bool = false;
 
 // ---------------------------------------------------------------------------

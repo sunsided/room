@@ -74,7 +74,7 @@ static mut RECVTIC: c_int = 0;
 #[no_mangle]
 pub static mut gametic: c_int = 0;
 
-/// When non-zero, exactly one tic is built and run per [`TryRunTics`] call.
+/// When true, exactly one tic is built and run per [`TryRunTics`] call.
 /// Set by `-timedemo` mode. Exported as `#[no_mangle]` for C access.
 /// Corresponds to `singletics` in `d_loop.c` (type `boolean`).
 #[no_mangle]
@@ -111,7 +111,7 @@ pub static mut offsetms: c_int = 0; // fixed_t
 
 /// Whether to use the new client synchronisation algorithm.
 ///
-/// When non-zero, [`TryRunTics`] runs exactly `availabletics` tics per frame
+/// When true, [`TryRunTics`] runs exactly `availabletics` tics per frame
 /// and `build_new_tic` applies tighter buffering limits.
 /// Always `0` in this single-player build (hardcoded in [`D_StartNetGame`]).
 /// Corresponds to `new_sync` in `d_loop.c` (type `boolean`).

@@ -147,7 +147,7 @@ static mut D_DISP_VIEWACTIVE: bool = false;
 static mut D_DISP_MENUACTIVE: bool = false;
 /// Cached `inhelpscreens` value from the previous frame.
 static mut D_DISP_INHELPSCREENS: bool = false;
-/// Non-zero when the view fills the full screen (no status bar visible).
+/// True when the view fills the full screen (no status bar visible).
 static mut D_DISP_FULLSCREEN: bool = false;
 /// Game state from the previous frame; -1 forces border and palette redraws.
 static mut D_DISP_OLD_GAMESTATE: Option<GameState> = None;

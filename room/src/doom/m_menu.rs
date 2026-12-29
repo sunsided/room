@@ -191,7 +191,7 @@ pub static mut screenblocks: c_int = 10;
 static mut screenSize: c_int = 0;
 /// Save slot used for quicksave/quickload (-1 = none, -2 = slot selection pending).
 static mut quickSaveSlot: c_int = -1;
-/// Non-zero when a modal message/confirmation overlay is active.
+/// True when a modal message/confirmation overlay is active.
 static mut messageToPrint: bool = false;
 /// Pointer to the C-string displayed in the active modal overlay.
 static mut messageString: *mut c_char = ptr::null_mut();
@@ -201,7 +201,7 @@ static mut messx: c_int = 0;
 static mut messy: c_int = 0;
 /// Value of `menuactive` saved when a modal message was opened, restored on dismissal.
 static mut messageLastMenuActive: bool = false;
-/// Non-zero when the modal message requires a y/n or specific key response.
+/// True when the modal message requires a y/n or specific key response.
 static mut messageNeedsInput: bool = false;
 /// Callback invoked with the key code when the modal message is dismissed.
 static mut messageRoutine: Option<extern "C" fn(c_int)> = None;
@@ -218,7 +218,7 @@ pub static mut gammamsg: [[c_char; 26]; 5] = [
     make_gamma_msg("Gamma correction level 4"),
 ];
 
-/// Non-zero while the player is typing a save-game description string.
+/// True while the player is typing a save-game description string.
 static mut saveStringEnter: bool = false;
 /// Save slot index currently being named.
 static mut saveSlot: c_int = 0;
@@ -227,11 +227,11 @@ static mut saveCharIndex: c_int = 0;
 /// Copy of the original description before editing, restored on Escape.
 static mut saveOldString: [c_char; SAVESTRINGSIZE] = [0; SAVESTRINGSIZE];
 
-/// Non-zero while a help/read-this screen is being displayed; suppresses status bar.
+/// True while a help/read-this screen is being displayed; suppresses status bar.
 /// Exported for `d_main.c` which checks it before re-drawing the play area.
 #[no_mangle]
 pub static mut inhelpscreens: bool = false;
-/// Non-zero while the menu overlay is open; read by `G_Responder` and `D_Display`.
+/// True while the menu overlay is open; read by `G_Responder` and `D_Display`.
 #[no_mangle]
 pub static mut menuactive: bool = false;
 
@@ -1320,7 +1320,7 @@ fn M_DrawSelCell(_menu: *mut menu_t, _item: c_int) {}
 ///
 /// `string` is the message to display.
 /// `routine` is an optional callback invoked with the key pressed to dismiss.
-/// `input` is non-zero when a specific key (y/n or confirm/abort) is required.
+/// `input` is true when a specific key (y/n or confirm/abort) is required.
 fn M_StartMessage(string: *mut c_char, routine: Option<extern "C" fn(c_int)>, input: bool) {
     unsafe {
         messageLastMenuActive = menuactive;

@@ -397,11 +397,7 @@ pub extern "C" fn wipe_ScreenWipe(
             WIPES[(wipeno * 3 + 2) as usize](width, height, ticks);
         }
 
-        if !GO {
-            true
-        } else {
-            false
-        }
+        !GO
     }
 }
 

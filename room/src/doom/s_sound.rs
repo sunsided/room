@@ -127,7 +127,7 @@ pub static mut snd_SfxVolume: c_int = 8;
 #[no_mangle]
 pub static mut snd_MusicVolume: c_int = 8;
 
-/// Non-zero while music is paused, used by `S_PauseSound`/`S_ResumeSound`.
+/// True while music is paused, used by `S_PauseSound`/`S_ResumeSound`.
 #[no_mangle]
 pub static mut mus_paused: bool = false;
 

@@ -304,11 +304,10 @@ pub static mut numlinespecials: c_short = 0;
 #[no_mangle]
 pub static mut linespeciallist: [*mut line_t; MAXLINEANIMS] = [ptr::null_mut(); MAXLINEANIMS];
 
-/// Non-zero when a deathmatch level timer is active.
+/// True when a deathmatch level timer is active.
 ///
-/// Set to 1 by `P_SpawnSpecials` when `timelimit > 0` and `deathmatch != 0`.
-/// Checked each tic by `P_UpdateSpecials`.  Stored as `c_int` boolean to
-/// match the C declaration `boolean levelTimer`.  Exported with C linkage.
+/// Set by `P_SpawnSpecials` when `timelimit > 0` and `deathmatch != 0`.
+/// Checked each tic by `P_UpdateSpecials`.
 #[no_mangle]
 pub static mut levelTimer: bool = false;
 

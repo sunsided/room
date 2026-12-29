@@ -245,7 +245,7 @@ pub static mut gamestate: GameState = GameState::DemoScreen;
 #[no_mangle]
 pub static mut gameskill: Option<Skill> = Some(Skill::Baby);
 
-/// Non-zero when monsters respawn (nightmare skill or `-respawn` parm).
+/// True when monsters respawn (nightmare skill or `-respawn` parm).
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
 pub static mut respawnmonsters: bool = false;
@@ -265,7 +265,7 @@ pub static mut gamemap: c_int = 0;
 #[no_mangle]
 pub static mut timelimit: c_int = 0;
 
-/// Non-zero while gameplay is paused (sound is paused, ticker suspended).
+/// True while gameplay is paused (sound is paused, ticker suspended).
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
 pub static mut paused: bool = false;
@@ -280,7 +280,7 @@ pub static mut sendpause: bool = false;
 #[no_mangle]
 pub static mut sendsave: bool = false;
 
-/// Non-zero while a user-controlled game is in progress (vs demo / title).
+/// True while a user-controlled game is in progress (vs demo / title).
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
 pub static mut usergame: bool = false;
@@ -300,7 +300,7 @@ pub static mut nodrawers: bool = false;
 #[no_mangle]
 pub static mut starttime: c_int = 0;
 
-/// Non-zero while the 3D view is being rendered (false during intermission).
+/// True while the 3D view is being rendered (false during intermission).
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
 pub static mut viewactive: bool = false;
@@ -310,7 +310,7 @@ pub static mut viewactive: bool = false;
 #[no_mangle]
 pub static mut deathmatch: c_int = 0;
 
-/// Non-zero in a networked game (changes consistency-check behaviour).
+/// True in a networked game (changes consistency-check behaviour).
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
 pub static mut netgame: bool = false;
@@ -363,7 +363,7 @@ pub static mut totalsecret: c_int = 0;
 /// File name of the demo currently being recorded.
 static mut demoname: String = String::new();
 
-/// Non-zero while a `.lmp` demo is being written from input.
+/// True while a `.lmp` demo is being written from input.
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
 pub static mut demorecording: bool = false;
@@ -380,12 +380,12 @@ pub static mut longtics: bool = false;
 #[no_mangle]
 pub static mut lowres_turn: bool = false;
 
-/// Non-zero while a `.lmp` demo is being played back.
+/// True while a `.lmp` demo is being played back.
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
 pub static mut demoplayback: bool = false;
 
-/// Non-zero when the active demo was recorded in a networked session.
+/// True when the active demo was recorded in a networked session.
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
 pub static mut netdemo: bool = false;
@@ -405,17 +405,17 @@ pub static mut demo_p: *mut byte = ptr::null_mut();
 #[no_mangle]
 pub static mut demoend: *mut byte = ptr::null_mut();
 
-/// Non-zero when launched with `-playdemo`; quits after the demo ends.
+/// True when launched with `-playdemo`; quits after the demo ends.
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
 pub static mut singledemo: bool = false;
 
-/// Non-zero (default) to precache all level graphics during map load.
+/// True (the default) to precache all level graphics during map load.
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
 pub static mut precache: bool = true;
 
-/// Non-zero while invoked from the setup utility's "test controls" mode.
+/// True while invoked from the setup utility's "test controls" mode.
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
 pub static mut testcontrols: bool = false;
@@ -484,7 +484,7 @@ pub static mut sidemove: [fixed_t; 2] = [0x18, 0x28];
 #[no_mangle]
 pub static mut angleturn: [fixed_t; 3] = [640, 1280, 320];
 
-/// Non-zero when the next level transition should route through the secret
+/// True when the next level transition should route through the secret
 /// exit (set by `G_SecretExitLevel`).
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
@@ -1244,7 +1244,7 @@ unsafe fn set_mouse_buttons(buttons_mask: c_uint) {
 /// Handle one input event during gameplay or the demo loop.
 ///
 /// Returns `true` ("event consumed") when the event was handled here and
-/// should not propagate further; zero lets later responders (menu, console)
+/// should not propagate further; `false` lets later responders (menu, console)
 /// see it. Mirrors `G_Responder` in `g_game.c`:
 ///
 /// * Spy-mode (`key_spy`) cycles `displayplayer` even during demo playback.
@@ -1838,11 +1838,7 @@ pub unsafe extern "C" fn G_ExitLevel() {
 /// `#[no_mangle]` for C callers.
 #[no_mangle]
 pub unsafe extern "C" fn G_SecretExitLevel() {
-    if gamemode == GameMode::Commercial && W_CheckNumForName(c"map31".as_ptr()) < 0 {
-        secretexit = false;
-    } else {
-        secretexit = true;
-    }
+    secretexit = gamemode != GameMode::Commercial || W_CheckNumForName(c"map31".as_ptr()) >= 0;
     gameaction = GameAction::Completed;
 }
 
@@ -2295,11 +2291,7 @@ pub unsafe fn G_InitNew(skill: Option<Skill>, episode: c_int, map: c_int) {
 
     M_ClearRandom();
 
-    if skill == Some(Skill::Nightmare) || respawnparm {
-        respawnmonsters = true;
-    } else {
-        respawnmonsters = false;
-    }
+    respawnmonsters = skill == Some(Skill::Nightmare) || respawnparm;
 
     // Fast monsters for nightmare or fastparm
     if fastparm || (skill == Some(Skill::Nightmare) && gameskill != Some(Skill::Nightmare)) {

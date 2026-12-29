@@ -838,7 +838,7 @@ fn line_opening_negative_range() {
 /// fractions it was invoked with, in invocation order.
 static TRAVERSED_FRACS: Mutex<Vec<c_int>> = Mutex::new(Vec::new());
 
-/// Test callback: records the intercept fraction and returns 1 to ask
+/// Test callback: records the intercept fraction and returns `true` to ask
 /// `P_TraverseIntercepts` to continue iterating.
 ///
 /// # Safety

@@ -785,11 +785,7 @@ pub unsafe extern "C" fn R_CheckBBox(bspcoord: *mut fixed_t) -> bool {
         start = start.add(1);
     }
 
-    if sx1 >= (*start).first && sx2 <= (*start).last {
-        return false;
-    }
-
-    true
+    sx1 < (*start).first || sx2 > (*start).last
 }
 
 // ---------------------------------------------------------------------------

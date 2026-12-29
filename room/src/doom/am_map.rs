@@ -537,18 +537,18 @@ const THINTRIANGLE_GUY: [mline_t; 3] = [
 /// C origin: `cheating` in am_map.c.
 static mut cheating: c_int = 0;
 
-/// Non-zero when the background grid is enabled.
+/// True when the background grid is enabled.
 ///
 /// Toggled by the `key_map_grid` key.  C origin: `grid` in am_map.c.
 static mut grid: bool = false;
 
-/// Non-zero when the automap has just been initialised for a new level and
+/// True when the automap has just been initialised for a new level and
 /// `AM_LevelInit` has not yet run.
 ///
 /// C origin: `leveljuststarted` in am_map.c.
 static mut leveljuststarted: bool = true;
 
-/// Non-zero while the automap is active and being drawn.
+/// True while the automap is active and being drawn.
 ///
 /// Exported so that other modules (e.g. `f_finale.rs`) can read/clear it.
 /// C origin: `automapactive` in am_map.c.
@@ -753,7 +753,7 @@ static mut markpoints: [mpoint_t; AM_NUMMARKPOINTS] = [mpoint_t { x: -1, y: -1 }
 /// C origin: `markpointnum` in am_map.c.
 static mut markpointnum: c_int = 0;
 
-/// Non-zero when the automap camera should track the player position.
+/// True when the automap camera should track the player position.
 ///
 /// Set to 0 when the player pans the map manually; restored on `key_map_follow`.
 /// C origin: `followplayer` in am_map.c.
@@ -787,7 +787,7 @@ const fn make_cheat_seq(seq: &[u8]) -> [c_char; 25] {
     arr
 }
 
-/// Non-zero when the automap is fully inactive (after `AM_Stop`).
+/// True when the automap is fully inactive (after `AM_Stop`).
 ///
 /// Prevents `AM_Stop` from running its shutdown logic more than once per
 /// open/close cycle.  C origin: `stopped` in am_map.c.

@@ -272,10 +272,7 @@ pub unsafe extern "C" fn P_CheckMissileRange(actor: *mut mobj_t) -> bool {
     if (*actor).type_ == MobjType::Cyborg && dist > 160 as c_int {
         dist = 160 as c_int as fixed_t;
     }
-    if P_Random() < dist {
-        return false;
-    }
-    true
+    P_Random() >= dist
 }
 /// Per-direction X-axis speed multiplier table indexed by [`Direction`] (0=East..7=Southeast).
 /// Each entry is a fixed-point unit (FRACUNIT or ~0.718*FRACUNIT for diagonals).
@@ -1194,10 +1191,7 @@ pub unsafe extern "C" fn PIT_VileCheck(thing: *mut mobj_t) -> bool {
     (*corpsehit).height <<= 2 as c_int;
     let check: bool = P_CheckPosition(corpsehit, (*corpsehit).x, (*corpsehit).y);
     (*corpsehit).height >>= 2 as c_int;
-    if !check {
-        return true;
-    }
-    false
+    !check
 }
 /// Chase action for the Archvile: hunts for corpses to resurrect while pursuing the player.
 ///
@@ -1243,14 +1237,7 @@ pub unsafe extern "C" fn A_VileChase(actor: *mut mobj_t) {
         while bx <= xh {
             by = yl;
             while by <= yh {
-                if !P_BlockThingsIterator(
-                    bx,
-                    by,
-                    Some(core::mem::transmute::<
-                        unsafe extern "C" fn(*mut mobj_t) -> bool,
-                        unsafe extern "C" fn(*mut mobj_t) -> bool,
-                    >(PIT_VileCheck)),
-                ) {
+                if !P_BlockThingsIterator(bx, by, Some(PIT_VileCheck)) {
                     temp = (*actor).target;
                     (*actor).target = corpsehit;
                     A_FaceTarget(actor);

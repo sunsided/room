@@ -124,7 +124,7 @@ pub static mut tmx: fixed_t = 0;
 #[no_mangle]
 pub static mut tmy: fixed_t = 0;
 
-/// Set to non-zero by [`P_TryMove`] when the gap between floor and ceiling
+/// Set to `true` by [`P_TryMove`] when the gap between floor and ceiling
 /// is large enough for the thing to fit, even if other constraints still
 /// block the move.
 ///
@@ -338,7 +338,7 @@ pub unsafe extern "C" fn PIT_CheckLine(ld: *mut line_t) -> bool {
 ///
 /// Tests whether `thing` blocks or interacts with the moving object
 /// (`tmthing`). Handles skull-fly collision damage, missile detonation,
-/// same-species missile pass-through, and special item pickup. Returns 1
+/// same-species missile pass-through, and special item pickup. Returns `true`
 /// to continue blockmap iteration; returns `false` to stop (collision confirmed
 /// or skull charge resolved).
 ///
@@ -574,10 +574,7 @@ pub unsafe extern "C" fn P_ThingHeightClip(thing: *mut mobj_t) -> bool {
     } else if (*thing).z + (*thing).height > (*thing).ceilingz {
         (*thing).z = (*thing).ceilingz - (*thing).height;
     }
-    if (*thing).ceilingz - (*thing).floorz < (*thing).height {
-        return false;
-    }
-    true
+    (*thing).ceilingz - (*thing).floorz >= (*thing).height
 }
 
 // ---------------------------------------------------------------------------
@@ -1309,14 +1306,14 @@ pub unsafe extern "C" fn P_RadiusAttack(spot: *mut mobj_t, source: *mut mobj_t, 
 // SECTOR HEIGHT CHANGING
 // ---------------------------------------------------------------------------
 
-/// Non-zero when things that do not fit during a sector-height change should
+/// True when things that do not fit during a sector-height change should
 /// take crush damage (10 HP every 4 tics).
 ///
 /// Set by [`P_ChangeSector`] from the `crunch` parameter.
 #[no_mangle]
 pub static mut crushchange: bool = false;
 
-/// Set to non-zero by [`PIT_ChangeSector`] if any thing no longer fits
+/// Set to `true` by [`PIT_ChangeSector`] if any thing no longer fits
 /// after a sector-height change.
 ///
 /// Returned by [`P_ChangeSector`]; a truthy value tells the caller to
@@ -1382,7 +1379,7 @@ pub unsafe extern "C" fn PIT_ChangeSector(thing: *mut mobj_t) -> bool {
 ///
 /// Re-checks height constraints for every thing in the blockmap cells that
 /// overlap `sector->blockbox`. Returns `true` if any thing no longer fits
-/// (i.e. [`nofit`] was set). If `crunch` is zero and this returns `true`,
+/// (i.e. [`nofit`] was set). If `crunch` is false and this returns `true`,
 /// the caller should revert the sector height and call this again.
 ///
 /// # Safety

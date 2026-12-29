@@ -91,7 +91,7 @@ struct FB_ScreenInfo {
 #[no_mangle]
 pub static mut I_VideoBuffer: *mut u8 = ptr::null_mut();
 
-/// Non-zero when the screen is visible; the C source sets this to
+/// True when the screen is visible; the C source sets this to
 /// `true` after init and never clears it. Mirrors `screenvisible`.
 #[no_mangle]
 pub static mut screenvisible: bool = false;

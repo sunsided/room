@@ -85,7 +85,7 @@ pub static mut save_stream: *mut libc::FILE = ptr::null_mut();
 #[no_mangle]
 pub static mut savegamelength: c_int = 0;
 
-/// Non-zero when a read or write error has occurred on `save_stream`.
+/// True when a read or write error has occurred on `save_stream`.
 /// Set to `1` on the first I/O failure; callers check this after
 /// archiving/unarchiving to decide whether to accept the save.
 /// C origin: `savegame_error` in `p_saveg.c`.
@@ -1417,12 +1417,7 @@ pub unsafe extern "C" fn P_ReadSaveGameHeader() -> bool {
 /// marker. Reading from an invalid or exhausted stream is undefined behaviour.
 #[no_mangle]
 pub unsafe extern "C" fn P_ReadSaveGameEOF() -> bool {
-    let value = saveg_read8();
-    if value == SAVEGAME_EOF {
-        true
-    } else {
-        false
-    }
+    saveg_read8() == SAVEGAME_EOF
 }
 
 /// Writes the end-of-file marker byte (`SAVEGAME_EOF` = `0x1d`) to

@@ -37,9 +37,6 @@ const ANG5: u32 = ANG90 / 18;
 const INVERSECOLORMAP: c_int = 32;
 
 /// Whether the player is standing on the floor (`mo->z == mo->floorz`).
-///
-/// Stored as a `c_int` (0 or 1) for ABI compatibility with not-yet-ported C
-/// modules such as `p_pspr.c`. The `#[no_mangle]` export keeps the C name.
 #[no_mangle]
 pub static mut onground: bool = false;
 

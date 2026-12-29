@@ -77,7 +77,7 @@ pub struct ceiling_t {
     pub topheight: fixed_t,
     /// Current movement speed in fixed-point units per tic.
     pub speed: fixed_t,
-    /// Non-zero if the ceiling damages things it crushes.
+    /// True if the ceiling damages things it crushes.
     pub crush: bool,
     /// Current movement direction: `1` = up, `-1` = down, `0` = in stasis.
     pub direction: c_int,

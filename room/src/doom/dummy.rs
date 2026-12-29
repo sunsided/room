@@ -16,12 +16,12 @@
 /// Whether the client is connected to a network game session.
 ///
 /// Corresponds to `boolean net_client_connected` in `dummy.c`.
-/// Initialised to `false` (0).  The networking subsystem sets this to a
-/// non-zero value when a connection is established; because the real network
+/// Initialised to `false`.  The networking subsystem sets this to
+/// `true` when a connection is established; because the real network
 /// module is not yet ported, this stub keeps it permanently `false`.
 /// Referenced from C as `net_client_connected`.
 #[no_mangle]
-pub static mut net_client_connected: bool = false; // false
+pub static mut net_client_connected: bool = false;
 
 /// Whether this instance is running as a "drone" (observer) client.
 ///

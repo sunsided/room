@@ -78,7 +78,7 @@ mod tests {
             assert_eq!(gamemission, GameMission::Doom);
             assert_eq!(gameversion, GameVersion::Final2);
             assert!(gamedescription.is_null());
-            assert_eq!(modifiedgame, false);
+            assert!(!modifiedgame);
         }
     }
 }

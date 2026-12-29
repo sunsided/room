@@ -8,7 +8,7 @@
 //! * [`st_percent_t`] - wraps an [`st_number_t`] and appends a `%` patch.
 //! * [`st_multicon_t`] - displays one patch from an indexed array, e.g. for
 //!   key-card icons or face sprites.
-//! * [`st_binicon_t`] - shows a patch when a boolean flag is non-zero, hides
+//! * [`st_binicon_t`] - shows a patch when a boolean flag is true, hides
 //!   it otherwise.
 //!
 //! All widgets use a "dirty bit" pattern: the previous value is cached and the
@@ -117,7 +117,7 @@ pub struct st_multicon_t {
 /// A widget that shows a single patch when a boolean flag is set.
 ///
 /// Corresponds to `st_binicon_t` in `st_lib.h`. When `*val` transitions from
-/// zero to non-zero the patch is drawn; when it transitions back to zero the
+/// `false` to `true` the patch is drawn; when it goes back to `false` the
 /// patch area is erased from the backing screen. Used for key-card presence
 /// indicators and similar binary status elements.
 ///
@@ -371,7 +371,7 @@ pub extern "C" fn STlib_initMultIcon(
 /// * Draws the new icon patch using `V_DrawPatch`.
 /// * Updates `oldinum`.
 ///
-/// Skips all work when `*on == 0` or `*inum == -1`.
+/// Skips all work when `*on` is false or `*inum == -1`.
 ///
 /// Panics via `i_error!` if the widget's Y position is above the status bar
 /// (`y - ST_Y < 0`) when erasing a previous icon.
@@ -429,10 +429,10 @@ pub extern "C" fn STlib_initBinIcon(
 /// When the widget is visible and (`oldval != *val` or `refresh`):
 /// * Computes the patch's top-left corner using its `leftoffset` / `topoffset`.
 /// * If `*val` is true, draws the patch with `V_DrawPatch`.
-/// * If `*val == 0`, erases the patch area by blitting from `st_backing_screen`.
+/// * If `*val` is false, erases the patch area by blitting from `st_backing_screen`.
 /// * Updates `oldval`.
 ///
-/// Skips all work when `*on == 0`.
+/// Skips all work when `*on` is false.
 ///
 /// Panics via `i_error!` if the widget's Y position is above the status bar
 /// (`y - ST_Y < 0`).

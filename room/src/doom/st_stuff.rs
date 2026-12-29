@@ -372,7 +372,7 @@ pub static mut cheat_mypos: cheatseq_t = cheat(b"idmypos", 0);
 /// Pointer to the local player's `PlayerT` struct; set by `ST_initData`.
 static mut plyr: *mut PlayerT = ptr::null_mut();
 
-/// Non-zero when the status bar needs a full redraw on the next `ST_Drawer` call.
+/// True when the status bar needs a full redraw on the next `ST_Drawer` call.
 static mut st_firsttime: bool = false;
 
 /// WAD lump number of `PLAYPAL`, cached by `ST_loadData` for palette lookups.
@@ -390,10 +390,10 @@ static mut st_chatstate: c_int = 0; // StartChatState = 0
 /// Current view state: 0 = automap active, 1 = first-person view.
 static mut st_gamestate: c_int = 0; // AutomapState = 0
 
-/// Non-zero when the status bar should be rendered (i.e. not in full-screen mode).
+/// True when the status bar should be rendered (i.e. not in full-screen mode).
 static mut st_statusbaron: bool = false;
 
-/// Non-zero while a chat message is being composed.
+/// True while a chat message is being composed.
 static mut st_chat: bool = false;
 
 /// Previous value of `st_chat`; restored after `st_msgcounter` expires.
@@ -402,13 +402,13 @@ static mut st_oldchat: bool = false;
 /// Blink flag for the chat cursor; toggled by `st_msgcounter`.
 static mut st_cursoron: bool = false;
 
-/// Non-zero in cooperative (non-deathmatch) games; gates the weapons-owned display.
+/// True in cooperative (non-deathmatch) games; gates the weapons-owned display.
 static mut st_notdeathmatch: bool = false;
 
-/// Non-zero when the weapons-owned display should be shown.
+/// True when the weapons-owned display should be shown.
 static mut st_armson: bool = false;
 
-/// Non-zero when the frag counter should be shown (deathmatch only).
+/// True when the frag counter should be shown (deathmatch only).
 static mut st_fragson: bool = false;
 
 /// Pointer to the `STBAR` background patch.
@@ -483,7 +483,7 @@ static mut st_randomnumber: c_int = 0;
 /// Last palette index passed to `I_SetPalette`; avoids redundant calls.
 static mut st_palette: c_int = 0;
 
-/// Non-zero when the status bar subsystem has been stopped via `ST_Stop`.
+/// True when the status bar subsystem has been stopped via `ST_Stop`.
 static mut st_stopped: bool = true;
 
 // ---------------------------------------------------------------------------
@@ -1043,8 +1043,8 @@ pub unsafe extern "C" fn ST_doPaletteStuff() {
 
 /// Drive all st_lib widget update calls for a single frame.
 ///
-/// `refresh` is passed through to each widget: non-zero forces a full redraw,
-/// zero redraws only widgets whose value changed since last frame.
+/// `refresh` is passed through to each widget: `true` forces a full redraw,
+/// `false` redraws only widgets whose value changed since last frame.
 /// Updates `st_armson` and `st_fragson` visibility flags before iterating.
 ///
 /// # Safety

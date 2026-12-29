@@ -460,19 +460,13 @@ mod tests {
     /// Verifies that `GameMission::Doom` shareware is a valid game mode combination.
     #[test]
     fn valid_game_mode_doom_shareware() {
-        assert_eq!(
-            D_ValidGameMode(GameMission::Doom, GameMode::Shareware),
-            true
-        );
+        assert!(D_ValidGameMode(GameMission::Doom, GameMode::Shareware));
     }
 
     /// Verifies that `GameMission::Doom2` shareware is not a valid game mode combination.
     #[test]
     fn valid_game_mode_doom2_shareware_invalid() {
-        assert_eq!(
-            D_ValidGameMode(GameMission::Doom2, GameMode::Shareware),
-            false
-        );
+        assert!(!D_ValidGameMode(GameMission::Doom2, GameMode::Shareware));
     }
 
     /// Verifies that Doom retail has exactly 4 episodes.
@@ -484,13 +478,13 @@ mod tests {
     /// Verifies that `GameMission::Doom2` does not use the episode-map (`ExMy`) naming scheme.
     #[test]
     fn is_episode_map_doom2_false() {
-        assert_eq!(D_IsEpisodeMap(GameMission::Doom2), false);
+        assert!(!D_IsEpisodeMap(GameMission::Doom2));
     }
 
     /// Verifies that `GameMission::Doom` uses the episode-map (`ExMy`) naming scheme.
     #[test]
     fn is_episode_map_doom_true() {
-        assert_eq!(D_IsEpisodeMap(GameMission::Doom), true);
+        assert!(D_IsEpisodeMap(GameMission::Doom));
     }
 
     /// Verifies that `D_GameMissionString` returns `"heretic"` for the Heretic mission.
@@ -504,113 +498,134 @@ mod tests {
     /// Verifies that `GameVersion::Final2` is a valid game version for the `GameMission::Doom` mission.
     #[test]
     fn valid_game_version_doom_final2() {
-        assert_eq!(
-            D_ValidGameVersion(GameMission::Doom, GameVersion::Final2),
-            true
-        );
+        assert!(D_ValidGameVersion(GameMission::Doom, GameVersion::Final2));
     }
 
     /// Verifies that `GameMission::Doom2` is normalised to `GameMission::Doom` when checking game versions.
     #[test]
     fn valid_game_version_doom2_mapped_to_doom() {
-        assert_eq!(
-            D_ValidGameVersion(GameMission::Doom2, GameVersion::Final2),
-            true
-        );
+        assert!(D_ValidGameVersion(GameMission::Doom2, GameVersion::Final2));
     }
 
     /// Verifies that episode 4 map 9 is valid for Doom retail.
     #[test]
     fn valid_episode_map_doom_retail_ep4_map9() {
-        assert_eq!(
-            D_ValidEpisodeMap(GameMission::Doom, GameMode::Retail, 4, 9),
-            true
-        );
+        assert!(D_ValidEpisodeMap(GameMission::Doom, GameMode::Retail, 4, 9));
     }
 
     /// Verifies that episode 5 is out of bounds for Doom retail (max is 4).
     #[test]
     fn valid_episode_map_doom_retail_ep5_map1_invalid() {
-        assert_eq!(
-            D_ValidEpisodeMap(GameMission::Doom, GameMode::Retail, 5, 1),
-            false
-        );
+        assert!(!D_ValidEpisodeMap(
+            GameMission::Doom,
+            GameMode::Retail,
+            5,
+            1
+        ));
     }
 
     /// Heretic retail secret episode 6 allows maps 1-3 only.
     #[test]
     fn valid_episode_map_heretic_retail_ep6_maps_1_to_3() {
-        assert_eq!(
-            D_ValidEpisodeMap(GameMission::Heretic, GameMode::Retail, 6, 1),
-            true
-        );
-        assert_eq!(
-            D_ValidEpisodeMap(GameMission::Heretic, GameMode::Retail, 6, 2),
-            true
-        );
-        assert_eq!(
-            D_ValidEpisodeMap(GameMission::Heretic, GameMode::Retail, 6, 3),
-            true
-        );
-        assert_eq!(
-            D_ValidEpisodeMap(GameMission::Heretic, GameMode::Retail, 6, 4),
-            false
-        );
-        assert_eq!(
-            D_ValidEpisodeMap(GameMission::Heretic, GameMode::Retail, 6, 0),
-            false
-        );
+        assert!(D_ValidEpisodeMap(
+            GameMission::Heretic,
+            GameMode::Retail,
+            6,
+            1
+        ));
+        assert!(D_ValidEpisodeMap(
+            GameMission::Heretic,
+            GameMode::Retail,
+            6,
+            2
+        ));
+        assert!(D_ValidEpisodeMap(
+            GameMission::Heretic,
+            GameMode::Retail,
+            6,
+            3
+        ));
+        assert!(!D_ValidEpisodeMap(
+            GameMission::Heretic,
+            GameMode::Retail,
+            6,
+            4
+        ));
+        assert!(!D_ValidEpisodeMap(
+            GameMission::Heretic,
+            GameMode::Retail,
+            6,
+            0
+        ));
     }
 
     /// Heretic registered secret episode 4 allows only map 1.
     #[test]
     fn valid_episode_map_heretic_registered_ep4_map1_only() {
-        assert_eq!(
-            D_ValidEpisodeMap(GameMission::Heretic, GameMode::Registered, 4, 1),
-            true
-        );
-        assert_eq!(
-            D_ValidEpisodeMap(GameMission::Heretic, GameMode::Registered, 4, 2),
-            false
-        );
-        assert_eq!(
-            D_ValidEpisodeMap(GameMission::Heretic, GameMode::Registered, 4, 0),
-            false
-        );
+        assert!(D_ValidEpisodeMap(
+            GameMission::Heretic,
+            GameMode::Registered,
+            4,
+            1
+        ));
+        assert!(!D_ValidEpisodeMap(
+            GameMission::Heretic,
+            GameMode::Registered,
+            4,
+            2
+        ));
+        assert!(!D_ValidEpisodeMap(
+            GameMission::Heretic,
+            GameMode::Registered,
+            4,
+            0
+        ));
     }
 
     /// Doom 2 only has episode 1; requesting episode 2 should fail.
     #[test]
     fn valid_episode_map_doom2_ep2_invalid() {
-        assert_eq!(
-            D_ValidEpisodeMap(GameMission::Doom2, GameMode::Commercial, 2, 1),
-            false
-        );
-        assert_eq!(
-            D_ValidEpisodeMap(GameMission::Doom2, GameMode::Commercial, 1, 1),
-            true
-        );
-        assert_eq!(
-            D_ValidEpisodeMap(GameMission::Doom2, GameMode::Commercial, 1, 32),
-            true
-        );
-        assert_eq!(
-            D_ValidEpisodeMap(GameMission::Doom2, GameMode::Commercial, 1, 33),
-            false
-        );
+        assert!(!D_ValidEpisodeMap(
+            GameMission::Doom2,
+            GameMode::Commercial,
+            2,
+            1
+        ));
+        assert!(D_ValidEpisodeMap(
+            GameMission::Doom2,
+            GameMode::Commercial,
+            1,
+            1
+        ));
+        assert!(D_ValidEpisodeMap(
+            GameMission::Doom2,
+            GameMode::Commercial,
+            1,
+            32
+        ));
+        assert!(!D_ValidEpisodeMap(
+            GameMission::Doom2,
+            GameMode::Commercial,
+            1,
+            33
+        ));
     }
 
     /// Map 0 is always invalid.
     #[test]
     fn valid_episode_map_map_zero_invalid() {
-        assert_eq!(
-            D_ValidEpisodeMap(GameMission::Doom, GameMode::Retail, 1, 0),
-            false
-        );
-        assert_eq!(
-            D_ValidEpisodeMap(GameMission::Doom2, GameMode::Commercial, 1, 0),
-            false
-        );
+        assert!(!D_ValidEpisodeMap(
+            GameMission::Doom,
+            GameMode::Retail,
+            1,
+            0
+        ));
+        assert!(!D_ValidEpisodeMap(
+            GameMission::Doom2,
+            GameMode::Commercial,
+            1,
+            0
+        ));
     }
 
     /// D_GetNumEpisodes for doom shareware has 1 episode.
@@ -637,40 +652,25 @@ mod tests {
     /// D_IsEpisodeMap is true for Chex Quest (chex.wad is episode-based).
     #[test]
     fn is_episode_map_pack_chex_true() {
-        assert_eq!(D_IsEpisodeMap(GameMission::PackChex), true);
+        assert!(D_IsEpisodeMap(GameMission::PackChex));
     }
 
     /// TNT and Plutonia are commercial (MAP01–MAP32), not episode-based.
     #[test]
     fn is_episode_map_pack_tnt_false() {
-        assert_eq!(D_IsEpisodeMap(GameMission::PackTnt), false);
-        assert_eq!(D_IsEpisodeMap(GameMission::PackPlut), false);
+        assert!(!D_IsEpisodeMap(GameMission::PackTnt));
+        assert!(!D_IsEpisodeMap(GameMission::PackPlut));
     }
 
     /// D_ValidGameMode: all expected valid combinations succeed.
     #[test]
     fn valid_game_mode_all_missions() {
-        assert_eq!(D_ValidGameMode(GameMission::Doom, GameMode::Retail), true);
-        assert_eq!(
-            D_ValidGameMode(GameMission::Doom, GameMode::Registered),
-            true
-        );
-        assert_eq!(
-            D_ValidGameMode(GameMission::Doom2, GameMode::Commercial),
-            true
-        );
-        assert_eq!(
-            D_ValidGameMode(GameMission::Heretic, GameMode::Shareware),
-            true
-        );
-        assert_eq!(
-            D_ValidGameMode(GameMission::Hexen, GameMode::Commercial),
-            true
-        );
-        assert_eq!(
-            D_ValidGameMode(GameMission::Strife, GameMode::Commercial),
-            true
-        );
+        assert!(D_ValidGameMode(GameMission::Doom, GameMode::Retail));
+        assert!(D_ValidGameMode(GameMission::Doom, GameMode::Registered));
+        assert!(D_ValidGameMode(GameMission::Doom2, GameMode::Commercial));
+        assert!(D_ValidGameMode(GameMission::Heretic, GameMode::Shareware));
+        assert!(D_ValidGameMode(GameMission::Hexen, GameMode::Commercial));
+        assert!(D_ValidGameMode(GameMission::Strife, GameMode::Commercial));
     }
 
     /// D_ValidGameVersion: doom2 maps to doom for version checks.
@@ -683,9 +683,8 @@ mod tests {
             GameMission::PackHacx,
             GameMission::PackChex,
         ] {
-            assert_eq!(
+            assert!(
                 D_ValidGameVersion(mission, GameVersion::Doom19),
-                true,
                 "{mission:?} should accept Doom 1.9"
             );
         }

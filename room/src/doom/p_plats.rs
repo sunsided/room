@@ -107,7 +107,7 @@ pub struct plat_t {
     pub status: PlatStatus,
     /// Saved status used to resume after stasis.
     pub oldstatus: PlatStatus,
-    /// Non-zero if the platform damages things it crushes (unused for plats).
+    /// True if the platform damages things it crushes (unused for plats).
     pub crush: bool,
     /// Linedef tag that activated this platform.
     pub tag: c_int,

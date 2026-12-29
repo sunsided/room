@@ -77,7 +77,7 @@ pub struct hu_textline_t {
 /// # Layout invariants
 /// * `h <= HU_MAXLINES`.
 /// * `cl` is always in `0..h`.
-/// * `on` is a non-null pointer to a `c_int` flag; 0 = hidden, non-zero = visible.
+/// * `on` is a non-null pointer to a `bool`; `true` = visible.
 /// * The four-byte `_pad` field exists solely to match the C ABI on 64-bit
 ///   platforms where `boolean` following a pointer leaves a gap.
 #[repr(C)]
@@ -89,7 +89,7 @@ pub struct hu_stext_t {
     pub h: c_int,
     /// Index of the current (most recently written) line in `l` (`s->cl` in C).
     pub cl: c_int,
-    /// Pointer to the visibility flag; widget is drawn only when `*on != 0`.
+    /// Pointer to the visibility flag; widget is drawn only when `*on` is true.
     pub on: *mut bool,
     /// Cached value of `*on` from the previous frame, used to detect
     /// transitions from visible to hidden so dirty flags can be set.
@@ -118,7 +118,7 @@ pub struct hu_itext_t {
     /// protected from deletion (`it->lm` in C).
     pub lm: c_int,
     _pad0: [u8; 4],
-    /// Pointer to the visibility flag; widget is drawn only when `*on != 0`.
+    /// Pointer to the visibility flag; widget is drawn only when `*on` is true.
     pub on: *mut bool,
     /// Cached value of `*on` from the previous frame (see [`hu_stext_t::laston`]).
     pub laston: bool,
@@ -430,8 +430,8 @@ pub extern "C" fn HUlib_drawSText(s: *mut hu_stext_t) {
 
 /// Erase all lines of a scrolling text widget and update the visibility cache.
 ///
-/// If the widget just transitioned from visible to hidden (`laston != 0` and
-/// `*on == 0`), marks every line dirty so they are erased from the screen.
+/// If the widget just transitioned from visible to hidden (`laston` is true
+/// and `*on` is false), marks every line dirty so they are erased from the screen.
 /// Then calls [`HUlib_eraseTextLine`] on each line and updates `laston`.
 #[no_mangle]
 pub extern "C" fn HUlib_eraseSText(s: *mut hu_stext_t) {
@@ -571,7 +571,7 @@ pub extern "C" fn HUlib_drawIText(it: *mut hu_itext_t) {
 /// Erase the input text widget from the screen and update the visibility cache.
 ///
 /// Marks the line dirty if the widget just became hidden (transition from
-/// `laston != 0` to `*on == 0`), then calls [`HUlib_eraseTextLine`] and
+/// `laston` true to `*on` false), then calls [`HUlib_eraseTextLine`] and
 /// updates `laston`.
 #[no_mangle]
 pub extern "C" fn HUlib_eraseIText(it: *mut hu_itext_t) {
