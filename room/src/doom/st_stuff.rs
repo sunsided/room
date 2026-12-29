@@ -15,7 +15,7 @@
 
 use crate::doom::am_map::{AM_MSGENTERED, AM_MSGEXITED, AM_MSGHEADER};
 use crate::doom::d_mode::{GameMission, GameMode, GameVersion, Skill};
-use crate::doom::d_player::{Power, Weapon};
+use crate::doom::d_player::{Armor, Power, Weapon};
 use std::ffi::{c_char, c_int};
 use std::ptr;
 
@@ -564,7 +564,7 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> bool {
                 }
             } else if cht_CheckCheat(&raw mut cheat_ammonokey, ev.data2 as c_char) {
                 (*plyr).armorpoints = 200; // deh_idfa_armor
-                (*plyr).armortype = 2; // deh_idfa_armor_class
+                (*plyr).armortype = Armor::Blue; // deh_idfa_armor_class
                 for i in 0..NUMWEAPONS {
                     (*plyr).weaponowned[i] = 1;
                 }
@@ -574,7 +574,7 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> bool {
                 (*plyr).message = STSTR_FAADDED;
             } else if cht_CheckCheat(&raw mut cheat_ammo, ev.data2 as c_char) {
                 (*plyr).armorpoints = 200; // deh_idkfa_armor
-                (*plyr).armortype = 2; // deh_idkfa_armor_class
+                (*plyr).armortype = Armor::Blue; // deh_idkfa_armor_class
                 for i in 0..NUMWEAPONS {
                     (*plyr).weaponowned[i] = 1;
                 }

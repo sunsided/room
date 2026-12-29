@@ -8,7 +8,7 @@
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
 use crate::doom::d_mode::{GameMode, GameVersion, Skill};
-use crate::doom::d_player::{Ammo, Card, PlayerState, Power, Weapon, NUMAMMO};
+use crate::doom::d_player::{Ammo, Armor, Card, PlayerState, Power, Weapon, NUMAMMO};
 use crate::doom::p_mobj::ONFLOORZ;
 use crate::doom::sounds::Sfx;
 use std::ffi::c_char;
@@ -75,10 +75,10 @@ const DEH_DEFAULT_MAX_HEALTH: c_int = 200;
 const DEH_DEFAULT_MAX_ARMOR: c_int = 200;
 
 /// Armor class granted by the green security armor shirt.
-const DEH_DEFAULT_GREEN_ARMOR_CLASS: c_int = 1;
+const DEH_DEFAULT_GREEN_ARMOR_CLASS: Armor = Armor::Green;
 
 /// Armor class granted by the blue mega-armor.
-const DEH_DEFAULT_BLUE_ARMOR_CLASS: c_int = 2;
+const DEH_DEFAULT_BLUE_ARMOR_CLASS: Armor = Armor::Blue;
 
 /// Upper health limit imposed by the soulsphere.
 const DEH_DEFAULT_MAX_SOULSPHERE: c_int = 200;
@@ -109,11 +109,11 @@ pub static mut deh_max_armor: c_int = DEH_DEFAULT_MAX_ARMOR;
 
 /// Runtime armor class granted by the green security armor shirt.
 #[no_mangle]
-pub static mut deh_green_armor_class: c_int = DEH_DEFAULT_GREEN_ARMOR_CLASS;
+pub static mut deh_green_armor_class: Armor = DEH_DEFAULT_GREEN_ARMOR_CLASS;
 
 /// Runtime armor class granted by the blue mega-armor.
 #[no_mangle]
-pub static mut deh_blue_armor_class: c_int = DEH_DEFAULT_BLUE_ARMOR_CLASS;
+pub static mut deh_blue_armor_class: Armor = DEH_DEFAULT_BLUE_ARMOR_CLASS;
 
 /// Runtime upper health limit imposed by the soulsphere.
 #[no_mangle]
@@ -421,7 +421,7 @@ unsafe fn p_give_body(player: &mut PlayerT, num: c_int) -> bool {
 // P_GiveArmor
 // ---------------------------------------------------------------------------
 
-/// Attempt to give the player armor of `armortype` (1 = green, 2 = blue).
+/// Attempt to give the player armor of `armortype`.
 ///
 /// The effective armor-point value is `armortype * 100`.  Returns `false` if the
 /// player already has at least that many armor points (i.e. the pick-up
@@ -432,13 +432,13 @@ unsafe fn p_give_body(player: &mut PlayerT, num: c_int) -> bool {
 ///
 /// `player` must be a valid, non-null pointer to a live `PlayerT`.
 #[no_mangle]
-pub unsafe extern "C" fn P_GiveArmor(player: *mut PlayerT, armortype: c_int) -> bool {
+pub unsafe extern "C" fn P_GiveArmor(player: *mut PlayerT, armortype: Armor) -> bool {
     p_give_armor(&mut *player, armortype)
 }
 
 /// Rust-side body of [`P_GiveArmor`]. See [`p_give_ammo`] for rationale.
-fn p_give_armor(player: &mut PlayerT, armortype: c_int) -> bool {
-    let hits = armortype * 100;
+fn p_give_armor(player: &mut PlayerT, armortype: Armor) -> bool {
+    let hits = armortype as c_int * 100;
     if player.armorpoints >= hits {
         return false;
     }
@@ -611,9 +611,9 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
                 player.armorpoints = max_armor;
             }
             // `deh_green_armor_class` only applies to the green armor
-            // shirt; for the armor helmets, armortype 1 is always used.
-            if player.armortype == 0 {
-                player.armortype = 1;
+            // shirt; for the armor helmets, green is always used.
+            if player.armortype == Armor::None {
+                player.armortype = Armor::Green;
             }
             player.message = GOTARMBONUS;
         }
@@ -639,7 +639,7 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
             // We always give armor type 2 for the megasphere; DEHacked
             // only affects the standalone MegaArmor pickup
             // (`SPR_ARM2`), not this one.
-            p_give_armor(player, 2);
+            p_give_armor(player, Armor::Blue);
             player.message = GOTMSPHERE;
             sound = Sfx::Getpow as c_int;
         }
@@ -1096,8 +1096,8 @@ pub unsafe extern "C" fn P_DamageMobj(
             return;
         }
 
-        if (*player).armortype != 0 {
-            let saved = if (*player).armortype == 1 {
+        if (*player).armortype != Armor::None {
+            let saved = if (*player).armortype == Armor::Green {
                 damage / 3
             } else {
                 damage / 2
@@ -1105,7 +1105,7 @@ pub unsafe extern "C" fn P_DamageMobj(
             let mut saved_actual = saved;
             if (*player).armorpoints <= saved_actual {
                 saved_actual = (*player).armorpoints;
-                (*player).armortype = 0;
+                (*player).armortype = Armor::None;
             }
             (*player).armorpoints -= saved_actual;
             damage -= saved_actual;
@@ -1213,8 +1213,8 @@ mod tests {
     fn deh_defaults_match() {
         assert_eq!(DEH_DEFAULT_MAX_HEALTH, 200);
         assert_eq!(DEH_DEFAULT_MAX_ARMOR, 200);
-        assert_eq!(DEH_DEFAULT_GREEN_ARMOR_CLASS, 1);
-        assert_eq!(DEH_DEFAULT_BLUE_ARMOR_CLASS, 2);
+        assert_eq!(DEH_DEFAULT_GREEN_ARMOR_CLASS as c_int, 1);
+        assert_eq!(DEH_DEFAULT_BLUE_ARMOR_CLASS as c_int, 2);
         assert_eq!(DEH_DEFAULT_MAX_SOULSPHERE, 200);
         assert_eq!(DEH_DEFAULT_SOULSPHERE_HEALTH, 100);
         assert_eq!(DEH_DEFAULT_MEGASPHERE_HEALTH, 200);

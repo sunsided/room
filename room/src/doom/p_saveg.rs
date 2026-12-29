@@ -28,7 +28,7 @@
 
 use crate::doom::d_main::savegamedir;
 use crate::doom::d_mode::Skill;
-use crate::doom::d_player::{PlayerState, Weapon};
+use crate::doom::d_player::{Armor, PlayerState, Weapon};
 use crate::doom::g_game::gameskill;
 use crate::doom::g_game::{gameepisode, gamemap, playeringame, G_VanillaVersionCode};
 use crate::doom::p_maputl::P_SetThingPosition;
@@ -776,7 +776,7 @@ unsafe fn saveg_read_player_t(pl: *mut PlayerT) {
     // health, armorpoints, armortype
     s.health = saveg_read32() as c_int;
     s.armorpoints = saveg_read32() as c_int;
-    s.armortype = saveg_read32() as c_int;
+    s.armortype = saveg_read_checked(Armor::ALL);
 
     // powers[NUMPOWERS]
     for i in 0..NUMPOWERS {
