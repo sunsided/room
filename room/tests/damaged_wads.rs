@@ -1,12 +1,17 @@
-//! Damaged WAD files must end the program with a clear message.
+//! Damaged WAD files and savegames must end the program with a clear message.
 //!
 //! An engine error exits the process, so every case runs in a child process.
 
 #![allow(non_snake_case)]
 
-use std::ffi::{c_char, c_int, CString};
+use std::ffi::{c_char, c_int, CStr, CString};
 use std::path::Path;
 use std::process::Command;
+
+use room::doom::d_mode::Skill;
+use room::doom::d_player::Armor;
+use room::doom::g_game;
+use room::doom::p_saveg::P_SaveGameFile;
 
 // Platform callbacks the engine expects from its host.
 #[no_mangle]
@@ -32,6 +37,9 @@ pub extern "C" fn DG_SetWindowTitle(_title: *const c_char) {}
 
 /// Names the WAD to load in the child process.
 const WAD_VARIABLE: &str = "ROOM_TEST_WAD";
+
+/// The armor number that the child process puts into a savegame.
+const ARMOR_VARIABLE: &str = "ROOM_TEST_ARMOR";
 
 fn i32_at(wad: &[u8], at: usize) -> usize {
     i32::from_le_bytes(wad[at..at + 4].try_into().unwrap()) as usize
@@ -156,7 +164,60 @@ fn start_engine() {
     unsafe {
         room::doom::d_loop::singletics = true;
         room::doom::doomgeneric::doomgeneric_Create(argv.len() as c_int, argv.as_mut_ptr());
+        if let Ok(armor) = std::env::var(ARMOR_VARIABLE) {
+            load_save_with_armor(armor.parse().unwrap());
+        }
     }
+}
+
+/// Save a game, replace the armor number in the file, and load it.
+unsafe fn load_save_with_armor(number: u8) {
+    g_game::G_InitNew(Some(Skill::Medium), 1, 1);
+    let path = CStr::from_ptr(P_SaveGameFile(0)).to_owned();
+    let file = path.to_str().unwrap();
+    let save = |armor| {
+        g_game::players[0].armortype = armor;
+        g_game::players[0].message = std::ptr::null_mut(); // it is saved too
+        g_game::G_SaveGame(0, c"test".as_ptr());
+        g_game::G_DoSaveGame();
+        std::fs::read(file).unwrap()
+    };
+
+    // Only the armor differs between these two, which shows where it is.
+    let (none, mut bytes) = (save(Armor::None), save(Armor::Blue));
+    let differences: Vec<usize> = (0..none.len()).filter(|&i| none[i] != bytes[i]).collect();
+    let [at] = differences[..] else {
+        panic!("the saves differ at {differences:?}");
+    };
+    bytes[at] = number;
+    std::fs::write(file, bytes).unwrap();
+
+    g_game::G_LoadGame(path.as_ptr().cast_mut());
+    g_game::G_DoLoadGame();
+    assert_eq!(g_game::players[0].armortype as u8, number);
+}
+
+#[test]
+fn damaged_armor_in_a_save_is_reported() {
+    let wad = Path::new(env!("CARGO_MANIFEST_DIR")).join("../doom1.wad");
+    let wad = wad.canonicalize().expect("doom1.wad not found");
+    let dir = std::env::temp_dir().join(format!("room-damaged-save-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let refused = (255, "Bad savegame");
+    for (armor, (code, message)) in [("1", (0, "")), ("3", refused), ("7", refused)] {
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "start_engine", "--nocapture"])
+            .env(WAD_VARIABLE, &wad)
+            .env(ARMOR_VARIABLE, armor)
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        let errors = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(code), "armor {armor}: {errors}");
+        assert!(errors.contains(message), "armor {armor}: {errors}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
