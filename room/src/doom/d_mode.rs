@@ -132,8 +132,10 @@ impl GameMission {
 }
 
 impl Skill {
-    /// The skill with this number, counted from 0. The C code uses the highest
-    /// skill for larger numbers, and "no monsters or items" for -1.
+    /// The skill with this number, counted from 0.
+    ///
+    /// Larger numbers give the highest skill, as in the C code. Every negative
+    /// number means "no monsters or items", not only the -1 of `sk_noitems`.
     pub fn from_number(number: c_int) -> Option<Self> {
         let index = usize::try_from(number).ok()?;
         Self::from_index(index.min(Self::Nightmare as usize))
@@ -699,6 +701,7 @@ mod tests {
     #[test]
     fn skill_from_number() {
         assert_eq!(Skill::from_number(-1), None);
+        assert_eq!(Skill::from_number(-5), None);
         assert_eq!(Skill::from_number(0), Some(Skill::Baby));
         assert_eq!(Skill::from_number(4), Some(Skill::Nightmare));
         assert_eq!(Skill::from_number(9), Some(Skill::Nightmare));
