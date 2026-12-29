@@ -20,7 +20,7 @@ use std::ptr;
 use crate::doom::w_file::{wad_file_t, W_OpenFile, W_Read};
 
 use crate::doom::d_iwad::game_name;
-use crate::doom::d_mode::D_GameMissionString;
+use crate::doom::d_mode::{D_GameMissionString, GameMission};
 use crate::doom::i_video::{I_BeginRead, I_EndRead};
 use crate::doom::m_misc::extract_file_base;
 use crate::doom::z_zone::{Z_ChangeTag2, Z_ChangeUser, Z_Free, Z_Malloc, PU_CACHE, PU_STATIC};
@@ -544,11 +544,11 @@ pub extern "C" fn W_GenerateHashTable() {
 /// The C source uses a `PROGRAM_PREFIX` macro for the binary name;
 /// this port hardcodes `"doomgeneric"`.
 #[no_mangle]
-pub extern "C" fn W_CheckCorrectIWAD(mission: c_int) {
+pub extern "C" fn W_CheckCorrectIWAD(mission: GameMission) {
     /// One row of the IWAD-mismatch detection table.
     struct UniqueLump {
         /// `GameMission_t` value for which this lump is expected.
-        mission: c_int,
+        mission: GameMission,
         /// 8-char lump name (NUL-padded) that uniquely identifies
         /// the mission's IWAD.
         lumpname: &'static [u8],
@@ -558,19 +558,19 @@ pub extern "C" fn W_CheckCorrectIWAD(mission: c_int) {
     /// Order/contents mirror the `unique_lumps[]` array in `w_wad.c`.
     const UNIQUE_LUMPS: [UniqueLump; 4] = [
         UniqueLump {
-            mission: 0, // doom
+            mission: GameMission::Doom,
             lumpname: b"POSSA1\0\0",
         },
         UniqueLump {
-            mission: 6, // heretic
+            mission: GameMission::Heretic,
             lumpname: b"IMPXA1\0\0",
         },
         UniqueLump {
-            mission: 7, // hexen
+            mission: GameMission::Hexen,
             lumpname: b"ETTNA1\0\0",
         },
         UniqueLump {
-            mission: 8, // strife
+            mission: GameMission::Strife,
             lumpname: b"AGRDA1\0\0",
         },
     ];

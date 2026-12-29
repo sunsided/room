@@ -12,22 +12,15 @@
 //!   layout testing only.
 //! - `DonutOverrun` uses `static mut` locals to replicate C `static` locals;
 //!   first-call initialisation is guarded by a `first` flag exactly as in C.
-//! - Button `where` enum (C `bwhere_e`) is stored as a raw `c_int` (`0/1/2`)
-//!   because the Rust FFI button type uses an integer discriminant.
 //! - `P_PlayerInSpecialSector` navigates via `subsector_t` to reach the
 //!   sector; the C version accesses `player->mo->subsector->sector` directly.
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
 use crate::doom::d_player::Power;
-use crate::doom::p_ceilng::{
-    crushAndRaise, fastCrushAndRaise, lowerAndCrush, raiseToHighest, silentCrushAndRaise,
-};
-use crate::doom::p_doors::{
-    vld_blazeClose, vld_blazeOpen, vld_blazeRaise, vld_close, vld_close30ThenOpen, vld_normal,
-    vld_open,
-};
-use crate::doom::p_plats::{blazeDWUS, downWaitUpStay, perpetualRaise, raiseToNearestAndChange};
+use crate::doom::p_ceilng::CeilingKind;
+use crate::doom::p_doors::DoorKind;
+use crate::doom::p_plats::PlatKind;
 use crate::doom::sounds::Sfx;
 use std::ffi::{c_char, c_int, c_short, c_void};
 use std::ptr;
@@ -43,7 +36,7 @@ use crate::doom::m_random::P_Random;
 use crate::doom::p_floor::floormove_t;
 use crate::doom::p_floor::FLOORSPEED;
 use crate::doom::p_setup::{lines, numlines, numsectors, sectors, sides};
-use crate::doom::p_switch::{buttonlist, MAXBUTTONS};
+use crate::doom::p_switch::{buttonlist, ButtonWhere, MAXBUTTONS};
 use crate::doom::p_tick::{leveltime, P_AddThinker};
 use crate::doom::r_data::{
     flattranslation, numflats, texturetranslation, R_CheckTextureNumForName, R_FlatNumForName,
@@ -69,46 +62,6 @@ pub(crate) const MAXLINEANIMS: usize = 64;
 /// Exceeding this limit emulates the vanilla stack-overflow behaviour.
 /// Corresponds to `MAX_ADJOINING_SECTORS` in p_spec.c.
 const MAX_ADJOINING_SECTORS: usize = 20;
-
-// vldoor_e — door direction/behaviour constants used by `EV_DoDoor`.
-
-// floor_e — floor movement type constants used by `EV_DoFloor`.
-/// Lower floor to next lowest neighbouring floor. (`lowerFloor`)
-const lowerFloor: c_int = 0;
-/// Lower floor to the absolute lowest neighbouring floor. (`lowerFloorToLowest`)
-const lowerFloorToLowest: c_int = 1;
-/// Lower floor at turbo speed. (`turboLower`)
-const turboLower: c_int = 2;
-/// Raise floor to next highest neighbouring floor. (`raiseFloor`)
-const raiseFloor: c_int = 3;
-/// Raise floor to nearest neighbouring floor. (`raiseFloorToNearest`)
-const raiseFloorToNearest: c_int = 4;
-/// Raise floor to the height of the shortest lower texture on a bounding wall. (`raiseToTexture`)
-const raiseToTexture: c_int = 5;
-/// Lower floor and change its texture/special to match the destination sector. (`lowerAndChange`)
-const lowerAndChange: c_int = 6;
-/// Raise floor by exactly 24 map units (fixed-point 16.16). (`raiseFloor24`)
-const raiseFloor24: c_int = 7;
-/// Raise floor by 24 map units and change texture/special. (`raiseFloor24AndChange`)
-const raiseFloor24AndChange: c_int = 8;
-/// Raise floor while crushing anything caught between floor and ceiling. (`raiseFloorCrush`)
-const raiseFloorCrush: c_int = 9;
-/// Raise floor at turbo speed. (`raiseFloorTurbo`)
-const raiseFloorTurbo: c_int = 10;
-/// Raise floor to the height of the outer (ring) sector in a donut effect. (`donutRaise`)
-const donutRaise: c_int = 11;
-
-// ceiling_e — ceiling movement type constants used by `EV_DoCeiling`.
-
-// plattype_e — platform movement type constants used by `EV_DoPlat`.
-
-// stair_e — stair-building step size constants used by `EV_BuildStairs`.
-/// Build stairs in 8-unit steps. (`build8`)
-const build8: c_int = 0;
-/// Build stairs in 16-unit turbo steps. (`turbo16`)
-const turbo16: c_int = 1;
-
-// powers — index into `player_t::powers[]`.
 
 // ---------------------------------------------------------------------------
 // Types
@@ -374,7 +327,7 @@ pub static mut levelTimeCount: c_int = 0;
 use crate::doom::g_game::{deathmatch, timelimit, totalsecret, G_ExitLevel, G_SecretExitLevel};
 use crate::doom::p_ceilng::{EV_CeilingCrushStop, EV_DoCeiling};
 use crate::doom::p_doors::{EV_DoDoor, P_SpawnDoorCloseIn30, P_SpawnDoorRaiseIn5Mins};
-use crate::doom::p_floor::{EV_BuildStairs, EV_DoFloor, T_MoveFloor};
+use crate::doom::p_floor::{EV_BuildStairs, EV_DoFloor, FloorKind, StairKind, T_MoveFloor};
 use crate::doom::p_inter::P_DamageMobj;
 use crate::doom::p_lights::{
     EV_LightTurnOn, EV_StartLightStrobing, EV_TurnTagLightsOff, P_SpawnFireFlicker,
@@ -762,31 +715,31 @@ pub unsafe extern "C" fn P_CrossSpecialLine(linenum: c_int, side: c_int, thing: 
 
     match (*line).special as c_int {
         2 => {
-            EV_DoDoor(line, vld_open);
+            EV_DoDoor(line, DoorKind::Open);
             (*line).special = 0;
         }
         3 => {
-            EV_DoDoor(line, vld_close);
+            EV_DoDoor(line, DoorKind::Close);
             (*line).special = 0;
         }
         4 => {
-            EV_DoDoor(line, vld_normal);
+            EV_DoDoor(line, DoorKind::Normal);
             (*line).special = 0;
         }
         5 => {
-            EV_DoFloor(line, raiseFloor);
+            EV_DoFloor(line, FloorKind::RaiseFloor);
             (*line).special = 0;
         }
         6 => {
-            EV_DoCeiling(line, fastCrushAndRaise);
+            EV_DoCeiling(line, CeilingKind::FastCrushAndRaise);
             (*line).special = 0;
         }
         8 => {
-            EV_BuildStairs(line, build8);
+            EV_BuildStairs(line, StairKind::Build8);
             (*line).special = 0;
         }
         10 => {
-            EV_DoPlat(line, downWaitUpStay, 0);
+            EV_DoPlat(line, PlatKind::DownWaitUpStay, 0);
             (*line).special = 0;
         }
         12 => {
@@ -798,7 +751,7 @@ pub unsafe extern "C" fn P_CrossSpecialLine(linenum: c_int, side: c_int, thing: 
             (*line).special = 0;
         }
         16 => {
-            EV_DoDoor(line, vld_close30ThenOpen);
+            EV_DoDoor(line, DoorKind::Close30ThenOpen);
             (*line).special = 0;
         }
         17 => {
@@ -806,19 +759,19 @@ pub unsafe extern "C" fn P_CrossSpecialLine(linenum: c_int, side: c_int, thing: 
             (*line).special = 0;
         }
         19 => {
-            EV_DoFloor(line, lowerFloor);
+            EV_DoFloor(line, FloorKind::LowerFloor);
             (*line).special = 0;
         }
         22 => {
-            EV_DoPlat(line, raiseToNearestAndChange, 0);
+            EV_DoPlat(line, PlatKind::RaiseToNearestAndChange, 0);
             (*line).special = 0;
         }
         25 => {
-            EV_DoCeiling(line, crushAndRaise);
+            EV_DoCeiling(line, CeilingKind::CrushAndRaise);
             (*line).special = 0;
         }
         30 => {
-            EV_DoFloor(line, raiseToTexture);
+            EV_DoFloor(line, FloorKind::RaiseToTexture);
             (*line).special = 0;
         }
         35 => {
@@ -826,15 +779,15 @@ pub unsafe extern "C" fn P_CrossSpecialLine(linenum: c_int, side: c_int, thing: 
             (*line).special = 0;
         }
         36 => {
-            EV_DoFloor(line, turboLower);
+            EV_DoFloor(line, FloorKind::TurboLower);
             (*line).special = 0;
         }
         37 => {
-            EV_DoFloor(line, lowerAndChange);
+            EV_DoFloor(line, FloorKind::LowerAndChange);
             (*line).special = 0;
         }
         38 => {
-            EV_DoFloor(line, lowerFloorToLowest);
+            EV_DoFloor(line, FloorKind::LowerFloorToLowest);
             (*line).special = 0;
         }
         39 => {
@@ -842,19 +795,19 @@ pub unsafe extern "C" fn P_CrossSpecialLine(linenum: c_int, side: c_int, thing: 
             (*line).special = 0;
         }
         40 => {
-            EV_DoCeiling(line, raiseToHighest);
-            EV_DoFloor(line, lowerFloorToLowest);
+            EV_DoCeiling(line, CeilingKind::RaiseToHighest);
+            EV_DoFloor(line, FloorKind::LowerFloorToLowest);
             (*line).special = 0;
         }
         44 => {
-            EV_DoCeiling(line, lowerAndCrush);
+            EV_DoCeiling(line, CeilingKind::LowerAndCrush);
             (*line).special = 0;
         }
         52 => {
             G_ExitLevel();
         }
         53 => {
-            EV_DoPlat(line, perpetualRaise, 0);
+            EV_DoPlat(line, PlatKind::PerpetualRaise, 0);
             (*line).special = 0;
         }
         54 => {
@@ -862,7 +815,7 @@ pub unsafe extern "C" fn P_CrossSpecialLine(linenum: c_int, side: c_int, thing: 
             (*line).special = 0;
         }
         56 => {
-            EV_DoFloor(line, raiseFloorCrush);
+            EV_DoFloor(line, FloorKind::RaiseFloorCrush);
             (*line).special = 0;
         }
         57 => {
@@ -870,11 +823,11 @@ pub unsafe extern "C" fn P_CrossSpecialLine(linenum: c_int, side: c_int, thing: 
             (*line).special = 0;
         }
         58 => {
-            EV_DoFloor(line, raiseFloor24);
+            EV_DoFloor(line, FloorKind::RaiseFloor24);
             (*line).special = 0;
         }
         59 => {
-            EV_DoFloor(line, raiseFloor24AndChange);
+            EV_DoFloor(line, FloorKind::RaiseFloor24AndChange);
             (*line).special = 0;
         }
         104 => {
@@ -882,27 +835,27 @@ pub unsafe extern "C" fn P_CrossSpecialLine(linenum: c_int, side: c_int, thing: 
             (*line).special = 0;
         }
         108 => {
-            EV_DoDoor(line, vld_blazeRaise);
+            EV_DoDoor(line, DoorKind::BlazeRaise);
             (*line).special = 0;
         }
         109 => {
-            EV_DoDoor(line, vld_blazeOpen);
+            EV_DoDoor(line, DoorKind::BlazeOpen);
             (*line).special = 0;
         }
         100 => {
-            EV_BuildStairs(line, turbo16);
+            EV_BuildStairs(line, StairKind::Turbo16);
             (*line).special = 0;
         }
         110 => {
-            EV_DoDoor(line, vld_blazeClose);
+            EV_DoDoor(line, DoorKind::BlazeClose);
             (*line).special = 0;
         }
         119 => {
-            EV_DoFloor(line, raiseFloorToNearest);
+            EV_DoFloor(line, FloorKind::RaiseFloorToNearest);
             (*line).special = 0;
         }
         121 => {
-            EV_DoPlat(line, blazeDWUS, 0);
+            EV_DoPlat(line, PlatKind::BlazeDownWaitUpStay, 0);
             (*line).special = 0;
         }
         124 => {
@@ -913,31 +866,31 @@ pub unsafe extern "C" fn P_CrossSpecialLine(linenum: c_int, side: c_int, thing: 
             (*line).special = 0;
         }
         130 => {
-            EV_DoFloor(line, raiseFloorTurbo);
+            EV_DoFloor(line, FloorKind::RaiseFloorTurbo);
             (*line).special = 0;
         }
         141 => {
-            EV_DoCeiling(line, silentCrushAndRaise);
+            EV_DoCeiling(line, CeilingKind::SilentCrushAndRaise);
             (*line).special = 0;
         }
         // RETRIGGERS
         72 => {
-            EV_DoCeiling(line, lowerAndCrush);
+            EV_DoCeiling(line, CeilingKind::LowerAndCrush);
         }
         73 => {
-            EV_DoCeiling(line, crushAndRaise);
+            EV_DoCeiling(line, CeilingKind::CrushAndRaise);
         }
         74 => {
             EV_CeilingCrushStop(line);
         }
         75 => {
-            EV_DoDoor(line, vld_close);
+            EV_DoDoor(line, DoorKind::Close);
         }
         76 => {
-            EV_DoDoor(line, vld_close30ThenOpen);
+            EV_DoDoor(line, DoorKind::Close30ThenOpen);
         }
         77 => {
-            EV_DoCeiling(line, fastCrushAndRaise);
+            EV_DoCeiling(line, CeilingKind::FastCrushAndRaise);
         }
         79 => {
             EV_LightTurnOn(line, 35);
@@ -949,73 +902,73 @@ pub unsafe extern "C" fn P_CrossSpecialLine(linenum: c_int, side: c_int, thing: 
             EV_LightTurnOn(line, 255);
         }
         82 => {
-            EV_DoFloor(line, lowerFloorToLowest);
+            EV_DoFloor(line, FloorKind::LowerFloorToLowest);
         }
         83 => {
-            EV_DoFloor(line, lowerFloor);
+            EV_DoFloor(line, FloorKind::LowerFloor);
         }
         84 => {
-            EV_DoFloor(line, lowerAndChange);
+            EV_DoFloor(line, FloorKind::LowerAndChange);
         }
         86 => {
-            EV_DoDoor(line, vld_open);
+            EV_DoDoor(line, DoorKind::Open);
         }
         87 => {
-            EV_DoPlat(line, perpetualRaise, 0);
+            EV_DoPlat(line, PlatKind::PerpetualRaise, 0);
         }
         88 => {
-            EV_DoPlat(line, downWaitUpStay, 0);
+            EV_DoPlat(line, PlatKind::DownWaitUpStay, 0);
         }
         89 => {
             EV_StopPlat(line);
         }
         90 => {
-            EV_DoDoor(line, vld_normal);
+            EV_DoDoor(line, DoorKind::Normal);
         }
         91 => {
-            EV_DoFloor(line, raiseFloor);
+            EV_DoFloor(line, FloorKind::RaiseFloor);
         }
         92 => {
-            EV_DoFloor(line, raiseFloor24);
+            EV_DoFloor(line, FloorKind::RaiseFloor24);
         }
         93 => {
-            EV_DoFloor(line, raiseFloor24AndChange);
+            EV_DoFloor(line, FloorKind::RaiseFloor24AndChange);
         }
         94 => {
-            EV_DoFloor(line, raiseFloorCrush);
+            EV_DoFloor(line, FloorKind::RaiseFloorCrush);
         }
         95 => {
-            EV_DoPlat(line, raiseToNearestAndChange, 0);
+            EV_DoPlat(line, PlatKind::RaiseToNearestAndChange, 0);
         }
         96 => {
-            EV_DoFloor(line, raiseToTexture);
+            EV_DoFloor(line, FloorKind::RaiseToTexture);
         }
         97 => {
             EV_Teleport(line, side, thing);
         }
         98 => {
-            EV_DoFloor(line, turboLower);
+            EV_DoFloor(line, FloorKind::TurboLower);
         }
         105 => {
-            EV_DoDoor(line, vld_blazeRaise);
+            EV_DoDoor(line, DoorKind::BlazeRaise);
         }
         106 => {
-            EV_DoDoor(line, vld_blazeOpen);
+            EV_DoDoor(line, DoorKind::BlazeOpen);
         }
         107 => {
-            EV_DoDoor(line, vld_blazeClose);
+            EV_DoDoor(line, DoorKind::BlazeClose);
         }
         120 => {
-            EV_DoPlat(line, blazeDWUS, 0);
+            EV_DoPlat(line, PlatKind::BlazeDownWaitUpStay, 0);
         }
         126 if (*thing).player.is_null() => {
             EV_Teleport(line, side, thing);
         }
         128 => {
-            EV_DoFloor(line, raiseFloorToNearest);
+            EV_DoFloor(line, FloorKind::RaiseFloorToNearest);
         }
         129 => {
-            EV_DoFloor(line, raiseFloorTurbo);
+            EV_DoFloor(line, FloorKind::RaiseFloorTurbo);
         }
         _ => {}
     }
@@ -1055,15 +1008,15 @@ pub unsafe extern "C" fn P_ShootSpecialLine(thing: *mut mobj_t, line: *mut line_
 
     match (*line).special as c_int {
         24 => {
-            EV_DoFloor(line, raiseFloor);
+            EV_DoFloor(line, FloorKind::RaiseFloor);
             P_ChangeSwitchTexture(line, 0);
         }
         46 => {
-            EV_DoDoor(line, vld_open);
+            EV_DoDoor(line, DoorKind::Open);
             P_ChangeSwitchTexture(line, 1);
         }
         47 => {
-            EV_DoPlat(line, raiseToNearestAndChange, 0);
+            EV_DoPlat(line, PlatKind::RaiseToNearestAndChange, 0);
             P_ChangeSwitchTexture(line, 0);
         }
         _ => {}
@@ -1210,16 +1163,15 @@ pub unsafe extern "C" fn P_UpdateSpecials() {
             if buttonlist[i].btimer == 0 {
                 let sidenum = (*buttonlist[i].line).sidenum[0] as isize;
                 match buttonlist[i].where_ {
-                    0 => {
+                    ButtonWhere::Top => {
                         (*sides.offset(sidenum)).toptexture = buttonlist[i].btexture as i16;
                     }
-                    1 => {
+                    ButtonWhere::Middle => {
                         (*sides.offset(sidenum)).midtexture = buttonlist[i].btexture as i16;
                     }
-                    2 => {
+                    ButtonWhere::Bottom => {
                         (*sides.offset(sidenum)).bottomtexture = buttonlist[i].btexture as i16;
                     }
-                    _ => {}
                 }
                 S_StartSound(
                     &mut buttonlist[i].soundorg as *mut _ as *mut c_void,
@@ -1299,9 +1251,9 @@ unsafe fn DonutOverrun(
 ///
 /// The donut effect involves three concentric sectors:
 /// - **s1** (inner, pillar): the sector directly tagged by the line.  Its floor
-///   lowers to match s3's floor height (`lowerFloor` thinker).
+///   lowers to match s3's floor height (`FloorKind::LowerFloor` thinker).
 /// - **s2** (ring): the sector adjacent to s1 via s1's first line.  Its floor
-///   rises to s3's height and adopts s3's floor texture (`donutRaise` thinker).
+///   rises to s3's height and adopts s3's floor texture (`FloorKind::DonutRaise` thinker).
 /// - **s3** (outer): the sector adjacent to s2 that is not s1; provides the
 ///   target height and texture.
 ///
@@ -1372,7 +1324,7 @@ pub unsafe extern "C" fn EV_DoDonut(line: *mut line_t) -> c_int {
                 unsafe extern "C" fn(*mut floormove_t),
                 unsafe extern "C" fn(*mut c_void),
             >(T_MoveFloor));
-            (*floor).r#type = donutRaise;
+            (*floor).r#type = FloorKind::DonutRaise;
             (*floor).crush = 0;
             (*floor).direction = 1;
             (*floor).sector = s2 as *mut _;
@@ -1393,7 +1345,7 @@ pub unsafe extern "C" fn EV_DoDonut(line: *mut line_t) -> c_int {
                 unsafe extern "C" fn(*mut floormove_t),
                 unsafe extern "C" fn(*mut c_void),
             >(T_MoveFloor));
-            (*floor).r#type = lowerFloor;
+            (*floor).r#type = FloorKind::LowerFloor;
             (*floor).crush = 0;
             (*floor).direction = -1;
             (*floor).sector = s1 as *mut _;

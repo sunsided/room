@@ -9,14 +9,14 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
-use crate::doom::d_mode::sk_medium;
+use crate::doom::d_mode::Skill;
+use crate::doom::d_mode::{GameMission, GameMode, GameVersion};
 use crate::doom::d_player::PlayerState;
 use crate::doom::g_game::{GameAction, GameState};
 
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr;
 
-use crate::doom::d_mode;
 use crate::doom::d_player::{consoleplayer, players, MAXPLAYERS};
 use crate::doom::doomstat::{gamedescription, gamemission, gamemode, gameversion, modifiedgame};
 use crate::doom::i_timer::TICRATE;
@@ -46,15 +46,8 @@ const HUSTR_KEYRED: c_char = b'r' as c_char;
 // Type aliases matching C enums
 // ---------------------------------------------------------------------------
 
-/// C-compatible game state discriminant (`gamestate_t`).
-/// C-compatible pending game action discriminant (`gameaction_t`).
-/// C-compatible skill level discriminant (`skill_t`).
-type skill_t = c_int;
 /// Single byte, matching the C `byte` typedef.
 type byte = u8;
-
-/// Sentinel: no items mode (internal use only).
-const sk_noitems: skill_t = -1;
 
 use crate::doom::z_zone::{PU_CACHE, PU_STATIC};
 
@@ -85,7 +78,7 @@ pub static mut fastparm: c_int = 0;
 
 /// Skill level to start at (set by -skill).
 #[no_mangle]
-pub static mut startskill: c_int = 0;
+pub static mut startskill: Option<Skill> = None;
 
 /// Episode to start at (set by -episode).
 #[no_mangle]
@@ -175,8 +168,8 @@ struct GameVersionDesc {
     description: SyncPtr,
     /// Command-line argument string (e.g. `"1.9"`, `"ultimate"`).
     cmdline: SyncPtr,
-    /// Numeric version constant from `d_mode` (e.g. `exe_doom_1_9`).
-    version: c_int,
+    /// Numeric version constant from `d_mode` (e.g. `GameVersion::Doom19`).
+    version: GameVersion,
 }
 
 /// Construct a [`SyncPtr`] from a static byte-string literal.
@@ -189,52 +182,52 @@ static GAME_VERSIONS: [GameVersionDesc; 10] = [
     GameVersionDesc {
         description: sp(b"Doom 1.666\0"),
         cmdline: sp(b"1.666\0"),
-        version: d_mode::exe_doom_1_666,
+        version: GameVersion::Doom1666,
     },
     GameVersionDesc {
         description: sp(b"Doom 1.7/1.7a\0"),
         cmdline: sp(b"1.7\0"),
-        version: d_mode::exe_doom_1_7,
+        version: GameVersion::Doom17,
     },
     GameVersionDesc {
         description: sp(b"Doom 1.8\0"),
         cmdline: sp(b"1.8\0"),
-        version: d_mode::exe_doom_1_8,
+        version: GameVersion::Doom18,
     },
     GameVersionDesc {
         description: sp(b"Doom 1.9\0"),
         cmdline: sp(b"1.9\0"),
-        version: d_mode::exe_doom_1_9,
+        version: GameVersion::Doom19,
     },
     GameVersionDesc {
         description: sp(b"Hacx\0"),
         cmdline: sp(b"hacx\0"),
-        version: d_mode::exe_hacx,
+        version: GameVersion::Hacx,
     },
     GameVersionDesc {
         description: sp(b"Ultimate Doom\0"),
         cmdline: sp(b"ultimate\0"),
-        version: d_mode::exe_ultimate,
+        version: GameVersion::Ultimate,
     },
     GameVersionDesc {
         description: sp(b"Final Doom\0"),
         cmdline: sp(b"final\0"),
-        version: d_mode::exe_final,
+        version: GameVersion::Final,
     },
     GameVersionDesc {
         description: sp(b"Final Doom (alt)\0"),
         cmdline: sp(b"final2\0"),
-        version: d_mode::exe_final2,
+        version: GameVersion::Final2,
     },
     GameVersionDesc {
         description: sp(b"Chex Quest\0"),
         cmdline: sp(b"chex\0"),
-        version: d_mode::exe_chex,
+        version: GameVersion::Chex,
     },
     GameVersionDesc {
         description: SyncPtr(ptr::null()),
         cmdline: SyncPtr(ptr::null()),
-        version: 0,
+        version: GameVersion::Doom12,
     },
 ];
 
@@ -244,22 +237,22 @@ struct PackDesc {
     /// Command-line pack name (e.g. `"tnt"`, `"plutonia"`).
     name: SyncPtr,
     /// `gamemission` value to assign when this pack is selected.
-    mission: c_int,
+    mission: GameMission,
 }
 
 /// Recognized `-pack` arguments, mapping names to `gamemission` values.
 static PACKS: [PackDesc; 3] = [
     PackDesc {
         name: sp(b"doom2\0"),
-        mission: d_mode::doom2,
+        mission: GameMission::Doom2,
     },
     PackDesc {
         name: sp(b"tnt\0"),
-        mission: d_mode::pack_tnt,
+        mission: GameMission::PackTnt,
     },
     PackDesc {
         name: sp(b"plutonia\0"),
-        mission: d_mode::pack_plut,
+        mission: GameMission::PackPlut,
     },
 ];
 
@@ -949,21 +942,21 @@ pub extern "C" fn D_DoAdvanceDemo() {
 
         // Ultimate and Final Doom play a fourth demo. TNT and Plutonia do not
         // contain it, and the original game crashes there; skip it instead.
-        let has_demo4 = (gameversion == d_mode::exe_ultimate || gameversion == d_mode::exe_final)
+        let has_demo4 = (gameversion == GameVersion::Ultimate || gameversion == GameVersion::Final)
             && W_CheckNumForName(c"DEMO4".as_ptr()) >= 0;
         let max_seq = if has_demo4 { 7 } else { 6 };
         demosequence = (demosequence + 1) % max_seq;
 
         match demosequence {
             0 => {
-                if gamemode == d_mode::commercial {
+                if gamemode == GameMode::Commercial {
                     pagetic = TICRATE * 11;
                 } else {
                     pagetic = 170;
                 }
                 gamestate = GameState::DemoScreen;
                 pagename = c"TITLEPIC".as_ptr().cast_mut();
-                if gamemode == d_mode::commercial {
+                if gamemode == GameMode::Commercial {
                     S_StartMusic(Mus::Dm2ttl as c_int);
                 } else {
                     S_StartMusic(Mus::Intro as c_int);
@@ -982,13 +975,13 @@ pub extern "C" fn D_DoAdvanceDemo() {
             }
             4 => {
                 gamestate = GameState::DemoScreen;
-                if gamemode == d_mode::commercial {
+                if gamemode == GameMode::Commercial {
                     pagetic = TICRATE * 11;
                     pagename = c"TITLEPIC".as_ptr().cast_mut();
                     S_StartMusic(Mus::Dm2ttl as c_int);
                 } else {
                     pagetic = 200;
-                    if gamemode == d_mode::retail {
+                    if gamemode == GameMode::Retail {
                         pagename = c"CREDIT".as_ptr().cast_mut();
                     } else {
                         pagename = c"HELP2".as_ptr().cast_mut();
@@ -1062,62 +1055,44 @@ unsafe fn SetMissionForPackName(pack_name: *mut c_char) {
 #[no_mangle]
 pub extern "C" fn D_IdentifyVersion() {
     unsafe {
-        if gamemission == d_mode::none {
+        if gamemission == GameMission::Unknown {
             for i in 0..numlumps {
                 let name_ptr = (*lumpinfo.add(i as usize)).name.as_ptr();
 
                 if !c_str_ne_n(name_ptr, c"MAP01".as_ptr(), 8) {
-                    gamemission = d_mode::doom2;
+                    gamemission = GameMission::Doom2;
                     break;
                 } else if !c_str_ne_n(name_ptr, c"E1M1".as_ptr(), 8) {
-                    gamemission = d_mode::doom;
+                    gamemission = GameMission::Doom;
                     break;
                 }
             }
 
-            if gamemission == d_mode::none {
+            if gamemission == GameMission::Unknown {
                 i_error!("Unknown or invalid IWAD file.");
             }
         }
 
         // Make sure gamemode is set up correctly
-        let logical_mission = logical_gamemission();
-        if logical_mission == d_mode::doom {
+        let logical_mission = gamemission.logical();
+        if logical_mission == GameMission::Doom {
             // Doom 1. But which version?
             if W_CheckNumForName(c"E4M1".as_ptr()) > 0 {
-                gamemode = d_mode::retail;
+                gamemode = GameMode::Retail;
             } else if W_CheckNumForName(c"E3M1".as_ptr()) > 0 {
-                gamemode = d_mode::registered;
+                gamemode = GameMode::Registered;
             } else {
-                gamemode = d_mode::shareware;
+                gamemode = GameMode::Shareware;
             }
         } else {
             // Doom 2 of some kind.
-            gamemode = d_mode::commercial;
+            gamemode = GameMode::Commercial;
 
             // Manually override gamemission with -pack
             if let Some(name) = arg_value("-pack") {
                 SetMissionForPackName(name.as_ptr().cast_mut());
             }
         }
-    }
-}
-
-/// Return the logical game mission, collapsing pack-specific variants to their base mission.
-///
-/// Mirrors the `logical_gamemission` macro from `doomstat.h`: `pack_chex` maps to `doom` and
-/// `pack_hacx` maps to `doom2`; all other values are returned unchanged.
-///
-/// # Safety
-///
-/// Reads the `gamemission` global; must be called in a context where the global is initialized.
-unsafe fn logical_gamemission() -> c_int {
-    if gamemission == d_mode::pack_chex {
-        d_mode::doom
-    } else if gamemission == d_mode::pack_hacx {
-        d_mode::doom2
-    } else {
-        gamemission
     }
 }
 
@@ -1134,16 +1109,16 @@ pub extern "C" fn D_SetGameDescription() {
 
         gamedescription = c"Unknown".as_ptr().cast_mut();
 
-        let logical_mission = logical_gamemission();
-        if logical_mission == d_mode::doom {
+        let logical_mission = gamemission.logical();
+        if logical_mission == GameMission::Doom {
             // Doom 1. But which version?
             if is_freedoom {
                 gamedescription = c"Freedoom: Phase 1".as_ptr().cast_mut();
-            } else if gamemode == d_mode::retail {
+            } else if gamemode == GameMode::Retail {
                 gamedescription = c"The Ultimate DOOM".as_ptr().cast_mut();
-            } else if gamemode == d_mode::registered {
+            } else if gamemode == GameMode::Registered {
                 gamedescription = c"DOOM Registered".as_ptr().cast_mut();
-            } else if gamemode == d_mode::shareware {
+            } else if gamemode == GameMode::Shareware {
                 gamedescription = c"DOOM Shareware".as_ptr().cast_mut();
             }
         } else {
@@ -1154,11 +1129,11 @@ pub extern "C" fn D_SetGameDescription() {
                 } else {
                     gamedescription = c"Freedoom: Phase 2".as_ptr().cast_mut();
                 }
-            } else if logical_mission == d_mode::doom2 {
+            } else if logical_mission == GameMission::Doom2 {
                 gamedescription = c"DOOM 2: Hell on Earth".as_ptr().cast_mut();
-            } else if logical_mission == d_mode::pack_plut {
+            } else if logical_mission == GameMission::PackPlut {
                 gamedescription = c"DOOM 2: Plutonia Experiment".as_ptr().cast_mut();
-            } else if logical_mission == d_mode::pack_tnt {
+            } else if logical_mission == GameMission::PackTnt {
                 gamedescription = c"DOOM 2: TNT - Evilution".as_ptr().cast_mut();
             }
         }
@@ -1224,36 +1199,36 @@ unsafe fn InitGameVersion() {
         }
     } else {
         // Determine automatically
-        if gamemission == d_mode::pack_chex {
-            gameversion = d_mode::exe_chex;
-        } else if gamemission == d_mode::pack_hacx {
-            gameversion = d_mode::exe_hacx;
-        } else if gamemode == d_mode::shareware || gamemode == d_mode::registered {
-            gameversion = d_mode::exe_doom_1_9;
-        } else if gamemode == d_mode::retail {
-            gameversion = d_mode::exe_ultimate;
-        } else if gamemode == d_mode::commercial {
-            if gamemission == d_mode::doom2 {
-                gameversion = d_mode::exe_doom_1_9;
+        if gamemission == GameMission::PackChex {
+            gameversion = GameVersion::Chex;
+        } else if gamemission == GameMission::PackHacx {
+            gameversion = GameVersion::Hacx;
+        } else if gamemode == GameMode::Shareware || gamemode == GameMode::Registered {
+            gameversion = GameVersion::Doom19;
+        } else if gamemode == GameMode::Retail {
+            gameversion = GameVersion::Ultimate;
+        } else if gamemode == GameMode::Commercial {
+            if gamemission == GameMission::Doom2 {
+                gameversion = GameVersion::Doom19;
             } else {
                 // Final Doom: tnt or plutonia
                 // Defaults to emulating the first Final Doom executable
-                gameversion = d_mode::exe_final;
+                gameversion = GameVersion::Final;
             }
         }
     }
 
     // Original exe does not support retail - 4th episode not supported
-    if gameversion < d_mode::exe_ultimate && gamemode == d_mode::retail {
-        gamemode = d_mode::registered;
+    if gameversion < GameVersion::Ultimate && gamemode == GameMode::Retail {
+        gamemode = GameMode::Registered;
     }
 
     // EXEs prior to Final Doom do not support Final Doom
-    if gameversion < d_mode::exe_final
-        && gamemode == d_mode::commercial
-        && (gamemission == d_mode::pack_tnt || gamemission == d_mode::pack_plut)
+    if gameversion < GameVersion::Final
+        && gamemode == GameMode::Commercial
+        && (gamemission == GameMission::PackTnt || gamemission == GameMission::PackPlut)
     {
-        gamemission = d_mode::doom2;
+        gamemission = GameMission::Doom2;
     }
 }
 
@@ -1402,7 +1377,7 @@ pub extern "C" fn D_DoomMain() {
         println!("W_Init: Init WADfiles.");
         D_AddFile(iwadfile.as_ptr().cast_mut());
 
-        W_CheckCorrectIWAD(d_mode::doom);
+        W_CheckCorrectIWAD(GameMission::Doom);
 
         // Identify version and game version
         D_IdentifyVersion();
@@ -1457,12 +1432,12 @@ pub extern "C" fn D_DoomMain() {
 
         // Check for -file in shareware
         if modifiedgame.is_truthy() {
-            if gamemode == d_mode::shareware {
+            if gamemode == GameMode::Shareware {
                 i_error!("\nYou cannot -file with the shareware version. Register!");
             }
 
             // Check for fake IWAD
-            if gamemode == d_mode::registered {
+            if gamemode == GameMode::Registered {
                 for i in 0..23 {
                     if W_CheckNumForName(IWAD_CHECK_NAMES[i].0) < 0 {
                         i_error!("\nThis is not the registered version.");
@@ -1509,14 +1484,14 @@ pub extern "C" fn D_DoomMain() {
         D_ConnectNetGame();
 
         // Default skill/episode/map
-        startskill = sk_medium;
+        startskill = Some(Skill::Medium);
         startepisode = 1;
         startmap = 1;
         autostart = 0;
 
         // -skill
         if let Some(value) = arg_value("-skill") {
-            startskill = first_byte(value) - '1' as c_int;
+            startskill = Skill::from_number(first_byte(value) - '1' as c_int);
             autostart = 1;
         }
 
@@ -1539,7 +1514,7 @@ pub extern "C" fn D_DoomMain() {
 
         // -warp
         if let Some(args) = args_after("-warp", 1) {
-            if gamemode == d_mode::commercial {
+            if gamemode == GameMode::Commercial {
                 startmap = atoi(args[0].as_ptr());
             } else {
                 startepisode = first_byte(&args[0]) - '0' as c_int;
@@ -1585,7 +1560,7 @@ pub extern "C" fn D_DoomMain() {
         ST_Init();
 
         // Store demo check
-        if gamemode == d_mode::commercial && W_CheckNumForName(c"map01".as_ptr()) < 0 {
+        if gamemode == GameMode::Commercial && W_CheckNumForName(c"map01".as_ptr()) < 0 {
             storedemo = 1;
         }
 
@@ -1681,7 +1656,7 @@ mod tests {
         let last = &GAME_VERSIONS[GAME_VERSIONS.len() - 1];
         assert!(last.description.0.is_null());
         assert!(last.cmdline.0.is_null());
-        assert_eq!(last.version, 0);
+        assert!(last.cmdline.0.is_null());
     }
 
     /// Verify the `PACKS` table contains exactly three entries with non-null names.

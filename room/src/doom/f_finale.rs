@@ -22,6 +22,7 @@
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
 use crate::doom::c_ffi::spritedef_t;
+use crate::doom::d_mode::{GameMission, GameMode, GameVersion};
 use crate::doom::d_player::MAXPLAYERS;
 use crate::doom::g_game::{GameAction, GameState};
 
@@ -31,8 +32,7 @@ use std::ffi::{c_char, c_int, c_uint};
 use std::ptr;
 
 use crate::c_write;
-use crate::doom::d_event::event_t;
-use crate::doom::d_mode;
+use crate::doom::d_event::{event_t, EventType};
 use crate::doom::doomstat::{gamemission, gameversion};
 use crate::doom::hu_stuff::{hu_font, HU_FONTSIZE, HU_FONTSTART};
 use crate::doom::info::*;
@@ -55,11 +55,6 @@ const TEXTSPEED: c_int = 3;
 ///
 /// C origin: `TEXTWAIT` in f_finale.c.
 const TEXTWAIT: c_int = 250;
-
-/// `event_t.type_` value for key-down events.
-///
-/// C origin: `ev_keydown` in `d_event.h`.
-const ev_keydown: c_int = 0;
 
 // ---------------------------------------------------------------------------
 // Finale text strings (from d_englsh.h)
@@ -192,8 +187,8 @@ enum FinaleStage {
 /// C origin: `textscreens[]` in f_finale.c.
 #[repr(C)]
 struct TextScreen {
-    /// Which game mission this entry applies to (e.g. `d_mode::doom`).
-    pub mission: c_int,
+    /// Which game mission this entry applies to (e.g. `GameMission::Doom`).
+    pub mission: GameMission,
     /// Which episode this entry applies to (Doom only; Doom II uses episode 1 for all).
     pub episode: c_int,
     /// The map number after which this text appears.
@@ -262,21 +257,6 @@ use crate::doom::sounds::Mus;
 // Local helpers
 // ---------------------------------------------------------------------------
 
-/// Return the effective game mission, collapsing Chex Quest and HacX into
-/// their base missions.
-///
-/// Chex Quest maps to `doom`; HacX maps to `doom2`; all others are returned
-/// unchanged.  C origin: `logical_gamemission()` in f_finale.c.
-unsafe fn logical_gamemission() -> c_int {
-    if gamemission == d_mode::pack_chex {
-        d_mode::doom
-    } else if gamemission == d_mode::pack_hacx {
-        d_mode::doom2
-    } else {
-        gamemission
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Data tables
 // ---------------------------------------------------------------------------
@@ -289,154 +269,154 @@ unsafe fn logical_gamemission() -> c_int {
 /// f_finale.c.
 const TEXTSCREENS: [TextScreen; 22] = [
     TextScreen {
-        mission: d_mode::doom,
+        mission: GameMission::Doom,
         episode: 1,
         level: 8,
         background: c"FLOOR4_8".as_ptr().cast_mut(),
         text: E1TEXT,
     },
     TextScreen {
-        mission: d_mode::doom,
+        mission: GameMission::Doom,
         episode: 2,
         level: 8,
         background: c"SFLR6_1".as_ptr().cast_mut(),
         text: E2TEXT,
     },
     TextScreen {
-        mission: d_mode::doom,
+        mission: GameMission::Doom,
         episode: 3,
         level: 8,
         background: c"MFLR8_4".as_ptr().cast_mut(),
         text: E3TEXT,
     },
     TextScreen {
-        mission: d_mode::doom,
+        mission: GameMission::Doom,
         episode: 4,
         level: 8,
         background: c"MFLR8_3".as_ptr().cast_mut(),
         text: E4TEXT,
     },
     TextScreen {
-        mission: d_mode::doom2,
+        mission: GameMission::Doom2,
         episode: 1,
         level: 6,
         background: c"SLIME16".as_ptr().cast_mut(),
         text: C1TEXT,
     },
     TextScreen {
-        mission: d_mode::doom2,
+        mission: GameMission::Doom2,
         episode: 1,
         level: 11,
         background: c"RROCK14".as_ptr().cast_mut(),
         text: C2TEXT,
     },
     TextScreen {
-        mission: d_mode::doom2,
+        mission: GameMission::Doom2,
         episode: 1,
         level: 20,
         background: c"RROCK07".as_ptr().cast_mut(),
         text: C3TEXT,
     },
     TextScreen {
-        mission: d_mode::doom2,
+        mission: GameMission::Doom2,
         episode: 1,
         level: 30,
         background: c"RROCK17".as_ptr().cast_mut(),
         text: C4TEXT,
     },
     TextScreen {
-        mission: d_mode::doom2,
+        mission: GameMission::Doom2,
         episode: 1,
         level: 15,
         background: c"RROCK13".as_ptr().cast_mut(),
         text: C5TEXT,
     },
     TextScreen {
-        mission: d_mode::doom2,
+        mission: GameMission::Doom2,
         episode: 1,
         level: 31,
         background: c"RROCK19".as_ptr().cast_mut(),
         text: C6TEXT,
     },
     TextScreen {
-        mission: d_mode::pack_tnt,
+        mission: GameMission::PackTnt,
         episode: 1,
         level: 6,
         background: c"SLIME16".as_ptr().cast_mut(),
         text: T1TEXT,
     },
     TextScreen {
-        mission: d_mode::pack_tnt,
+        mission: GameMission::PackTnt,
         episode: 1,
         level: 11,
         background: c"RROCK14".as_ptr().cast_mut(),
         text: T2TEXT,
     },
     TextScreen {
-        mission: d_mode::pack_tnt,
+        mission: GameMission::PackTnt,
         episode: 1,
         level: 20,
         background: c"RROCK07".as_ptr().cast_mut(),
         text: T3TEXT,
     },
     TextScreen {
-        mission: d_mode::pack_tnt,
+        mission: GameMission::PackTnt,
         episode: 1,
         level: 30,
         background: c"RROCK17".as_ptr().cast_mut(),
         text: T4TEXT,
     },
     TextScreen {
-        mission: d_mode::pack_tnt,
+        mission: GameMission::PackTnt,
         episode: 1,
         level: 15,
         background: c"RROCK13".as_ptr().cast_mut(),
         text: T5TEXT,
     },
     TextScreen {
-        mission: d_mode::pack_tnt,
+        mission: GameMission::PackTnt,
         episode: 1,
         level: 31,
         background: c"RROCK19".as_ptr().cast_mut(),
         text: T6TEXT,
     },
     TextScreen {
-        mission: d_mode::pack_plut,
+        mission: GameMission::PackPlut,
         episode: 1,
         level: 6,
         background: c"SLIME16".as_ptr().cast_mut(),
         text: P1TEXT,
     },
     TextScreen {
-        mission: d_mode::pack_plut,
+        mission: GameMission::PackPlut,
         episode: 1,
         level: 11,
         background: c"RROCK14".as_ptr().cast_mut(),
         text: P2TEXT,
     },
     TextScreen {
-        mission: d_mode::pack_plut,
+        mission: GameMission::PackPlut,
         episode: 1,
         level: 20,
         background: c"RROCK07".as_ptr().cast_mut(),
         text: P3TEXT,
     },
     TextScreen {
-        mission: d_mode::pack_plut,
+        mission: GameMission::PackPlut,
         episode: 1,
         level: 30,
         background: c"RROCK17".as_ptr().cast_mut(),
         text: P4TEXT,
     },
     TextScreen {
-        mission: d_mode::pack_plut,
+        mission: GameMission::PackPlut,
         episode: 1,
         level: 15,
         background: c"RROCK13".as_ptr().cast_mut(),
         text: P5TEXT,
     },
     TextScreen {
-        mission: d_mode::pack_plut,
+        mission: GameMission::PackPlut,
         episode: 1,
         level: 31,
         background: c"RROCK19".as_ptr().cast_mut(),
@@ -621,7 +601,7 @@ pub extern "C" fn F_StartFinale() {
         viewactive = 0;
         automapactive = 0;
 
-        if logical_gamemission() == d_mode::doom {
+        if gamemission.logical() == GameMission::Doom {
             S_ChangeMusic(Mus::Victor as c_int, 1);
         } else {
             S_ChangeMusic(Mus::ReadM as c_int, 1);
@@ -632,25 +612,25 @@ pub extern "C" fn F_StartFinale() {
 
         for i in 0..22usize {
             let screen = &TEXTSCREENS[i];
-            if screen.mission == 0 && screen.background.is_null() {
+            if screen.mission == GameMission::Doom && screen.background.is_null() {
                 break; // padding sentinel
             }
 
             // Hack for Chex Quest
-            if gameversion == d_mode::exe_chex && screen.mission == d_mode::doom {
+            if gameversion == GameVersion::Chex && screen.mission == GameMission::Doom {
                 // In C this mutates the static array; we emulate by checking level 5.
                 // Actually the C code DOES mutate textscreens[i].level.
                 // For simplicity we just check the hacked level inline.
             }
 
-            let level = if gameversion == d_mode::exe_chex && screen.mission == d_mode::doom {
+            let level = if gameversion == GameVersion::Chex && screen.mission == GameMission::Doom {
                 5
             } else {
                 screen.level
             };
 
-            if logical_gamemission() == screen.mission
-                && (logical_gamemission() != d_mode::doom || gameepisode == screen.episode)
+            if gamemission.logical() == screen.mission
+                && (gamemission.logical() != GameMission::Doom || gameepisode == screen.episode)
                 && gamemap == level
             {
                 finaletext = screen.text;
@@ -695,7 +675,7 @@ pub extern "C" fn F_Responder(event: *mut event_t) -> c_int {
 pub extern "C" fn F_Ticker() {
     unsafe {
         // check for skipping
-        if gamemode == d_mode::commercial && FINALE_COUNT > 50 {
+        if gamemode == GameMode::Commercial && FINALE_COUNT > 50 {
             for i in 0..MAXPLAYERS {
                 if players[i].cmd.buttons != 0 {
                     if gamemap == 30 {
@@ -715,7 +695,7 @@ pub extern "C" fn F_Ticker() {
             return;
         }
 
-        if gamemode == d_mode::commercial {
+        if gamemode == GameMode::Commercial {
             return;
         }
 
@@ -995,7 +975,7 @@ unsafe fn goto_stopattack() {
 pub extern "C" fn F_CastResponder(ev: *mut event_t) -> c_int {
     unsafe {
         let event = &*ev;
-        if event.type_ != ev_keydown {
+        if event.type_ != EventType::KeyDown {
             return 0;
         }
         if castdeath != 0 {
@@ -1221,7 +1201,7 @@ pub extern "C" fn F_ArtScreenDrawer() {
 
         let lumpname = match gameepisode {
             1 => {
-                if gamemode == d_mode::retail {
+                if gamemode == GameMode::Retail {
                     c"CREDIT".as_ptr().cast_mut()
                 } else {
                     c"HELP2".as_ptr().cast_mut()

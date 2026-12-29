@@ -7,17 +7,16 @@
 //! range checks, individual monster attacks, boss-death special actions, and
 //! the icon-of-sin (brain) spawn logic.
 //!
-//! Rust-vs-C differences: `dirtype_t` is a plain `c_int` alias rather than
-//! a C enum; game-mode/version/skill constants are local `c_int` consts
-//! rather than imported enums; `Boolean` replaces the C `boolean` typedef
+//! Rust-vs-C differences: `Boolean` replaces the C `boolean` typedef
 //! throughout; raw pointer casts are explicit where C used implicit
 //! `(mobj_t *)` coercions.
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
-use crate::doom::d_mode::{commercial, exe_ultimate, sk_easy, sk_nightmare};
+use crate::doom::d_mode::{GameMode, GameVersion, Skill};
 use crate::doom::p_mobj::{FLOATSPEED, MELEERANGE};
 use crate::doom::p_pspr::MISSILERANGE;
+use crate::types::c_enum;
 use std::ffi::c_void;
 use std::os::raw::{c_int, c_uint};
 
@@ -80,34 +79,29 @@ use crate::doom::tables::{finecosine, finesine};
 use crate::doom::tables::{ANG180, ANG270, ANG90, ANGLETOFINESHIFT};
 use crate::i_error;
 
-/// Eight-direction movement type used by the monster pathfinding code; mirrors C `dirtype_t`.
-type dirtype_t = c_int;
-/// East cardinal direction index (positive X axis).
-const DI_EAST: c_int = 0;
-/// Northeast diagonal direction index.
-const DI_NORTHEAST: c_int = 1;
-/// North cardinal direction index (positive Y axis).
-const DI_NORTH: c_int = 2;
-/// Northwest diagonal direction index.
-const DI_NORTHWEST: c_int = 3;
-/// West cardinal direction index (negative X axis).
-const DI_WEST: c_int = 4;
-/// Southwest diagonal direction index.
-const DI_SOUTHWEST: c_int = 5;
-/// South cardinal direction index (negative Y axis).
-const DI_SOUTH: c_int = 6;
-/// Southeast diagonal direction index.
-const DI_SOUTHEAST: c_int = 7;
-/// Sentinel value meaning the monster has no current movement direction.
-const DI_NODIR: c_int = 8;
-/// Total number of direction values including `DI_NODIR`.
-#[allow(dead_code)]
-const NUMDIRS: c_int = 9;
+c_enum! {
+    /// The directions a monster can walk in (`dirtype_t` in `p_enemy.c`).
+    pub enum Direction {
+        East,
+        Northeast,
+        North,
+        Northwest,
+        West,
+        Southwest,
+        South,
+        Southeast,
+    }
+}
 
-use crate::doom::p_doors::{vld_blazeOpen, vld_open};
-use crate::doom::p_floor::{
-    floor_lowerFloorToLowest as lowerFloorToLowest, floor_raiseToTexture as raiseToTexture,
-};
+impl Direction {
+    /// The direction after a 180 degree turn.
+    fn opposite(self) -> Self {
+        Self::ALL[(self as usize + 4) % 8]
+    }
+}
+
+use crate::doom::p_doors::DoorKind;
+use crate::doom::p_floor::FloorKind;
 
 /// Angular spread (ANG90/8) used between Mancubus fire balls; mirrors `FATSPREAD` from `p_enemy.c`.
 pub(crate) const FATSPREAD: c_int = ANG90 as c_int / 8;
@@ -120,26 +114,6 @@ use crate::doom::p_doors::EV_DoDoor;
 use crate::doom::p_floor::EV_DoFloor;
 use crate::doom::p_pspr::A_ReFire;
 
-/// Lookup table mapping each of the eight directions to its 180-degree opposite, with
-/// `DI_NODIR` mapping to `DI_NODIR`; indexed by `dirtype_t` in `P_NewChaseDir`.
-/// Has C linkage (`#[no_mangle]`); referenced from `p_enemy.c` (C test harness).
-#[no_mangle]
-pub static mut opposite: [dirtype_t; 9] = [
-    DI_WEST,
-    DI_SOUTHWEST,
-    DI_SOUTH,
-    DI_SOUTHEAST,
-    DI_EAST,
-    DI_NORTHEAST,
-    DI_NORTH,
-    DI_NORTHWEST,
-    DI_NODIR,
-];
-/// Lookup table mapping the two-bit index `(deltay<0)<<1 | (deltax>0)` to a diagonal
-/// `dirtype_t`; used by `P_NewChaseDir` to prefer diagonal movement toward the target.
-/// Has C linkage (`#[no_mangle]`); referenced from `p_enemy.c` (C test harness).
-#[no_mangle]
-pub static mut diags: [dirtype_t; 4] = [DI_NORTHWEST, DI_NORTHEAST, DI_SOUTHWEST, DI_SOUTHEAST];
 /// The monster or player whose noise triggered the current `P_RecursiveSound` traversal;
 /// written by `P_NoiseAlert`, read by `P_RecursiveSound` to stamp each sector.
 /// Has C linkage (`#[no_mangle]`); referenced directly from `p_enemy.c`.
@@ -304,7 +278,7 @@ pub unsafe extern "C" fn P_CheckMissileRange(actor: *mut mobj_t) -> Boolean {
     }
     Boolean::TRUE
 }
-/// Per-direction X-axis speed multiplier table indexed by `dirtype_t` (0=East..7=Southeast).
+/// Per-direction X-axis speed multiplier table indexed by [`Direction`] (0=East..7=Southeast).
 /// Each entry is a fixed-point unit (FRACUNIT or ~0.718*FRACUNIT for diagonals).
 /// Has C linkage (`#[no_mangle]`); referenced from `p_enemy.c` (C test harness).
 #[no_mangle]
@@ -318,7 +292,7 @@ pub static mut xspeed: [fixed_t; 8] = [
     0 as c_int,
     47000 as c_int,
 ];
-/// Per-direction Y-axis speed multiplier table indexed by `dirtype_t` (0=East..7=Southeast).
+/// Per-direction Y-axis speed multiplier table indexed by [`Direction`] (0=East..7=Southeast).
 /// Each entry is a fixed-point unit (FRACUNIT or ~0.718*FRACUNIT for diagonals).
 /// Has C linkage (`#[no_mangle]`); referenced from `p_enemy.c` (C test harness).
 #[no_mangle]
@@ -334,7 +308,7 @@ pub static mut yspeed: [fixed_t; 8] = [
 ];
 /// Attempts to advance `actor` one step in its current `movedir`.
 ///
-/// Returns `FALSE` if `movedir` is `DI_NODIR`. Computes the target position using
+/// Returns `FALSE` if `movedir` is `None`. Computes the target position using
 /// `xspeed`/`yspeed` scaled by the actor's `info->speed`, then calls `P_TryMove`.
 /// On success, clears `MF_INFLOAT` and snaps non-floating actors to the floor.
 /// On failure:
@@ -354,16 +328,11 @@ pub unsafe extern "C" fn P_Move(actor: *mut mobj_t) -> Boolean {
 
     let mut good: Boolean;
 
-    if (*actor).movedir == DI_NODIR as c_int {
+    let Some(dir) = (*actor).movedir else {
         return Boolean::FALSE;
-    }
-    if (*actor).movedir as c_uint >= 8 as c_uint {
-        i_error!("Weird actor->movedir!");
-    }
-    let tryx: fixed_t =
-        (*actor).x + (*(*actor).info).speed as fixed_t * xspeed[(*actor).movedir as usize];
-    let tryy: fixed_t =
-        (*actor).y + (*(*actor).info).speed as fixed_t * yspeed[(*actor).movedir as usize];
+    };
+    let tryx = (*actor).x + (*(*actor).info).speed * xspeed[dir as usize];
+    let tryy = (*actor).y + (*(*actor).info).speed * yspeed[dir as usize];
     let try_ok: Boolean = Boolean::from_raw(P_TryMove(actor, tryx, tryy));
     if try_ok.is_false() {
         if (*actor).flags & MF_FLOAT as c_int != 0 && floatok != 0 {
@@ -378,7 +347,7 @@ pub unsafe extern "C" fn P_Move(actor: *mut mobj_t) -> Boolean {
         if numspechit == 0 {
             return Boolean::FALSE;
         }
-        (*actor).movedir = DI_NODIR as c_int;
+        (*actor).movedir = None;
         good = Boolean::FALSE;
         loop {
             let c2rust_fresh0 = numspechit;
@@ -426,7 +395,7 @@ pub unsafe extern "C" fn P_TryWalk(actor: *mut mobj_t) -> Boolean {
 /// 4. Filter out the reverse direction and try each axis individually.
 /// 5. Fall back to continuing the previous direction.
 /// 6. Last resort: sweep all eight directions (randomly forward or backward).
-/// 7. If still blocked, set `movedir = DI_NODIR`.
+/// 7. If still blocked, set `movedir = None`.
 ///
 /// Panics (via `i_error!`) if `actor->target` is null.
 ///
@@ -435,98 +404,85 @@ pub unsafe extern "C" fn P_TryWalk(actor: *mut mobj_t) -> Boolean {
 /// `actor` must be non-null with a valid, non-null `target`. Called from C.
 #[no_mangle]
 pub unsafe extern "C" fn P_NewChaseDir(actor: *mut mobj_t) {
-    let mut d: [dirtype_t; 3] = [DI_EAST; 3];
-    let mut tdir: c_int;
-
     if (*actor).target.is_null() {
         i_error!("P_NewChaseDir: called with no target");
     }
-    let olddir: dirtype_t = (*actor).movedir as dirtype_t;
-    let turnaround: dirtype_t = opposite[olddir as usize];
+    let olddir = (*actor).movedir;
+    let turnaround = olddir.map(Direction::opposite);
     let deltax: fixed_t = (*(*actor).target).x - (*actor).x;
     let deltay: fixed_t = (*(*actor).target).y - (*actor).y;
-    if deltax > 10 as c_int * FRACUNIT {
-        d[1 as c_int as usize] = DI_EAST;
-    } else if deltax < -10 as c_int * FRACUNIT {
-        d[1 as c_int as usize] = DI_WEST;
+
+    let xdir = if deltax > 10 * FRACUNIT {
+        Some(Direction::East)
+    } else if deltax < -10 * FRACUNIT {
+        Some(Direction::West)
     } else {
-        d[1 as c_int as usize] = DI_NODIR;
-    }
-    if deltay < -10 as c_int * FRACUNIT {
-        d[2 as c_int as usize] = DI_SOUTH;
-    } else if deltay > 10 as c_int * FRACUNIT {
-        d[2 as c_int as usize] = DI_NORTH;
+        None
+    };
+    let ydir = if deltay < -10 * FRACUNIT {
+        Some(Direction::South)
+    } else if deltay > 10 * FRACUNIT {
+        Some(Direction::North)
     } else {
-        d[2 as c_int as usize] = DI_NODIR;
-    }
-    if d[1 as c_int as usize] as c_uint != DI_NODIR as c_int as c_uint
-        && d[2 as c_int as usize] as c_uint != DI_NODIR as c_int as c_uint
-    {
-        (*actor).movedir = diags[((((deltay < 0 as c_int) as c_int) << 1 as c_int)
-            + (deltax > 0 as c_int) as c_int) as usize] as c_int;
-        if (*actor).movedir != turnaround as c_int && P_TryWalk(actor).is_truthy() {
+        None
+    };
+
+    // Try the direct route.
+    if xdir.is_some() && ydir.is_some() {
+        (*actor).movedir = Some(match (deltay < 0, deltax > 0) {
+            (false, false) => Direction::Northwest,
+            (false, true) => Direction::Northeast,
+            (true, false) => Direction::Southwest,
+            (true, true) => Direction::Southeast,
+        });
+        if (*actor).movedir != turnaround && P_TryWalk(actor).is_truthy() {
             return;
         }
     }
-    if P_Random() > 200 as c_int || (deltay as c_int).abs() > (deltax as c_int).abs() {
-        tdir = d[1 as c_int as usize] as c_int;
-        d[1 as c_int as usize] = d[2 as c_int as usize];
-        d[2 as c_int as usize] = tdir as dirtype_t;
+
+    // Try the other directions.
+    let mut dirs = [xdir, ydir];
+    if P_Random() > 200 || deltay.abs() > deltax.abs() {
+        dirs.swap(0, 1);
     }
-    if d[1 as c_int as usize] as c_uint == turnaround as c_uint {
-        d[1 as c_int as usize] = DI_NODIR;
-    }
-    if d[2 as c_int as usize] as c_uint == turnaround as c_uint {
-        d[2 as c_int as usize] = DI_NODIR;
-    }
-    if d[1 as c_int as usize] as c_uint != DI_NODIR as c_int as c_uint {
-        (*actor).movedir = d[1 as c_int as usize] as c_int;
-        if P_TryWalk(actor).is_truthy() {
-            return;
-        }
-    }
-    if d[2 as c_int as usize] as c_uint != DI_NODIR as c_int as c_uint {
-        (*actor).movedir = d[2 as c_int as usize] as c_int;
-        if P_TryWalk(actor).is_truthy() {
-            return;
-        }
-    }
-    if olddir as c_uint != DI_NODIR as c_int as c_uint {
-        (*actor).movedir = olddir as c_int;
-        if P_TryWalk(actor).is_truthy() {
-            return;
-        }
-    }
-    if P_Random() & 1 as c_int != 0 {
-        tdir = DI_EAST as c_int;
-        while tdir <= DI_SOUTHEAST as c_int {
-            if tdir != turnaround as c_int {
-                (*actor).movedir = tdir;
-                if P_TryWalk(actor).is_truthy() {
-                    return;
-                }
+    for dir in dirs {
+        if dir.is_some() && dir != turnaround {
+            (*actor).movedir = dir;
+            if P_TryWalk(actor).is_truthy() {
+                return;
             }
-            tdir += 1;
-        }
-    } else {
-        tdir = DI_SOUTHEAST as c_int;
-        while tdir != DI_EAST as c_int - 1 as c_int {
-            if tdir != turnaround as c_int {
-                (*actor).movedir = tdir;
-                if P_TryWalk(actor).is_truthy() {
-                    return;
-                }
-            }
-            tdir -= 1;
         }
     }
-    if turnaround as c_uint != DI_NODIR as c_int as c_uint {
-        (*actor).movedir = turnaround as c_int;
+
+    // There is no direct path to the player, so pick another direction.
+    if olddir.is_some() {
+        (*actor).movedir = olddir;
         if P_TryWalk(actor).is_truthy() {
             return;
         }
     }
-    (*actor).movedir = DI_NODIR as c_int;
+
+    // Randomly choose the search direction.
+    let forward = P_Random() & 1 != 0;
+    for i in 0..8 {
+        let dir = Some(Direction::ALL[if forward { i } else { 7 - i }]);
+        if dir != turnaround {
+            (*actor).movedir = dir;
+            if P_TryWalk(actor).is_truthy() {
+                return;
+            }
+        }
+    }
+
+    if turnaround.is_some() {
+        (*actor).movedir = turnaround;
+        if P_TryWalk(actor).is_truthy() {
+            return;
+        }
+    }
+
+    // It cannot move.
+    (*actor).movedir = None;
 }
 /// Scans active players to find a visible target for `actor`; returns `TRUE` if one is found.
 ///
@@ -597,7 +553,7 @@ pub unsafe extern "C" fn P_LookForPlayers(actor: *mut mobj_t, allaround: Boolean
 /// Calls `A_Fall` to make the corpse non-solid, then scans all thinkers; if any other
 /// Keen of the same type is still alive the function returns early. When the last Keen
 /// dies it synthesises a `line_t` with `tag = 666` and calls `EV_DoDoor` with
-/// `vld_open` to open the tagged door, allowing exit from the secret level.
+/// `DoorKind::Open` to open the tagged door, allowing exit from the secret level.
 ///
 /// # Safety
 ///
@@ -644,7 +600,7 @@ pub unsafe extern "C" fn A_KeenDie(mo: *mut mobj_t) {
         th = (*th).next;
     }
     junk.tag = 666 as c_short;
-    EV_DoDoor(&mut junk as *mut line_t, vld_open);
+    EV_DoDoor(&mut junk as *mut line_t, DoorKind::Open);
 }
 /// State-machine action: monster idle look, waiting to spot a player.
 ///
@@ -725,11 +681,11 @@ pub unsafe extern "C" fn A_Chase(actor: *mut mobj_t) {
             (*actor).threshold -= 1;
         }
     }
-    if (*actor).movedir < 8 as c_int {
+    if let Some(dir) = (*actor).movedir {
         (*actor).angle &= ((7 as c_int) << 29 as c_int) as angle_t;
         delta = (*actor)
             .angle
-            .wrapping_sub(((*actor).movedir << 29 as c_int) as angle_t) as c_int;
+            .wrapping_sub(((dir as c_int) << 29) as angle_t) as c_int;
         if delta > 0 as c_int {
             (*actor).angle = (*actor).angle.wrapping_sub((ANG90 / 2) as angle_t);
         } else if delta < 0 as c_int {
@@ -745,7 +701,7 @@ pub unsafe extern "C" fn A_Chase(actor: *mut mobj_t) {
     }
     if (*actor).flags & MF_JUSTATTACKED as c_int != 0 {
         (*actor).flags &= !(MF_JUSTATTACKED as c_int);
-        if gameskill as c_int != sk_nightmare as c_int && fastparm == 0 {
+        if gameskill != Some(Skill::Nightmare) && fastparm == 0 {
             P_NewChaseDir(actor);
         }
         return;
@@ -758,9 +714,7 @@ pub unsafe extern "C" fn A_Chase(actor: *mut mobj_t) {
         return;
     }
     if (*(*actor).info).missilestate != 0
-        && !((gameskill as c_int) < sk_nightmare as c_int
-            && fastparm == 0
-            && (*actor).movecount != 0)
+        && !(gameskill != Some(Skill::Nightmare) && fastparm == 0 && (*actor).movecount != 0)
         && P_CheckMissileRange(actor).is_truthy()
     {
         P_SetMobjState(actor, (*(*actor).info).missilestate as statenum_t);
@@ -1275,11 +1229,9 @@ pub unsafe extern "C" fn A_VileChase(actor: *mut mobj_t) {
 
     let temp: *mut mobj_t;
 
-    if (*actor).movedir != DI_NODIR as c_int {
-        viletryx =
-            (*actor).x + (*(*actor).info).speed as fixed_t * xspeed[(*actor).movedir as usize];
-        viletryy =
-            (*actor).y + (*(*actor).info).speed as fixed_t * yspeed[(*actor).movedir as usize];
+    if let Some(dir) = (*actor).movedir {
+        viletryx = (*actor).x + (*(*actor).info).speed as fixed_t * xspeed[dir as usize];
+        viletryy = (*actor).y + (*(*actor).info).speed as fixed_t * yspeed[dir as usize];
         xl = (viletryx as c_int - bmaporgx as c_int - 32 as c_int * FRACUNIT * 2 as c_int)
             >> MAPBLOCKSHIFT;
         xh = (viletryx as c_int - bmaporgx as c_int + 32 as c_int * FRACUNIT * 2 as c_int)
@@ -1718,8 +1670,8 @@ pub unsafe extern "C" fn A_Explode(thingy: *mut mobj_t) {
 }
 /// Determines whether the death of a monster of type `motype` should trigger episode-end effects.
 ///
-/// Pre-v1.9 (before `exe_ultimate`): only triggers on map 8; Barons on episodes 2+ are ignored.
-/// `exe_ultimate` and later: episode-specific logic introduced with Ultimate Doom episode 4 support:
+/// Pre-v1.9 (before `GameVersion::Ultimate`): only triggers on map 8; Barons on episodes 2+ are ignored.
+/// `GameVersion::Ultimate` and later: episode-specific logic introduced with Ultimate Doom episode 4 support:
 /// - Ep 1 map 8: Barons.
 /// - Ep 2 map 8: Cyberdemon.
 /// - Ep 3 map 8: Spider Mastermind.
@@ -1730,7 +1682,7 @@ pub unsafe extern "C" fn A_Explode(thingy: *mut mobj_t) {
 ///
 /// Reads `gameversion`, `gameepisode`, and `gamemap` globals which must be initialised.
 unsafe extern "C" fn CheckBossEnd(motype: MobjType) -> Boolean {
-    if (gameversion as c_uint) < exe_ultimate as c_int as c_uint {
+    if gameversion < GameVersion::Ultimate {
         if gamemap != 8 as c_int {
             return Boolean::FALSE;
         }
@@ -1754,7 +1706,7 @@ unsafe extern "C" fn CheckBossEnd(motype: MobjType) -> Boolean {
 /// Triggers map-special effects when a boss monster dies (if all bosses of the same type are dead).
 ///
 /// Dispatch logic:
-/// - Doom II (`commercial`), map 7: Mancubus death lowers floor tag 666;
+/// - Doom II (`GameMode::Commercial`), map 7: Mancubus death lowers floor tag 666;
 ///   Arachnotron death raises floor tag 667.
 /// - Doom I episodes: calls `CheckBossEnd`; on success triggers `EV_DoFloor`/`EV_DoDoor`
 ///   with a synthetic `line_t` (tag 666) or falls through to `G_ExitLevel`.
@@ -1787,7 +1739,7 @@ pub unsafe extern "C" fn A_BossDeath(mo: *mut mobj_t) {
         specialdata: std::ptr::null_mut::<c_void>(),
     };
     let _i: c_int = 0;
-    if gamemode as c_uint == commercial as c_int as c_uint {
+    if gamemode == GameMode::Commercial {
         if gamemap != 7 as c_int {
             return;
         }
@@ -1824,16 +1776,16 @@ pub unsafe extern "C" fn A_BossDeath(mo: *mut mobj_t) {
         }
         th = (*th).next;
     }
-    if gamemode as c_uint == commercial as c_int as c_uint {
+    if gamemode == GameMode::Commercial {
         if gamemap == 7 as c_int {
             if (*mo).type_ == MobjType::Fatso {
                 junk.tag = 666 as c_short;
-                EV_DoFloor(&mut junk as *mut line_t, lowerFloorToLowest);
+                EV_DoFloor(&mut junk as *mut line_t, FloorKind::LowerFloorToLowest);
                 return;
             }
             if (*mo).type_ == MobjType::Baby {
                 junk.tag = 667 as c_short;
-                EV_DoFloor(&mut junk as *mut line_t, raiseToTexture);
+                EV_DoFloor(&mut junk as *mut line_t, FloorKind::RaiseToTexture);
                 return;
             }
         }
@@ -1841,18 +1793,18 @@ pub unsafe extern "C" fn A_BossDeath(mo: *mut mobj_t) {
         match gameepisode {
             1 => {
                 junk.tag = 666 as c_short;
-                EV_DoFloor(&mut junk as *mut line_t, lowerFloorToLowest);
+                EV_DoFloor(&mut junk as *mut line_t, FloorKind::LowerFloorToLowest);
                 return;
             }
             4 => match gamemap {
                 6 => {
                     junk.tag = 666 as c_short;
-                    EV_DoDoor(&mut junk as *mut line_t, vld_blazeOpen);
+                    EV_DoDoor(&mut junk as *mut line_t, DoorKind::BlazeOpen);
                     return;
                 }
                 8 => {
                     junk.tag = 666 as c_short;
-                    EV_DoFloor(&mut junk as *mut line_t, lowerFloorToLowest);
+                    EV_DoFloor(&mut junk as *mut line_t, FloorKind::LowerFloorToLowest);
                     return;
                 }
                 _ => {}
@@ -2059,7 +2011,7 @@ pub unsafe extern "C" fn A_BrainDie(_mo: *mut mobj_t) {
 pub unsafe extern "C" fn A_BrainSpit(mo: *mut mobj_t) {
     static mut easy: c_int = 0 as c_int;
     easy ^= 1 as c_int;
-    if gameskill as c_int <= sk_easy as c_int && easy == 0 {
+    if gameskill <= Some(Skill::Easy) && easy == 0 {
         return;
     }
     let targ: *mut mobj_t = braintargets[braintargeton as usize];
@@ -2148,7 +2100,7 @@ pub unsafe extern "C" fn A_SpawnFly(mo: *mut mobj_t) {
 #[no_mangle]
 pub unsafe extern "C" fn A_PlayerScream(mo: *mut mobj_t) {
     let mut sound: c_int = Sfx::Pldeth as c_int;
-    if gamemode as c_uint == commercial as c_int as c_uint && (*mo).health < -50 as c_int {
+    if gamemode == GameMode::Commercial && (*mo).health < -50 as c_int {
         sound = Sfx::Pdiehi as c_int;
     }
     S_StartSound(mo as *mut c_void, sound);

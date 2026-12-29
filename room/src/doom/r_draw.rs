@@ -10,7 +10,7 @@ use std::ffi::{c_char, c_int, c_void};
 use std::ptr;
 
 use crate::doom::c_ffi::{FUZZOFF, FUZZTABLE, SBARHEIGHT};
-use crate::doom::d_mode::commercial;
+use crate::doom::d_mode::GameMode;
 use crate::doom::doomstat::gamemode;
 use crate::doom::i_video::{SCREENHEIGHT, SCREENWIDTH};
 use crate::doom::m_fixed::FRACBITS;
@@ -784,7 +784,7 @@ pub extern "C" fn R_FillBackScreen() {
             ) as *mut u8;
         }
 
-        let name = if gamemode == commercial {
+        let name = if gamemode == GameMode::Commercial {
             c"GRNROCK".as_ptr()
         } else {
             c"FLOOR7_2".as_ptr()

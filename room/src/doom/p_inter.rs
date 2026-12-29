@@ -7,7 +7,7 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
-use crate::doom::d_mode::{commercial, exe_chex, sk_baby, sk_nightmare};
+use crate::doom::d_mode::{GameMode, GameVersion, Skill};
 use crate::doom::d_player::{Ammo, Card, PlayerState, Power, Weapon, NUMAMMO};
 use crate::doom::p_mobj::ONFLOORZ;
 use crate::doom::sounds::Sfx;
@@ -244,7 +244,7 @@ pub static mut clipammo: [c_int; NUMAMMO] = [10, 4, 20, 1];
 ///
 /// `num` is a multiplier applied to `clipammo[ammo]`.  A value of `0`
 /// gives half a clip (used when picking up a dropped weapon).  On skill
-/// levels `sk_baby` and `sk_nightmare` the final count is doubled.
+/// levels `Skill::Baby` and `Skill::Nightmare` the final count is doubled.
 ///
 /// Returns `1` if any ammo was actually added; `0` if the player was
 /// already at maximum.  As a side-effect,
@@ -274,7 +274,7 @@ unsafe fn p_give_ammo(player: &mut PlayerT, ammo: Ammo, mut num: c_int) -> c_int
     } else {
         num = clipammo[idx] / 2;
     }
-    if gameskill == sk_baby || gameskill == sk_nightmare {
+    if gameskill == Some(Skill::Baby) || gameskill == Some(Skill::Nightmare) {
         num <<= 1;
     }
     let oldammo = player.ammo[idx];
@@ -628,7 +628,7 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
             sound = Sfx::Getpow as c_int;
         }
         SPR_MEGA => {
-            if gamemode != commercial {
+            if gamemode != GameMode::Commercial {
                 return;
             }
             player.health = megasphere_health;
@@ -989,7 +989,7 @@ pub unsafe extern "C" fn P_KillMobj(source: *mut mobj_t, target: *mut mobj_t) {
         (*target).tics = 1;
     }
 
-    if gameversion == exe_chex {
+    if gameversion == GameVersion::Chex {
         return;
     }
 
@@ -1018,7 +1018,7 @@ pub unsafe extern "C" fn P_KillMobj(source: *mut mobj_t, target: *mut mobj_t) {
 /// the same for hitscan and melee attacks.
 ///
 /// Behavior summary:
-/// - On skill `sk_baby`, player damage is halved.
+/// - On skill `Skill::Baby`, player damage is halved.
 /// - Knockback thrust is applied unless the source is using the chainsaw or
 ///   the target has `MF_NOCLIP`.  A random forward-fall is possible when the
 ///   target is damaged from below and has low remaining health.
@@ -1057,7 +1057,7 @@ pub unsafe extern "C" fn P_DamageMobj(
     }
 
     let player = (*target).player;
-    if !player.is_null() && gameskill == sk_baby {
+    if !player.is_null() && gameskill == Some(Skill::Baby) {
         damage >>= 1;
     }
 
@@ -1198,8 +1198,8 @@ mod tests {
         assert_eq!(ANGLETOFINESHIFT, 19);
         assert_eq!(BASETHRESHOLD, 100);
         assert_eq!(CF_GODMODE, 2);
-        assert_eq!(sk_baby, 0);
-        assert_eq!(sk_nightmare, 4);
+        assert_eq!(Skill::Baby as c_int, 0);
+        assert_eq!(Skill::Nightmare as c_int, 4);
         assert_eq!(INVULNTICS, 1050);
         assert_eq!(INVISTICS, 2100);
         assert_eq!(INFRATICS, 4200);
@@ -1208,8 +1208,8 @@ mod tests {
         assert_eq!(MF_COUNTITEM, 0x00800000);
         assert_eq!(MF_SHOOTABLE, 4);
         assert_eq!(MF_SKULLFLY, 0x01000000);
-        assert_eq!(exe_chex, 9);
-        assert_eq!(commercial, 2);
+        assert_eq!(GameVersion::Chex as c_int, 9);
+        assert_eq!(GameMode::Commercial as c_int, 2);
     }
 
     #[test]

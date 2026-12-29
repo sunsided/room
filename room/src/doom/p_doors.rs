@@ -6,8 +6,9 @@
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
 use crate::doom::d_player::Card;
-use crate::doom::p_floor::{result_crushed, result_pastdest};
+use crate::doom::p_floor::MoveResult;
 use crate::doom::sounds::Sfx;
+use crate::types::c_enum;
 use std::ffi::{c_char, c_void};
 use std::os::raw::c_int;
 
@@ -29,25 +30,27 @@ pub(crate) const VDOORSPEED: fixed_t = FRACUNIT * 2;
 /// Number of tics a normal door waits at the top before closing (`VDOORWAIT` in C).
 pub(crate) const VDOORWAIT: c_int = 150;
 
-// vldoor_e enum values
-/// Normal raise-and-wait door: opens, waits `VDOORWAIT` tics, then closes.
-pub(crate) const vld_normal: c_int = 0;
-/// Door that closes immediately, waits 30 seconds, then opens permanently.
-pub(crate) const vld_close30ThenOpen: c_int = 1;
-/// Door that closes and stays closed (no re-open).
-pub(crate) const vld_close: c_int = 2;
-/// Door that opens and stays open (no auto-close).
-pub(crate) const vld_open: c_int = 3;
-/// Door that starts waiting and raises after 5 minutes.
-const vld_raiseIn5Mins: c_int = 4;
-/// Fast normal door (blaze speed: `VDOORSPEED * 4`), waits then closes.
-pub(crate) const vld_blazeRaise: c_int = 5;
-/// Fast door that opens and stays open.
-pub(crate) const vld_blazeOpen: c_int = 6;
-/// Fast door that closes and stays closed.
-pub(crate) const vld_blazeClose: c_int = 7;
-
-// result_e enum values
+c_enum! {
+    /// Kinds of doors (`vldoor_e` in `p_spec.h`).
+    pub enum DoorKind {
+        /// Normal raise-and-wait door: opens, waits `VDOORWAIT` tics, then closes.
+        Normal,
+        /// Door that closes immediately, waits 30 seconds, then opens permanently.
+        Close30ThenOpen,
+        /// Door that closes and stays closed (no re-open).
+        Close,
+        /// Door that opens and stays open (no auto-close).
+        Open,
+        /// Door that starts waiting and raises after 5 minutes.
+        RaiseIn5Mins,
+        /// Fast normal door (blaze speed: `VDOORSPEED * 4`), waits then closes.
+        BlazeRaise,
+        /// Fast door that opens and stays open.
+        BlazeOpen,
+        /// Fast door that closes and stays closed.
+        BlazeClose,
+    }
+}
 
 // card indices
 
@@ -99,14 +102,14 @@ unsafe fn locked_door_message(special: c_int) -> *mut c_char {
 /// - `1` = moving up (opening)
 /// - `-1` = moving down (closing)
 /// - `0` = waiting at the top
-/// - `2` = initial wait (used by `vld_raiseIn5Mins`)
+/// - `2` = initial wait (used by `DoorKind::RaiseIn5Mins`)
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct vldoor_t {
     /// Embedded thinker header; must be the first field.
     pub thinker: thinker_t,
     /// Door type (`vld_*` constant); controls behaviour at open/close limits.
-    pub r#type: c_int,
+    pub r#type: DoorKind,
     _pad0: [u8; 4],
     /// The sector this door controls (its ceiling is the moving plane).
     pub sector: *mut sector_t,
@@ -143,7 +146,7 @@ mod layout_checks {
 /// - `0` (waiting): counts down `topcountdown`, then starts closing or re-opening.
 /// - `2` (initial wait): counts down `topcountdown`, then transitions to open.
 /// - `-1` (moving down): calls `T_MovePlane`; handles crush, fully-closed, and
-///   the `vld_close30ThenOpen` re-open delay.
+///   the `DoorKind::Close30ThenOpen` re-open delay.
 /// - `1` (moving up): calls `T_MovePlane`; parks at top or removes thinker when done.
 ///
 /// # Safety
@@ -153,7 +156,7 @@ mod layout_checks {
 /// the thinker dispatcher from `P_RunThinkers`.
 #[no_mangle]
 pub unsafe extern "C" fn T_VerticalDoor(door: *mut vldoor_t) {
-    let res: c_int;
+    let res: MoveResult;
 
     match (*door).direction {
         0 => {
@@ -161,21 +164,21 @@ pub unsafe extern "C" fn T_VerticalDoor(door: *mut vldoor_t) {
             (*door).topcountdown -= 1;
             if (*door).topcountdown == 0 {
                 match (*door).r#type {
-                    x if x == vld_blazeRaise => {
+                    DoorKind::BlazeRaise => {
                         (*door).direction = -1;
                         S_StartSound(
                             &raw mut (*(*door).sector).soundorg as *mut c_void,
                             Sfx::Bdcls as c_int,
                         );
                     }
-                    x if x == vld_normal => {
+                    DoorKind::Normal => {
                         (*door).direction = -1;
                         S_StartSound(
                             &raw mut (*(*door).sector).soundorg as *mut c_void,
                             Sfx::Dorcls as c_int,
                         );
                     }
-                    x if x == vld_close30ThenOpen => {
+                    DoorKind::Close30ThenOpen => {
                         (*door).direction = 1;
                         S_StartSound(
                             &raw mut (*(*door).sector).soundorg as *mut c_void,
@@ -191,9 +194,9 @@ pub unsafe extern "C" fn T_VerticalDoor(door: *mut vldoor_t) {
             (*door).topcountdown -= 1;
             if (*door).topcountdown == 0 {
                 match (*door).r#type {
-                    x if x == vld_raiseIn5Mins => {
+                    DoorKind::RaiseIn5Mins => {
                         (*door).direction = 1;
-                        (*door).r#type = vld_normal;
+                        (*door).r#type = DoorKind::Normal;
                         S_StartSound(
                             &raw mut (*(*door).sector).soundorg as *mut c_void,
                             Sfx::Doropn as c_int,
@@ -213,9 +216,9 @@ pub unsafe extern "C" fn T_VerticalDoor(door: *mut vldoor_t) {
                 1,
                 -1,
             );
-            if res == result_pastdest {
+            if res == MoveResult::PastDest {
                 match (*door).r#type {
-                    x if x == vld_blazeRaise || x == vld_blazeClose => {
+                    DoorKind::BlazeRaise | DoorKind::BlazeClose => {
                         (*(*door).sector).specialdata = std::ptr::null_mut();
                         P_RemoveThinker(&mut (*door).thinker);
                         S_StartSound(
@@ -223,19 +226,19 @@ pub unsafe extern "C" fn T_VerticalDoor(door: *mut vldoor_t) {
                             Sfx::Bdcls as c_int,
                         );
                     }
-                    x if x == vld_normal || x == vld_close => {
+                    DoorKind::Normal | DoorKind::Close => {
                         (*(*door).sector).specialdata = std::ptr::null_mut();
                         P_RemoveThinker(&mut (*door).thinker);
                     }
-                    x if x == vld_close30ThenOpen => {
+                    DoorKind::Close30ThenOpen => {
                         (*door).direction = 0;
                         (*door).topcountdown = TICRATE * 30;
                     }
                     _ => {}
                 }
-            } else if res == result_crushed {
+            } else if res == MoveResult::Crushed {
                 match (*door).r#type {
-                    x if x == vld_blazeClose || x == vld_close => {
+                    DoorKind::BlazeClose | DoorKind::Close => {
                         // DO NOT GO BACK UP!
                     }
                     _ => {
@@ -251,13 +254,13 @@ pub unsafe extern "C" fn T_VerticalDoor(door: *mut vldoor_t) {
         1 => {
             // UP
             res = T_MovePlane((*door).sector, (*door).speed, (*door).topheight, 0, 1, 1);
-            if res == result_pastdest {
+            if res == MoveResult::PastDest {
                 match (*door).r#type {
-                    x if x == vld_blazeRaise || x == vld_normal => {
+                    DoorKind::BlazeRaise | DoorKind::Normal => {
                         (*door).direction = 0;
                         (*door).topcountdown = (*door).topwait;
                     }
-                    x if x == vld_close30ThenOpen || x == vld_blazeOpen || x == vld_open => {
+                    DoorKind::Close30ThenOpen | DoorKind::BlazeOpen | DoorKind::Open => {
                         (*(*door).sector).specialdata = std::ptr::null_mut();
                         P_RemoveThinker(&mut (*door).thinker);
                     }
@@ -284,7 +287,7 @@ pub unsafe extern "C" fn T_VerticalDoor(door: *mut vldoor_t) {
 #[no_mangle]
 pub unsafe extern "C" fn EV_DoLockedDoor(
     line: *mut line_t,
-    r#type: c_int,
+    r#type: DoorKind,
     thing: *mut mobj_t,
 ) -> c_int {
     let Some(p) = (*thing).player.as_mut() else {
@@ -332,7 +335,7 @@ pub unsafe extern "C" fn EV_DoLockedDoor(
 /// `line` must be a valid non-null pointer for the current map; the global
 /// `sectors` array must be initialised.
 #[no_mangle]
-pub unsafe extern "C" fn EV_DoDoor(line: *mut line_t, r#type: c_int) -> c_int {
+pub unsafe extern "C" fn EV_DoDoor(line: *mut line_t, r#type: DoorKind) -> c_int {
     let mut secnum: c_int = -1;
     let mut rtn: c_int = 0;
 
@@ -365,7 +368,7 @@ pub unsafe extern "C" fn EV_DoDoor(line: *mut line_t, r#type: c_int) -> c_int {
         (*door).speed = VDOORSPEED;
 
         match r#type {
-            x if x == vld_blazeClose => {
+            DoorKind::BlazeClose => {
                 (*door).topheight = P_FindLowestCeilingSurrounding(sec);
                 (*door).topheight -= 4 * FRACUNIT;
                 (*door).direction = -1;
@@ -375,7 +378,7 @@ pub unsafe extern "C" fn EV_DoDoor(line: *mut line_t, r#type: c_int) -> c_int {
                     Sfx::Bdcls as c_int,
                 );
             }
-            x if x == vld_close => {
+            DoorKind::Close => {
                 (*door).topheight = P_FindLowestCeilingSurrounding(sec);
                 (*door).topheight -= 4 * FRACUNIT;
                 (*door).direction = -1;
@@ -384,7 +387,7 @@ pub unsafe extern "C" fn EV_DoDoor(line: *mut line_t, r#type: c_int) -> c_int {
                     Sfx::Dorcls as c_int,
                 );
             }
-            x if x == vld_close30ThenOpen => {
+            DoorKind::Close30ThenOpen => {
                 (*door).topheight = (*sec).ceilingheight;
                 (*door).direction = -1;
                 S_StartSound(
@@ -392,7 +395,7 @@ pub unsafe extern "C" fn EV_DoDoor(line: *mut line_t, r#type: c_int) -> c_int {
                     Sfx::Dorcls as c_int,
                 );
             }
-            x if x == vld_blazeRaise || x == vld_blazeOpen => {
+            DoorKind::BlazeRaise | DoorKind::BlazeOpen => {
                 (*door).direction = 1;
                 (*door).topheight = P_FindLowestCeilingSurrounding(sec);
                 (*door).topheight -= 4 * FRACUNIT;
@@ -404,7 +407,7 @@ pub unsafe extern "C" fn EV_DoDoor(line: *mut line_t, r#type: c_int) -> c_int {
                     );
                 }
             }
-            x if x == vld_normal || x == vld_open => {
+            DoorKind::Normal | DoorKind::Open => {
                 (*door).direction = 1;
                 (*door).topheight = P_FindLowestCeilingSurrounding(sec);
                 (*door).topheight -= 4 * FRACUNIT;
@@ -552,23 +555,23 @@ pub unsafe extern "C" fn EV_VerticalDoor(line: *mut line_t, thing: *mut mobj_t) 
     (*door).topwait = VDOORWAIT;
 
     match (*line).special as c_int {
-        1 | 26 | 27 | 28 => {
-            (*door).r#type = vld_normal;
-        }
         31..=34 => {
-            (*door).r#type = vld_open;
+            (*door).r#type = DoorKind::Open;
             (*line).special = 0;
         }
         117 => {
-            (*door).r#type = vld_blazeRaise;
+            (*door).r#type = DoorKind::BlazeRaise;
             (*door).speed = VDOORSPEED * 4;
         }
         118 => {
-            (*door).r#type = vld_blazeOpen;
+            (*door).r#type = DoorKind::BlazeOpen;
             (*line).special = 0;
             (*door).speed = VDOORSPEED * 4;
         }
-        _ => {}
+        // 1, 26, 27, 28
+        _ => {
+            (*door).r#type = DoorKind::Normal;
+        }
     }
 
     // find the top and bottom of the movement range
@@ -579,7 +582,7 @@ pub unsafe extern "C" fn EV_VerticalDoor(line: *mut line_t, thing: *mut mobj_t) 
 /// Spawn a door thinker that closes `sec` after 30 seconds.
 ///
 /// The door starts in direction `0` (waiting) with `topcountdown = 30 * TICRATE`.
-/// After the countdown it begins closing as a `vld_normal` door.
+/// After the countdown it begins closing as a `DoorKind::Normal` door.
 ///
 /// # Safety
 ///
@@ -603,12 +606,12 @@ pub unsafe extern "C" fn P_SpawnDoorCloseIn30(sec: *mut sector_t) {
     >(T_VerticalDoor));
     (*door).sector = sec;
     (*door).direction = 0;
-    (*door).r#type = vld_normal;
+    (*door).r#type = DoorKind::Normal;
     (*door).speed = VDOORSPEED;
     (*door).topcountdown = 30 * TICRATE;
 }
 
-/// Spawn a door thinker that opens `sec` after 5 minutes (`vld_raiseIn5Mins`).
+/// Spawn a door thinker that opens `sec` after 5 minutes (`DoorKind::RaiseIn5Mins`).
 ///
 /// The door starts in direction `2` (initial wait) with
 /// `topcountdown = 5 * 60 * TICRATE`. `_secnum` is accepted for C ABI
@@ -637,7 +640,7 @@ pub unsafe extern "C" fn P_SpawnDoorRaiseIn5Mins(sec: *mut sector_t, _secnum: c_
     >(T_VerticalDoor));
     (*door).sector = sec;
     (*door).direction = 2;
-    (*door).r#type = vld_raiseIn5Mins;
+    (*door).r#type = DoorKind::RaiseIn5Mins;
     (*door).speed = VDOORSPEED;
     (*door).topheight = P_FindLowestCeilingSurrounding(sec);
     (*door).topheight -= 4 * FRACUNIT;

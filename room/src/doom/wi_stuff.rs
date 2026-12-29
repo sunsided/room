@@ -27,6 +27,7 @@
     clippy::manual_c_str_literals
 )]
 
+use crate::doom::d_mode::GameMode;
 use crate::doom::sounds::Sfx;
 use std::cell::UnsafeCell;
 use std::ffi::{c_char, c_int};
@@ -34,7 +35,6 @@ use std::ptr;
 
 use crate::c_write;
 use crate::doom::d_event::event_t;
-use crate::doom::d_mode;
 use crate::doom::d_player::MAXPLAYERS;
 use crate::doom::doomstat::gamemode;
 use crate::doom::g_game::{deathmatch, netgame, playeringame, players, G_WorldDone};
@@ -751,7 +751,7 @@ pub unsafe extern "C" fn WI_Responder(_ev: *mut event_t) -> c_int {
 unsafe fn WI_drawLF() {
     let mut y = WI_TITLEY;
 
-    if gamemode != d_mode::commercial || (*wbs).last < NUMCMAPS {
+    if gamemode != GameMode::Commercial || (*wbs).last < NUMCMAPS {
         V_DrawPatch(
             (SCREENWIDTH - SHORT((*(*lnames.offset((*wbs).last as isize))).width) as c_int) / 2,
             y,
@@ -872,7 +872,7 @@ unsafe fn WI_drawOnLnode(n: c_int, c: *mut *mut patch_t) {
 /// has been initialised (typically by `WI_initVariables`) and that no other
 /// code is concurrently reading the animation tables.
 unsafe fn WI_initAnimatedBack() {
-    if gamemode == d_mode::commercial {
+    if gamemode == GameMode::Commercial {
         return;
     }
     if (*wbs).epsd > 2 {
@@ -908,7 +908,7 @@ unsafe fn WI_initAnimatedBack() {
 /// animation-state tables via `anim_state_ptr`. Caller must ensure `wbs`
 /// is valid and the animation state was initialised by `WI_initAnimatedBack`.
 unsafe fn WI_updateAnimatedBack() {
-    if gamemode == d_mode::commercial {
+    if gamemode == GameMode::Commercial {
         return;
     }
     if (*wbs).epsd > 2 {
@@ -966,7 +966,7 @@ unsafe fn WI_updateAnimatedBack() {
 /// reference. Caller must ensure `wbs` is valid and animations have been
 /// initialised by `WI_initAnimatedBack`.
 unsafe fn WI_drawAnimatedBack() {
-    if gamemode == d_mode::commercial {
+    if gamemode == GameMode::Commercial {
         return;
     }
     if (*wbs).epsd > 2 {
@@ -1177,7 +1177,7 @@ unsafe fn WI_drawShowNextLoc() {
     WI_slamBackground();
     WI_drawAnimatedBack();
 
-    if gamemode != d_mode::commercial {
+    if gamemode != GameMode::Commercial {
         if (*wbs).epsd > 2 {
             WI_drawEL();
             return;
@@ -1205,7 +1205,7 @@ unsafe fn WI_drawShowNextLoc() {
         }
     }
 
-    if gamemode != d_mode::commercial || (*wbs).next != 30 {
+    if gamemode != GameMode::Commercial || (*wbs).next != 30 {
         WI_drawEL();
     }
 }
@@ -1346,7 +1346,7 @@ unsafe fn WI_updateDeathmatchStats() {
     } else if dm_state == 4 {
         if acceleratestage != 0 {
             S_StartSound(ptr::null_mut(), Sfx::Slop as c_int);
-            if gamemode == d_mode::commercial {
+            if gamemode == GameMode::Commercial {
                 WI_initNoState();
             } else {
                 WI_initShowNextLoc();
@@ -1574,7 +1574,7 @@ unsafe fn WI_updateNetgameStats() {
     } else if ng_state == 10 {
         if acceleratestage != 0 {
             S_StartSound(ptr::null_mut(), Sfx::Sgcock as c_int);
-            if gamemode == d_mode::commercial {
+            if gamemode == GameMode::Commercial {
                 WI_initNoState();
             } else {
                 WI_initShowNextLoc();
@@ -1759,7 +1759,7 @@ unsafe fn WI_updateStats() {
     } else if sp_state == 10 {
         if acceleratestage != 0 {
             S_StartSound(ptr::null_mut(), Sfx::Sgcock as c_int);
-            if gamemode == d_mode::commercial {
+            if gamemode == GameMode::Commercial {
                 WI_initNoState();
             } else {
                 WI_initShowNextLoc();
@@ -1869,7 +1869,7 @@ pub unsafe extern "C" fn WI_Ticker() {
     bcnt += 1;
 
     if bcnt == 1 {
-        if gamemode == d_mode::commercial {
+        if gamemode == GameMode::Commercial {
             S_ChangeMusic(Mus::Dm2int as c_int, 1);
         } else {
             S_ChangeMusic(Mus::Inter as c_int, 1);
@@ -1923,7 +1923,7 @@ type LoadCallback = unsafe extern "C" fn(*mut c_char, *mut *mut patch_t);
 unsafe fn WI_loadUnloadData(callback: LoadCallback) {
     let mut name: [c_char; 9] = [0; 9];
 
-    if gamemode == d_mode::commercial {
+    if gamemode == GameMode::Commercial {
         for i in 0..NUMCMAPS {
             c_write!(name, "CWILV{:02}", i);
             callback(name.as_mut_ptr(), lnames.offset(i as isize));
@@ -1995,7 +1995,7 @@ unsafe fn WI_loadUnloadData(callback: LoadCallback) {
         callback(name.as_mut_ptr(), &mut bp[i]);
     }
 
-    if gamemode == d_mode::commercial || (gamemode == d_mode::retail && (*wbs).epsd == 3) {
+    if gamemode == GameMode::Commercial || (gamemode == GameMode::Retail && (*wbs).epsd == 3) {
         M_StringCopy(
             name.as_mut_ptr(),
             c"INTERPIC".as_ptr().cast_mut(),
@@ -2034,7 +2034,7 @@ unsafe extern "C" fn WI_loadCallback(name: *mut c_char, variable: *mut *mut patc
 /// `wbs` is valid (via `WI_initVariables`).
 #[no_mangle]
 pub unsafe extern "C" fn WI_loadData() {
-    if gamemode == d_mode::commercial {
+    if gamemode == GameMode::Commercial {
         NUMCMAPS = 32;
         lnames = Z_Malloc(
             (std::mem::size_of::<*mut patch_t>() * NUMCMAPS as usize) as c_int,
@@ -2155,7 +2155,7 @@ unsafe fn WI_initVariables(wbstartstruct: *mut wbstartstruct_t) {
         (*wbs).maxsecret = 1;
     }
 
-    if gamemode != d_mode::retail && (*wbs).epsd > 2 {
+    if gamemode != GameMode::Retail && (*wbs).epsd > 2 {
         (*wbs).epsd -= 3;
     }
 }

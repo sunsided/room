@@ -12,7 +12,7 @@ use crate::doom::d_player::{PlayerState, Power, Weapon};
 use crate::doom::p_mobj::VIEWHEIGHT;
 use std::ffi::c_int;
 
-use crate::doom::d_mode::{commercial, shareware};
+use crate::doom::d_mode::GameMode;
 use crate::doom::d_player::{PlayerT, CF_NOCLIP, CF_NOMOMENTUM};
 use crate::doom::doomstat::gamemode;
 use crate::doom::info::*;
@@ -327,7 +327,7 @@ pub extern "C" fn P_PlayerThink(player: *mut PlayerT) {
                 newweapon = Weapon::Chainsaw;
             }
 
-            if gamemode == commercial
+            if gamemode == GameMode::Commercial
                 && newweapon == Weapon::Shotgun
                 && (*player).weaponowned[Weapon::SuperShotgun as usize] != 0
                 && (*player).readyweapon != Weapon::SuperShotgun
@@ -339,7 +339,7 @@ pub extern "C" fn P_PlayerThink(player: *mut PlayerT) {
             {
                 // Do not go to plasma or BFG in shareware, even if cheated.
                 if (newweapon != Weapon::Plasma && newweapon != Weapon::Bfg)
-                    || gamemode != shareware
+                    || gamemode != GameMode::Shareware
                 {
                     (*player).pendingweapon = Some(newweapon);
                 }
@@ -420,7 +420,7 @@ pub extern "C" fn P_PlayerThink(player: *mut PlayerT) {
 mod tests {
     use super::*;
     use crate::doom::d_event::BT_ATTACK;
-    use crate::doom::d_mode::{commercial, registered, retail, shareware};
+    use crate::doom::d_mode::GameMode;
 
     use crate::doom::d_player::{PspdefT, NUMPOWERS};
     use crate::doom::tables::ANG270;
@@ -461,10 +461,10 @@ mod tests {
         assert_eq!(BT_ATTACK, 1);
 
         // Verify game mode enum values match d_mode.rs
-        assert_eq!(shareware, 0);
-        assert_eq!(registered, 1);
-        assert_eq!(commercial, 2);
-        assert_eq!(retail, 3);
+        assert_eq!(GameMode::Shareware as c_int, 0);
+        assert_eq!(GameMode::Registered as c_int, 1);
+        assert_eq!(GameMode::Commercial as c_int, 2);
+        assert_eq!(GameMode::Retail as c_int, 3);
 
         // Verify angle constants match tables.h
         assert_eq!(ANG90, 0x40000000);

@@ -27,7 +27,7 @@ use std::ptr;
 
 use crate::c_write;
 use crate::doom::c_ffi::{LinedefFlag, MAPBLOCKUNITS};
-use crate::doom::d_event::event_t;
+use crate::doom::d_event::{event_t, EventType};
 use crate::doom::d_player::{PlayerT, MAXPLAYERS};
 use crate::doom::g_game::{
     consoleplayer, deathmatch, gameepisode, gamemap, netgame, playeringame, players, singledemo,
@@ -1089,7 +1089,7 @@ unsafe fn AM_initVariables() {
     old_m_h = m_h;
 
     let st_notify = event_t {
-        type_: 1, // ev_keyup
+        type_: EventType::KeyUp,
         data1: AM_MSGENTERED,
         data2: 0,
         data3: 0,
@@ -1193,8 +1193,10 @@ unsafe fn AM_LevelInit() {
 #[no_mangle]
 pub unsafe extern "C" fn AM_Stop() {
     let st_notify = event_t {
-        type_: 0, // ev_keydown
-        data1: 1, // ev_keyup
+        // The C code has these two values one field too late, so the status
+        // bar never sees this message. Kept as it is.
+        type_: EventType::KeyDown,
+        data1: EventType::KeyUp as c_int,
         data2: AM_MSGEXITED,
         data3: 0,
         data4: 0,
@@ -1282,14 +1284,12 @@ pub unsafe extern "C" fn AM_Responder(ev: *mut event_t) -> c_int {
     static mut bigstate: c_int = 0;
 
     if automapactive == 0 {
-        if (*ev).type_ == 0 && (*ev).data1 == key_map_toggle {
-            // ev_keydown
+        if (*ev).type_ == EventType::KeyDown && (*ev).data1 == key_map_toggle {
             AM_Start();
             viewactive = 0;
             rc = 1;
         }
-    } else if (*ev).type_ == 0 {
-        // ev_keydown
+    } else if (*ev).type_ == EventType::KeyDown {
         rc = 1;
         let key = (*ev).data1;
 
@@ -1366,8 +1366,7 @@ pub unsafe extern "C" fn AM_Responder(ev: *mut event_t) -> c_int {
             rc = 0;
             cheating = (cheating + 1) % 3;
         }
-    } else if (*ev).type_ == 1 {
-        // ev_keyup
+    } else if (*ev).type_ == EventType::KeyUp {
         rc = 0;
         let key = (*ev).data1;
 

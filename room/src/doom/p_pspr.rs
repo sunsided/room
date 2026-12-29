@@ -18,7 +18,7 @@ use std::os::raw::c_int;
 use crate::doom::c_ffi::mobj_t;
 use crate::doom::c_ffi::{LOWERSPEED, RAISESPEED, WEAPONBOTTOM, WEAPONTOP};
 use crate::doom::d_items::weaponinfo;
-use crate::doom::d_mode::{commercial, shareware};
+use crate::doom::d_mode::GameMode;
 use crate::doom::d_player::{PlayerT, PspdefT, NUMPSPRITES};
 use crate::doom::doomstat::gamemode;
 use crate::doom::info::{self, *};
@@ -183,12 +183,12 @@ pub unsafe extern "C" fn P_CheckAmmo(player: *mut PlayerT) -> c_int {
     loop {
         if (*player).weaponowned[Weapon::Plasma as usize] != 0
             && (*player).ammo[Ammo::Cell as usize] != 0
-            && gamemode != shareware
+            && gamemode != GameMode::Shareware
         {
             (*player).pendingweapon = Some(Weapon::Plasma);
         } else if (*player).weaponowned[Weapon::SuperShotgun as usize] != 0
             && (*player).ammo[Ammo::Shell as usize] > 2
-            && gamemode == commercial
+            && gamemode == GameMode::Commercial
         {
             (*player).pendingweapon = Some(Weapon::SuperShotgun);
         } else if (*player).weaponowned[Weapon::Chaingun as usize] != 0
@@ -209,7 +209,7 @@ pub unsafe extern "C" fn P_CheckAmmo(player: *mut PlayerT) -> c_int {
             (*player).pendingweapon = Some(Weapon::Missile);
         } else if (*player).weaponowned[Weapon::Bfg as usize] != 0
             && (*player).ammo[Ammo::Cell as usize] > 40
-            && gamemode != shareware
+            && gamemode != GameMode::Shareware
         {
             (*player).pendingweapon = Some(Weapon::Bfg);
         } else {

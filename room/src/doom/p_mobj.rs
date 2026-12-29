@@ -5,7 +5,7 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
-use crate::doom::d_mode::exe_ultimate;
+use crate::doom::d_mode::{GameVersion, Skill};
 use crate::doom::d_player::PlayerState;
 
 use crate::doom::sounds::Sfx;
@@ -335,7 +335,7 @@ pub unsafe extern "C" fn P_ZMovement(mo: *mut mobj_t) {
     }
 
     if mo.z <= mo.floorz {
-        let correct_lost_soul_bounce = gameversion >= exe_ultimate;
+        let correct_lost_soul_bounce = gameversion >= GameVersion::Ultimate;
         if correct_lost_soul_bounce && mo.flags & MF_SKULLFLY != 0 {
             mo.momz = -mo.momz;
         }
@@ -512,8 +512,7 @@ pub unsafe extern "C" fn P_SpawnMobj(x: c_int, y: c_int, z: c_int, type_: MobjTy
     mobj_ref.flags = (*info).flags;
     mobj_ref.health = (*info).spawnhealth;
 
-    if gameskill != 4 {
-        // sk_nightmare = 4
+    if gameskill != Some(Skill::Nightmare) {
         mobj_ref.reactiontime = (*info).reactiontime;
     }
 
@@ -735,14 +734,11 @@ pub unsafe extern "C" fn P_SpawnMapThing(mthing: *mut mapthing_t) {
         return;
     }
 
-    let bit = if gameskill == 0 {
-        // sk_baby
-        1
-    } else if gameskill == 4 {
-        // sk_nightmare
-        4
-    } else {
-        1 << (gameskill - 1)
+    let bit = match gameskill {
+        None => 0,
+        Some(Skill::Baby) => 1,
+        Some(Skill::Nightmare) => 4,
+        Some(skill) => 1 << (skill as c_int - 1),
     };
 
     if mthing.options & bit as i16 == 0 {

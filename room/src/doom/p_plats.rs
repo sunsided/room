@@ -7,8 +7,9 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
-use crate::doom::p_floor::{result_crushed, result_pastdest};
+use crate::doom::p_floor::MoveResult;
 use crate::doom::sounds::Sfx;
+use crate::types::c_enum;
 use std::ffi::c_void;
 use std::os::raw::c_int;
 
@@ -30,8 +31,8 @@ use crate::i_error;
 /// Default platform movement speed: 1 fixed-point unit per tic.
 ///
 /// Individual platform types multiply or divide this value:
-/// `downWaitUpStay` uses `PLATSPEED * 4`, `blazeDWUS` uses `PLATSPEED * 8`,
-/// and `raiseAndChange`/`raiseToNearestAndChange` use `PLATSPEED / 2`.
+/// `PlatKind::DownWaitUpStay` uses `PLATSPEED * 4`, `PlatKind::BlazeDownWaitUpStay` uses `PLATSPEED * 8`,
+/// and `PlatKind::RaiseAndChange`/`PlatKind::RaiseToNearestAndChange` use `PLATSPEED / 2`.
 pub(crate) const PLATSPEED: fixed_t = FRACUNIT;
 
 /// Unitless platform wait count; multiplied by `TICRATE` at call sites to give
@@ -44,31 +45,37 @@ pub(crate) const PLATWAIT: c_int = 3;
 /// [`P_AddActivePlat`] calls `I_Error` and the engine aborts.
 pub const MAXPLATS: usize = 30;
 
-// result_e enum values returned by T_MovePlane.
+c_enum! {
+    /// What a lift does now (`plat_e` in `p_spec.h`).
+    pub enum PlatStatus {
+        /// Platform is moving upward toward `high`.
+        Up,
+        /// Platform is moving downward toward `low`.
+        Down,
+        /// Platform has reached a target and is counting down before reversing.
+        Waiting,
+        /// Platform has been suspended; its thinker callback is suppressed.
+        InStasis,
+    }
+}
 
-// plat_e enum values — current platform motion state.
-/// Platform is moving upward toward `high`.
-const up: c_int = 0;
-/// Platform is moving downward toward `low`.
-const down: c_int = 1;
-/// Platform has reached a target and is counting down before reversing.
-const waiting: c_int = 2;
-/// Platform has been suspended; its thinker callback is suppressed.
-const in_stasis: c_int = 3;
-
-// plattype_e enum values — platform behaviour types.
-/// Perpetually bounces between the lowest and highest surrounding floor heights.
-pub(crate) const perpetualRaise: c_int = 0;
-/// Lowers to the lowest surrounding floor, waits, then rises back and stops.
-pub(crate) const downWaitUpStay: c_int = 1;
-/// Rises by `amount` units while matching the front sidedef's floor texture,
-/// then stops.
-pub(crate) const raiseAndChange: c_int = 2;
-/// Rises to the next higher surrounding floor while matching texture, then
-/// stops.
-pub(crate) const raiseToNearestAndChange: c_int = 3;
-/// Like [`downWaitUpStay`] but at twice the speed (`PLATSPEED * 8`).
-pub(crate) const blazeDWUS: c_int = 4;
+c_enum! {
+    /// Kinds of lifts (`plattype_e` in `p_spec.h`).
+    pub enum PlatKind {
+        /// Perpetually bounces between the lowest and highest surrounding floor heights.
+        PerpetualRaise,
+        /// Lowers to the lowest surrounding floor, waits, then rises back and stops.
+        DownWaitUpStay,
+        /// Rises by `amount` units while matching the front sidedef's floor texture,
+        /// then stops.
+        RaiseAndChange,
+        /// Rises to the next higher surrounding floor while matching texture, then
+        /// stops.
+        RaiseToNearestAndChange,
+        /// Like [`PlatKind::DownWaitUpStay`] but at twice the speed (`PLATSPEED * 8`).
+        BlazeDownWaitUpStay,
+    }
+}
 
 /// Per-sector thinker for an active platform mover.
 ///
@@ -96,16 +103,16 @@ pub struct plat_t {
     pub wait: c_int,
     /// Remaining tics in the current wait period; decremented each tic.
     pub count: c_int,
-    /// Current motion state: one of `up`, `down`, `waiting`, `in_stasis`.
-    pub status: c_int,
+    /// Current motion state: one of `PlatStatus::Up`, `PlatStatus::Down`, `PlatStatus::Waiting`, `PlatStatus::InStasis`.
+    pub status: PlatStatus,
     /// Saved status used to resume after stasis.
-    pub oldstatus: c_int,
+    pub oldstatus: PlatStatus,
     /// Non-zero if the platform damages things it crushes (unused for plats).
     pub crush: c_int,
     /// Linedef tag that activated this platform.
     pub tag: c_int,
     /// Platform behaviour type (one of the `plattype_e` integer constants).
-    pub r#type: c_int,
+    pub r#type: PlatKind,
 }
 
 #[cfg(target_pointer_width = "64")]
@@ -140,20 +147,20 @@ pub static mut activeplats: [*mut plat_t; MAXPLATS] = [std::ptr::null_mut(); MAX
 ///
 /// Dispatches on `plat->status`:
 ///
-/// - **`up`**: calls `T_MovePlane` toward `high`.
-///   - If the result is `result_crushed` and `crush == 0`, resets the count,
-///     reverses direction to `down`, and plays the start sound.
-///   - If the result is `result_pastDest`, switches to `waiting`, plays the
-///     stop sound, and for one-shot types (`downWaitUpStay`, `blazeDWUS`,
-///     `raiseAndChange`, `raiseToNearestAndChange`) removes the platform.
-///   - For `raiseAndChange`/`raiseToNearestAndChange`, plays the movement
+/// - **`PlatStatus::Up`**: calls `T_MovePlane` toward `high`.
+///   - If the result is `MoveResult::Crushed` and `crush == 0`, resets the count,
+///     reverses direction to `PlatStatus::Down`, and plays the start sound.
+///   - If the result is `MoveResult::PastDest`, switches to `PlatStatus::Waiting`, plays the
+///     stop sound, and for one-shot types (`PlatKind::DownWaitUpStay`, `PlatKind::BlazeDownWaitUpStay`,
+///     `PlatKind::RaiseAndChange`, `PlatKind::RaiseToNearestAndChange`) removes the platform.
+///   - For `PlatKind::RaiseAndChange`/`PlatKind::RaiseToNearestAndChange`, plays the movement
 ///     sound every 8 tics during the rise.
-/// - **`down`**: calls `T_MovePlane` toward `low` (no crush).
-///   - On `result_pastDest`, switches to `waiting` and plays the stop sound.
-/// - **`waiting`**: decrements `count`; when it reaches 0, determines the next
+/// - **`PlatStatus::Down`**: calls `T_MovePlane` toward `low` (no crush).
+///   - On `MoveResult::PastDest`, switches to `PlatStatus::Waiting` and plays the stop sound.
+/// - **`PlatStatus::Waiting`**: decrements `count`; when it reaches 0, determines the next
 ///   direction by comparing the current floor height to `low`, plays the start
-///   sound, and transitions to `up` or `down`.
-/// - **`in_stasis`**: no-op — the thinker function is nulled by
+///   sound, and transitions to `PlatStatus::Up` or `PlatStatus::Down`.
+/// - **`PlatStatus::InStasis`**: no-op — the thinker function is nulled by
 ///   [`EV_StopPlat`] in practice, but this arm handles the edge case where it
 ///   is not.
 ///
@@ -166,7 +173,7 @@ pub static mut activeplats: [*mut plat_t; MAXPLATS] = [std::ptr::null_mut(); MAX
 #[no_mangle]
 pub unsafe extern "C" fn T_PlatRaise(plat: *mut plat_t) {
     match (*plat).status {
-        x if x == up => {
+        PlatStatus::Up => {
             let res = T_MovePlane(
                 (*plat).sector,
                 (*plat).speed,
@@ -176,7 +183,8 @@ pub unsafe extern "C" fn T_PlatRaise(plat: *mut plat_t) {
                 1,
             );
 
-            if ((*plat).r#type == raiseAndChange || (*plat).r#type == raiseToNearestAndChange)
+            if ((*plat).r#type == PlatKind::RaiseAndChange
+                || (*plat).r#type == PlatKind::RaiseToNearestAndChange)
                 && (leveltime & 7) == 0
             {
                 S_StartSound(
@@ -185,52 +193,51 @@ pub unsafe extern "C" fn T_PlatRaise(plat: *mut plat_t) {
                 );
             }
 
-            if res == result_crushed && (*plat).crush == 0 {
+            if res == MoveResult::Crushed && (*plat).crush == 0 {
                 (*plat).count = (*plat).wait;
-                (*plat).status = down;
+                (*plat).status = PlatStatus::Down;
                 S_StartSound(
                     &raw mut (*(*plat).sector).soundorg as *mut c_void,
                     Sfx::Pstart as c_int,
                 );
-            } else if res == result_pastdest {
+            } else if res == MoveResult::PastDest {
                 (*plat).count = (*plat).wait;
-                (*plat).status = waiting;
+                (*plat).status = PlatStatus::Waiting;
                 S_StartSound(
                     &raw mut (*(*plat).sector).soundorg as *mut c_void,
                     Sfx::Pstop as c_int,
                 );
 
                 match (*plat).r#type {
-                    x if x == blazeDWUS
-                        || x == downWaitUpStay
-                        || x == raiseAndChange
-                        || x == raiseToNearestAndChange =>
-                    {
+                    PlatKind::BlazeDownWaitUpStay
+                    | PlatKind::DownWaitUpStay
+                    | PlatKind::RaiseAndChange
+                    | PlatKind::RaiseToNearestAndChange => {
                         P_RemoveActivePlat(plat);
                     }
                     _ => {}
                 }
             }
         }
-        x if x == down => {
+        PlatStatus::Down => {
             let res = T_MovePlane((*plat).sector, (*plat).speed, (*plat).low, 0, 0, -1);
 
-            if res == result_pastdest {
+            if res == MoveResult::PastDest {
                 (*plat).count = (*plat).wait;
-                (*plat).status = waiting;
+                (*plat).status = PlatStatus::Waiting;
                 S_StartSound(
                     &raw mut (*(*plat).sector).soundorg as *mut c_void,
                     Sfx::Pstop as c_int,
                 );
             }
         }
-        x if x == waiting => {
+        PlatStatus::Waiting => {
             (*plat).count -= 1;
             if (*plat).count == 0 {
                 if (*(*plat).sector).floorheight == (*plat).low {
-                    (*plat).status = up;
+                    (*plat).status = PlatStatus::Up;
                 } else {
-                    (*plat).status = down;
+                    (*plat).status = PlatStatus::Down;
                 }
                 S_StartSound(
                     &raw mut (*(*plat).sector).soundorg as *mut c_void,
@@ -238,14 +245,13 @@ pub unsafe extern "C" fn T_PlatRaise(plat: *mut plat_t) {
                 );
             }
         }
-        x if x == in_stasis => {}
-        _ => {}
+        PlatStatus::InStasis => {}
     }
 }
 
 /// Activate a platform mover on every sector whose tag matches `line->tag`.
 ///
-/// For `perpetualRaise`, first reactivates any in-stasis platforms with the
+/// For `PlatKind::PerpetualRaise`, first reactivates any in-stasis platforms with the
 /// same tag via [`P_ActivateInStasis`].
 ///
 /// For each eligible sector (no existing special data):
@@ -254,7 +260,7 @@ pub unsafe extern "C" fn T_PlatRaise(plat: *mut plat_t) {
 ///    status) based on `plattype`.
 /// 3. Registers it in [`activeplats`].
 ///
-/// The `amount` parameter is only used by `raiseAndChange` to set the target
+/// The `amount` parameter is only used by `PlatKind::RaiseAndChange` to set the target
 /// height to `floorheight + amount * FRACUNIT`.
 ///
 /// Returns `1` if at least one platform was activated, `0` otherwise.
@@ -266,15 +272,12 @@ pub unsafe extern "C" fn T_PlatRaise(plat: *mut plat_t) {
 /// `line` must be a valid, non-null pointer.  The global `sectors` and `sides`
 /// arrays must be initialised for the current level.
 #[no_mangle]
-pub unsafe extern "C" fn EV_DoPlat(line: *mut line_t, plattype: c_int, amount: c_int) -> c_int {
+pub unsafe extern "C" fn EV_DoPlat(line: *mut line_t, plattype: PlatKind, amount: c_int) -> c_int {
     let mut secnum: c_int = -1;
     let mut rtn: c_int = 0;
 
-    match plattype {
-        x if x == perpetualRaise => {
-            P_ActivateInStasis((*line).tag as c_int);
-        }
-        _ => {}
+    if plattype == PlatKind::PerpetualRaise {
+        P_ActivateInStasis((*line).tag as c_int);
     }
 
     while {
@@ -304,35 +307,37 @@ pub unsafe extern "C" fn EV_DoPlat(line: *mut line_t, plattype: c_int, amount: c
             unsafe extern "C" fn(*mut c_void),
         >(T_PlatRaise));
         (*plat).crush = 0;
+        // Set, because it is written to savegames.
+        (*plat).oldstatus = PlatStatus::Up;
         (*plat).tag = (*line).tag as c_int;
 
         match plattype {
-            x if x == raiseToNearestAndChange => {
+            PlatKind::RaiseToNearestAndChange => {
                 (*plat).speed = PLATSPEED / 2;
                 let sidenum = (*line).sidenum[0] as isize;
                 (*sec).floorpic = (*sides.offset(sidenum)).sector.as_mut().unwrap().floorpic;
                 (*plat).high = P_FindNextHighestFloor(sec, (*sec).floorheight);
                 (*plat).wait = 0;
-                (*plat).status = up;
+                (*plat).status = PlatStatus::Up;
                 (*sec).special = 0;
                 S_StartSound(
                     &raw mut (*sec).soundorg as *mut c_void,
                     Sfx::Stnmov as c_int,
                 );
             }
-            x if x == raiseAndChange => {
+            PlatKind::RaiseAndChange => {
                 (*plat).speed = PLATSPEED / 2;
                 let sidenum = (*line).sidenum[0] as isize;
                 (*sec).floorpic = (*sides.offset(sidenum)).sector.as_mut().unwrap().floorpic;
                 (*plat).high = (*sec).floorheight + amount * FRACUNIT;
                 (*plat).wait = 0;
-                (*plat).status = up;
+                (*plat).status = PlatStatus::Up;
                 S_StartSound(
                     &raw mut (*sec).soundorg as *mut c_void,
                     Sfx::Stnmov as c_int,
                 );
             }
-            x if x == downWaitUpStay => {
+            PlatKind::DownWaitUpStay => {
                 (*plat).speed = PLATSPEED * 4;
                 (*plat).low = P_FindLowestFloorSurrounding(sec);
                 if (*plat).low > (*sec).floorheight {
@@ -340,13 +345,13 @@ pub unsafe extern "C" fn EV_DoPlat(line: *mut line_t, plattype: c_int, amount: c
                 }
                 (*plat).high = (*sec).floorheight;
                 (*plat).wait = TICRATE * PLATWAIT;
-                (*plat).status = down;
+                (*plat).status = PlatStatus::Down;
                 S_StartSound(
                     &raw mut (*sec).soundorg as *mut c_void,
                     Sfx::Pstart as c_int,
                 );
             }
-            x if x == blazeDWUS => {
+            PlatKind::BlazeDownWaitUpStay => {
                 (*plat).speed = PLATSPEED * 8;
                 (*plat).low = P_FindLowestFloorSurrounding(sec);
                 if (*plat).low > (*sec).floorheight {
@@ -354,13 +359,13 @@ pub unsafe extern "C" fn EV_DoPlat(line: *mut line_t, plattype: c_int, amount: c
                 }
                 (*plat).high = (*sec).floorheight;
                 (*plat).wait = TICRATE * PLATWAIT;
-                (*plat).status = down;
+                (*plat).status = PlatStatus::Down;
                 S_StartSound(
                     &raw mut (*sec).soundorg as *mut c_void,
                     Sfx::Pstart as c_int,
                 );
             }
-            x if x == perpetualRaise => {
+            PlatKind::PerpetualRaise => {
                 (*plat).speed = PLATSPEED;
                 (*plat).low = P_FindLowestFloorSurrounding(sec);
                 if (*plat).low > (*sec).floorheight {
@@ -371,13 +376,16 @@ pub unsafe extern "C" fn EV_DoPlat(line: *mut line_t, plattype: c_int, amount: c
                     (*plat).high = (*sec).floorheight;
                 }
                 (*plat).wait = TICRATE * PLATWAIT;
-                (*plat).status = P_Random() & 1;
+                (*plat).status = if P_Random() & 1 == 0 {
+                    PlatStatus::Up
+                } else {
+                    PlatStatus::Down
+                };
                 S_StartSound(
                     &raw mut (*sec).soundorg as *mut c_void,
                     Sfx::Pstart as c_int,
                 );
             }
-            _ => {}
         }
         P_AddActivePlat(plat);
     }
@@ -387,7 +395,7 @@ pub unsafe extern "C" fn EV_DoPlat(line: *mut line_t, plattype: c_int, amount: c
 /// Restart all in-stasis platforms whose tag equals `tag`.
 ///
 /// Restores `status` from `oldstatus` and reinstates `T_PlatRaise` as the
-/// thinker callback.  Called by [`EV_DoPlat`] for the `perpetualRaise` type.
+/// thinker callback.  Called by [`EV_DoPlat`] for the `PlatKind::PerpetualRaise` type.
 ///
 /// Corresponds to `P_ActivateInStasis` in `p_plats.c`.
 #[no_mangle]
@@ -396,7 +404,7 @@ pub extern "C" fn P_ActivateInStasis(tag: c_int) {
         for i in 0..MAXPLATS {
             if !activeplats[i].is_null()
                 && (*activeplats[i]).tag == tag
-                && (*activeplats[i]).status == in_stasis
+                && (*activeplats[i]).status == PlatStatus::InStasis
             {
                 (*activeplats[i]).status = (*activeplats[i]).oldstatus;
                 (*activeplats[i]).thinker.function.acp1 = Some(core::mem::transmute::<
@@ -410,7 +418,7 @@ pub extern "C" fn P_ActivateInStasis(tag: c_int) {
 
 /// Suspend all active platforms whose tag matches `line->tag`.
 ///
-/// Saves `status` to `oldstatus`, sets `status` to `in_stasis`, and sets the
+/// Saves `status` to `oldstatus`, sets `status` to `PlatStatus::InStasis`, and sets the
 /// thinker function to `None` so the callback is skipped.  The platform
 /// remains in [`activeplats`] and can be resumed by [`P_ActivateInStasis`].
 ///
@@ -424,11 +432,11 @@ pub extern "C" fn EV_StopPlat(line: *mut line_t) {
     unsafe {
         for j in 0..MAXPLATS {
             if !activeplats[j].is_null()
-                && (*activeplats[j]).status != in_stasis
+                && (*activeplats[j]).status != PlatStatus::InStasis
                 && (*activeplats[j]).tag == (*line).tag as c_int
             {
                 (*activeplats[j]).oldstatus = (*activeplats[j]).status;
-                (*activeplats[j]).status = in_stasis;
+                (*activeplats[j]).status = PlatStatus::InStasis;
                 (*activeplats[j]).thinker.function.acv = None;
             }
         }

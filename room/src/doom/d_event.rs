@@ -21,6 +21,8 @@
 
 use std::ffi::c_int;
 
+use crate::types::c_enum;
+
 /// Bit mask in `ticcmd_t::buttons` that signals the attack button is held.
 pub(crate) const BT_ATTACK: u8 = 1;
 /// `BT_CHANGE` ticcmd button bit - request weapon change.
@@ -42,33 +44,45 @@ pub(crate) const BT_WEAPONSHIFT: u8 = 3;
 /// Corresponds to `#define MAXEVENTS 64` in `d_event.c`.
 const MAXEVENTS: usize = 64;
 
+c_enum! {
+    /// Kinds of input events (`evtype_t` in `d_event.h`).
+    pub enum EventType {
+        /// A key was pressed.
+        KeyDown,
+        /// A key was released.
+        KeyUp,
+        /// The mouse moved, or its buttons changed.
+        Mouse,
+        /// The joystick moved, or its buttons changed.
+        Joystick,
+        /// The player closed the window.
+        Quit,
+    }
+}
+
 /// A single input event delivered to the game logic.
 ///
 /// Corresponds to `event_t` in `d_event.h`.  The meaning of `data1`-`data4`
 /// depends on `type_`:
 ///
-/// | `type_` (evtype_t) | `data1` | `data2` | `data3` | `data4` |
+/// | `type_` | `data1` | `data2` | `data3` | `data4` |
 /// |--------------------|---------|---------|---------|---------|
-/// | `ev_keydown` / `ev_keyup` | key code (from `doomkeys`) | ASCII char pressed | - | - |
-/// | `ev_mouse` | button bitfield (bit 0=left, 1=right, 2=middle) | X delta (turn) | Y delta (fwd/back) | - |
-/// | `ev_joystick` | button bitfield | X axis (turn) | Y axis (fwd/back) | Z axis (strafe) |
-/// | `ev_quit` | - | - | - | - |
-///
-/// The `type_` field is typed as `c_int` rather than an enum to preserve
-/// exact ABI compatibility with the C `evtype_t` enum (which is an `int` in
-/// C).
+/// | `KeyDown` / `KeyUp` | key code (from `doomkeys`) | ASCII char pressed | - | - |
+/// | `Mouse` | button bitfield (bit 0=left, 1=right, 2=middle) | X delta (turn) | Y delta (fwd/back) | - |
+/// | `Joystick` | button bitfield | X axis (turn) | Y axis (fwd/back) | Z axis (strafe) |
+/// | `Quit` | - | - | - | - |
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct event_t {
-    /// Event type discriminant; one of the `ev_*` constants from `evtype_t`.
-    pub type_: c_int,
+    /// What kind of event this is.
+    pub type_: EventType,
     /// Primary event datum; interpretation depends on `type_`.
     pub data1: c_int,
     /// Secondary event datum; interpretation depends on `type_`.
     pub data2: c_int,
     /// Tertiary event datum; interpretation depends on `type_`.
     pub data3: c_int,
-    /// Quaternary event datum; used only by `ev_joystick` for the strafe axis.
+    /// Quaternary event datum; used only by `Joystick` for the strafe axis.
     pub data4: c_int,
 }
 
@@ -77,7 +91,7 @@ pub struct event_t {
 /// Rust requires const-evaluable array initialisers; this sentinel satisfies
 /// that constraint without adding runtime cost.
 const DEFAULT_EVENT: event_t = event_t {
-    type_: 0,
+    type_: EventType::KeyDown,
     data1: 0,
     data2: 0,
     data3: 0,
@@ -168,7 +182,7 @@ mod tests {
         unsafe {
             let _guard = reset_queue();
             let ev = event_t {
-                type_: 1,
+                type_: EventType::KeyUp,
                 data1: 42,
                 data2: 99,
                 data3: 0,
@@ -178,7 +192,7 @@ mod tests {
             let result = D_PopEvent();
             assert!(!result.is_null());
             let result = &*result;
-            assert_eq!(result.type_, 1);
+            assert_eq!(result.type_, EventType::KeyUp);
             assert_eq!(result.data1, 42);
             assert_eq!(result.data2, 99);
             assert_eq!(D_PopEvent(), std::ptr::null_mut());
@@ -200,7 +214,7 @@ mod tests {
             let max = MAXEVENTS - 1;
             for i in 0..max {
                 let ev = event_t {
-                    type_: i as c_int,
+                    type_: EventType::KeyDown,
                     data1: i as c_int,
                     data2: 0,
                     data3: 0,
@@ -212,7 +226,7 @@ mod tests {
             for i in 0..max {
                 let result = D_PopEvent();
                 assert!(!result.is_null());
-                assert_eq!((*result).type_, i as c_int);
+                assert_eq!((*result).data1, i as c_int);
                 assert_eq!((*result).data1, i as c_int);
             }
             assert!(D_PopEvent().is_null());

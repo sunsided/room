@@ -16,6 +16,7 @@
 
 #![allow(non_upper_case_globals, non_snake_case)]
 
+use crate::doom::d_mode::{GameMission, GameMode, GameVersion, Skill};
 use crate::doom::g_game::GameState;
 use crate::doom::hu_stuff::HU_FONTSIZE;
 use crate::doom::p_saveg::SAVESTRINGSIZE;
@@ -24,28 +25,10 @@ use std::ptr;
 
 use crate::types::Boolean;
 
-use super::d_event::event_t;
-use super::d_mode;
+use super::d_event::{event_t, EventType};
 use super::d_player::M_Menu_SetPlayerMessage;
 use super::doomstat::{gamemission, gamemode, gameversion};
 use crate::{c_write, i_error};
-
-/// Return the canonical game mission, collapsing Chex Quest and HacX aliases.
-///
-/// Mirrors the `logical_gamemission` macro from `doomstat.h`:
-/// `pack_chex` maps to `doom`, `pack_hacx` maps to `doom2`,
-/// all other values are returned as-is.
-fn logical_gamemission() -> c_int {
-    unsafe {
-        if gamemission == d_mode::pack_chex {
-            d_mode::doom
-        } else if gamemission == d_mode::pack_hacx {
-            d_mode::doom2
-        } else {
-            gamemission
-        }
-    }
-}
 
 /// Vertical pixel stride between adjacent menu items (matches C `LINEHEIGHT`).
 const LINEHEIGHT: c_int = 16;
@@ -58,17 +41,6 @@ const HU_FONTSTART: c_int = crate::doom::hu_stuff::HU_FONTSTART as c_int;
 const HU_FONTEND: c_int = crate::doom::hu_stuff::HU_FONTEND as c_int;
 
 use crate::doom::i_video::{SCREENHEIGHT, SCREENWIDTH};
-
-/// Event type: key-down (matches C `ev_keydown`).
-const EV_KEYDOWN: c_int = 0;
-/// Event type: key-up (matches C `ev_keyup`).
-const EV_KEYUP: c_int = 1;
-/// Event type: mouse motion or button (matches C `ev_mouse`).
-const EV_MOUSE: c_int = 2;
-/// Event type: joystick input (matches C `ev_joystick`).
-const EV_JOYSTICK: c_int = 3;
-/// Event type: window close / quit request (matches C `ev_quit`).
-const EV_QUIT: c_int = 4;
 
 /// Key code for the Escape key (ASCII 27).
 const KEY_ESCAPE: c_int = crate::doom::doomkeys::KEY_ESCAPE as c_int;
@@ -854,12 +826,12 @@ extern "C" fn M_DrawReadThis1() {
         let skully: i16;
 
         match gameversion {
-            d_mode::exe_doom_1_666
-            | d_mode::exe_doom_1_7
-            | d_mode::exe_doom_1_8
-            | d_mode::exe_doom_1_9
-            | d_mode::exe_hacx => {
-                if gamemode == d_mode::commercial {
+            GameVersion::Doom1666
+            | GameVersion::Doom17
+            | GameVersion::Doom18
+            | GameVersion::Doom19
+            | GameVersion::Hacx => {
+                if gamemode == GameMode::Commercial {
                     lumpname = c"HELP".as_ptr();
                     skullx = 330;
                     skully = 165;
@@ -869,12 +841,12 @@ extern "C" fn M_DrawReadThis1() {
                     skully = 185;
                 }
             }
-            d_mode::exe_ultimate | d_mode::exe_chex => {
+            GameVersion::Ultimate | GameVersion::Chex => {
                 lumpname = c"HELP1".as_ptr();
                 skullx = 280;
                 skully = 185;
             }
-            d_mode::exe_final | d_mode::exe_final2 => {
+            GameVersion::Final | GameVersion::Final2 => {
                 lumpname = c"HELP".as_ptr();
                 skullx = 330;
                 skully = 165;
@@ -1001,7 +973,7 @@ extern "C" fn M_NewGame(_choice: c_int) {
             );
             return;
         }
-        if gamemode == d_mode::commercial || gameversion == d_mode::exe_chex {
+        if gamemode == GameMode::Commercial || gameversion == GameVersion::Chex {
             M_SetupNextMenu(&raw mut NewDef);
         } else {
             M_SetupNextMenu(&raw mut EpiDef);
@@ -1028,7 +1000,7 @@ extern "C" fn M_VerifyNightmare(key: c_int) {
         if key != key_menu_confirm {
             return;
         }
-        G_DeferedInitNew(4, epi + 1, 1);
+        G_DeferedInitNew(Some(Skill::Nightmare), epi + 1, 1);
         M_ClearMenus();
     }
 }
@@ -1045,7 +1017,7 @@ extern "C" fn M_ChooseSkill(choice: c_int) {
         return;
     }
     unsafe {
-        G_DeferedInitNew(choice, epi + 1, 1);
+        G_DeferedInitNew(Skill::from_number(choice), epi + 1, 1);
         M_ClearMenus();
     }
 }
@@ -1056,7 +1028,7 @@ extern "C" fn M_ChooseSkill(choice: c_int) {
 /// Clamps episode 4 to episode 0 in registered mode (which only has three episodes).
 extern "C" fn M_Episode(choice: c_int) {
     unsafe {
-        if gamemode == d_mode::shareware && choice != 0 {
+        if gamemode == GameMode::Shareware && choice != 0 {
             M_StartMessage(
                 c"this is the shareware version of doom.\n\nyou need to order the entire trilogy.\n\npress a key.".as_ptr()
                     as *mut c_char,
@@ -1066,7 +1038,7 @@ extern "C" fn M_Episode(choice: c_int) {
             M_SetupNextMenu(&raw mut ReadDef1);
             return;
         }
-        if gamemode == d_mode::registered && choice > 2 {
+        if gamemode == GameMode::Registered && choice > 2 {
             epi = 0;
         } else {
             epi = choice;
@@ -1181,7 +1153,7 @@ extern "C" fn M_ReadThis(_choice: c_int) {
 /// Handle "done" from the first help screen: advance to page 2 or finish, depending on game version.
 extern "C" fn M_ReadThis2(_choice: c_int) {
     unsafe {
-        if gameversion <= d_mode::exe_doom_1_9 && gamemode != d_mode::commercial {
+        if gameversion <= GameVersion::Doom19 && gamemode != GameMode::Commercial {
             M_SetupNextMenu(&raw mut ReadDef2);
         } else {
             M_FinishReadThis(0);
@@ -1225,7 +1197,7 @@ extern "C" fn M_QuitResponse(key: c_int) {
             return;
         }
         if netgame == 0 {
-            if gamemode == d_mode::commercial {
+            if gamemode == GameMode::Commercial {
                 S_StartSound(ptr::null_mut(), quitsounds2[((gametic >> 2) & 7) as usize]);
             } else {
                 S_StartSound(ptr::null_mut(), quitsounds[((gametic >> 2) & 7) as usize]);
@@ -1239,7 +1211,7 @@ extern "C" fn M_QuitResponse(key: c_int) {
 /// Select a game-specific quit quip from `doom1_endmsg` or `doom2_endmsg`, keyed by `gametic`.
 fn M_SelectEndMessage() -> *const c_char {
     unsafe {
-        if logical_gamemission() == d_mode::doom {
+        if gamemission.logical() == GameMission::Doom {
             doom1_endmsg[(gametic as usize) & 7].0
         } else {
             doom2_endmsg[(gametic as usize) & 7].0
@@ -1490,8 +1462,8 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
 
         // testcontrols mode
         if testcontrols != 0 {
-            if ev.type_ == EV_QUIT
-                || (ev.type_ == EV_KEYDOWN
+            if ev.type_ == EventType::Quit
+                || (ev.type_ == EventType::KeyDown
                     && (ev.data1 == key_menu_activate || ev.data1 == key_menu_quit))
             {
                 I_Quit();
@@ -1500,7 +1472,7 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
         }
 
         // window close button
-        if ev.type_ == EV_QUIT {
+        if ev.type_ == EventType::Quit {
             if menuactive != 0
                 && messageToPrint != 0
                 && messageRoutine.map(|f| f as usize).unwrap_or(0)
@@ -1517,7 +1489,7 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
         let mut ch: c_int = 0;
         let mut key: c_int = -1;
 
-        if ev.type_ == EV_JOYSTICK && RESP_joywait < I_GetTime() {
+        if ev.type_ == EventType::Joystick && RESP_joywait < I_GetTime() {
             if ev.data3 < 0 {
                 key = key_menu_up;
                 RESP_joywait = I_GetTime() + 5;
@@ -1544,7 +1516,7 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
                 key = key_menu_activate;
                 RESP_joywait = I_GetTime() + 5;
             }
-        } else if ev.type_ == EV_MOUSE && RESP_mousewait < I_GetTime() {
+        } else if ev.type_ == EventType::Mouse && RESP_mousewait < I_GetTime() {
             RESP_mousey += ev.data3;
             if RESP_mousey < RESP_lasty - 30 {
                 key = key_menu_down;
@@ -1579,7 +1551,7 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
                 key = key_menu_back;
                 RESP_mousewait = I_GetTime() + 15;
             }
-        } else if ev.type_ == EV_KEYDOWN {
+        } else if ev.type_ == EventType::KeyDown {
             key = ev.data1;
             ch = ev.data2;
         }
@@ -1677,7 +1649,7 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
                 return Boolean::TRUE;
             } else if key == key_menu_help {
                 M_StartControlPanel();
-                if gamemode == d_mode::retail {
+                if gamemode == GameMode::Retail {
                     currentMenu = &raw mut ReadDef2;
                 } else {
                     currentMenu = &raw mut ReadDef1;
@@ -2007,17 +1979,17 @@ pub extern "C" fn M_Init() {
         SaveDef.prevMenu = &raw mut MainDef;
 
         match gamemode {
-            d_mode::commercial => {
+            GameMode::Commercial => {
                 ptr::write(&mut MainMenu[readthis], ptr::read(&MainMenu[quitdoom]));
                 MainDef.numitems -= 1;
                 MainDef.y += 8;
                 NewDef.prevMenu = &raw mut MainDef;
             }
-            d_mode::shareware | d_mode::registered | d_mode::retail => {}
+            GameMode::Shareware | GameMode::Registered | GameMode::Retail => {}
             _ => {}
         }
 
-        if gameversion < d_mode::exe_ultimate {
+        if gameversion < GameVersion::Ultimate {
             EpiDef.numitems -= 1;
         }
     }

@@ -28,6 +28,10 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::d_loop::D_StartNetGame;
+use crate::doom::d_main::startskill;
+use crate::doom::d_mode::{GameMission, GameMode, GameVersion, Skill};
+use crate::doom::doomstat::{gamemission, gamemode, gameversion};
 use std::ffi::c_char;
 use std::os::raw::c_int;
 
@@ -56,9 +60,9 @@ pub(crate) const NET_MAXPLAYERS: usize = 8;
 #[derive(Clone, Copy)]
 pub struct NetConnectDataT {
     /// Integer encoding of `GameMode_t` (shareware, registered, commercial, …).
-    pub gamemode: c_int,
+    pub gamemode: GameMode,
     /// Integer encoding of `GameMission_t` (doom, doom2, heretic, …).
-    pub gamemission: c_int,
+    pub gamemission: GameMission,
     /// Non-zero when recording a demo without `-longtics`; limits turn
     /// resolution to 8-bit (Vanilla compatibility).
     pub lowres_turn: c_int,
@@ -104,9 +108,9 @@ pub struct NetGameSettingsT {
     /// Starting map number within the episode.
     pub map: c_int,
     /// Starting skill level (0 = baby … 4 = nightmare).
-    pub skill: c_int,
+    pub skill: Option<Skill>,
     /// `GameVersion_t` integer identifying which executable to emulate.
-    pub gameversion: c_int,
+    pub gameversion: GameVersion,
     /// Non-zero when turn resolution is limited to 8-bit (Vanilla demo compat).
     pub lowres_turn: c_int,
     /// Non-zero when the new network sync protocol is in use.
@@ -191,9 +195,6 @@ extern "C" {
     /// Initialises the network/demo subsystem and returns non-zero if a network
     /// game is active. From the C side of `vendor/doomgeneric/d_net.c`.
     fn D_InitNetGame(connect_data: *mut NetConnectDataT) -> c_int;
-    /// Starts the network game, exchanging settings with the server (or stub).
-    /// From the C side of `vendor/doomgeneric/d_net.c`.
-    fn D_StartNetGame(settings: *mut NetGameSettingsT, callback: *const ());
     /// Returns the lump number for the given name, or -1 if not found.
     /// From `vendor/doomgeneric/w_wad.c`.
     fn W_CheckNumForName(name: *const c_char) -> c_int;
@@ -207,9 +208,6 @@ extern "C" {
     /// Starting map number override within the episode.
     /// Defined in `doomstat.h`.
     static mut startmap: c_int;
-    /// Starting skill level override (0 = baby ... 4 = nightmare).
-    /// Defined in `doomstat.h`.
-    static mut startskill: c_int;
     /// Save-game slot to load at startup; -1 means no load.
     /// Defined in `doomstat.h`.
     static mut startloadgame: c_int;
@@ -228,15 +226,6 @@ extern "C" {
     /// Net-game time limit in minutes; 0 means no limit.
     /// Defined in `doomstat.h`.
     static mut timelimit: c_int;
-    /// Current IWAD game mode (`GameMode_t` integer: shareware, registered,
-    /// commercial, retail, or indetermined). Defined in `doomstat.h`.
-    static mut gamemode: c_int;
-    /// Current IWAD game mission (`GameMission_t` integer: doom, doom2, etc.).
-    /// Defined in `doomstat.h`.
-    static mut gamemission: c_int;
-    /// Executable version being emulated (`GameVersion_t` integer), used
-    /// primarily for demo compatibility. Defined in `doomstat.h`.
-    static mut gameversion: c_int;
     /// Player view-angle offset in fixed-point angle units; non-zero in
     /// three-screen (spy) mode (`-left`/`-right`). Defined in `doomstat.h`.
     static mut viewangleoffset: c_int;
