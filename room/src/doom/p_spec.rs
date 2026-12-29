@@ -1293,7 +1293,7 @@ pub unsafe extern "C" fn EV_DoDonut(line: *mut line_t) -> bool {
         }
 
         for i in 0..(*s2).linecount {
-            let s3 = (*(*(*s2).lines.offset(i as isize))).backsector as *mut sector_t;
+            let s3 = (*(*(*s2).lines.offset(i as isize))).backsector;
 
             if s3 == s1 {
                 continue;

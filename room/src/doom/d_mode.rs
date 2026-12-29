@@ -417,10 +417,10 @@ pub extern "C" fn D_ValidGameVersion(mission: GameMission, version: GameVersion)
 /// Exported as `#[no_mangle]` for C callers. Corresponds to `D_IsEpisodeMap` in `d_mode.c`.
 #[no_mangle]
 pub extern "C" fn D_IsEpisodeMap(mission: GameMission) -> bool {
-    match mission {
-        GameMission::Doom | GameMission::Heretic | GameMission::PackChex => true,
-        _ => false,
-    }
+    matches!(
+        mission,
+        GameMission::Doom | GameMission::Heretic | GameMission::PackChex
+    )
 }
 
 /// Return a NUL-terminated C string naming the given mission.

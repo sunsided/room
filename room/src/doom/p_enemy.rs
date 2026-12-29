@@ -1045,6 +1045,7 @@ pub static mut TRACEANGLE: c_int = 0xc000000 as c_int;
 ///    exactly when the correction would overshoot.
 /// 3. Recomputes `momx`/`momy` from the new angle and the missile's `info->speed`.
 /// 4. Adjusts `momz` by ±`FRACUNIT/8` to converge on `tracer->z + 40` units.
+///
 /// Returns immediately if `tracer` is null or dead.
 ///
 /// # Safety
@@ -1694,6 +1695,7 @@ unsafe extern "C" fn CheckBossEnd(motype: MobjType) -> bool {
 ///   Arachnotron death raises floor tag 667.
 /// - Doom I episodes: calls `CheckBossEnd`; on success triggers `EV_DoFloor`/`EV_DoDoor`
 ///   with a synthetic `line_t` (tag 666) or falls through to `G_ExitLevel`.
+///
 /// Returns early if any player is dead, or if another live boss of the same type exists.
 ///
 /// # Safety
@@ -2033,8 +2035,6 @@ pub unsafe extern "C" fn A_SpawnSound(mo: *mut mobj_t) {
 /// `mobj_t` (the boss target spot). Called from C via state-machine action pointer.
 #[no_mangle]
 pub unsafe extern "C" fn A_SpawnFly(mo: *mut mobj_t) {
-    let type_0: MobjType;
-
     (*mo).reactiontime -= 1;
     if (*mo).reactiontime != 0 {
         return;
@@ -2043,29 +2043,29 @@ pub unsafe extern "C" fn A_SpawnFly(mo: *mut mobj_t) {
     let fog: *mut mobj_t = P_SpawnMobj((*targ).x, (*targ).y, (*targ).z, MobjType::SpawnFire);
     S_StartSound(fog as *mut c_void, Sfx::Telept as c_int);
     let r: c_int = P_Random();
-    if r < 50 as c_int {
-        type_0 = MobjType::Troop;
+    let type_0 = if r < 50 as c_int {
+        MobjType::Troop
     } else if r < 90 as c_int {
-        type_0 = MobjType::Sergeant;
+        MobjType::Sergeant
     } else if r < 120 as c_int {
-        type_0 = MobjType::Shadows;
+        MobjType::Shadows
     } else if r < 130 as c_int {
-        type_0 = MobjType::Pain;
+        MobjType::Pain
     } else if r < 160 as c_int {
-        type_0 = MobjType::Head;
+        MobjType::Head
     } else if r < 162 as c_int {
-        type_0 = MobjType::Vile;
+        MobjType::Vile
     } else if r < 172 as c_int {
-        type_0 = MobjType::Undead;
+        MobjType::Undead
     } else if r < 192 as c_int {
-        type_0 = MobjType::Baby;
+        MobjType::Baby
     } else if r < 222 as c_int {
-        type_0 = MobjType::Fatso;
+        MobjType::Fatso
     } else if r < 246 as c_int {
-        type_0 = MobjType::Knight;
+        MobjType::Knight
     } else {
-        type_0 = MobjType::Bruiser;
-    }
+        MobjType::Bruiser
+    };
     let newmobj: *mut mobj_t = P_SpawnMobj((*targ).x, (*targ).y, (*targ).z, type_0);
     if P_LookForPlayers(newmobj, true) {
         P_SetMobjState(newmobj, (*(*newmobj).info).seestate as statenum_t);

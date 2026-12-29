@@ -192,18 +192,13 @@ pub unsafe extern "C" fn T_VerticalDoor(door: *mut vldoor_t) {
         2 => {
             // INITIAL WAIT
             (*door).topcountdown -= 1;
-            if (*door).topcountdown == 0 {
-                match (*door).r#type {
-                    DoorKind::RaiseIn5Mins => {
-                        (*door).direction = 1;
-                        (*door).r#type = DoorKind::Normal;
-                        S_StartSound(
-                            &raw mut (*(*door).sector).soundorg as *mut c_void,
-                            Sfx::Doropn as c_int,
-                        );
-                    }
-                    _ => {}
-                }
+            if (*door).topcountdown == 0 && (*door).r#type == DoorKind::RaiseIn5Mins {
+                (*door).direction = 1;
+                (*door).r#type = DoorKind::Normal;
+                S_StartSound(
+                    &raw mut (*(*door).sector).soundorg as *mut c_void,
+                    Sfx::Doropn as c_int,
+                );
             }
         }
         -1 => {
@@ -302,26 +297,27 @@ pub unsafe extern "C" fn EV_DoLockedDoor(
     };
 
     match (*line).special as c_int {
-        99 | 133 => {
-            if p.cards[Card::BlueCard as usize] == 0 && p.cards[Card::BlueSkull as usize] == 0 {
-                p.message = locked_object_message((*line).special as c_int);
-                S_StartSound(std::ptr::null_mut(), Sfx::Oof as c_int);
-                return false;
-            }
+        99 | 133
+            if p.cards[Card::BlueCard as usize] == 0 && p.cards[Card::BlueSkull as usize] == 0 =>
+        {
+            p.message = locked_object_message((*line).special as c_int);
+            S_StartSound(std::ptr::null_mut(), Sfx::Oof as c_int);
+            return false;
         }
-        134 | 135 => {
-            if p.cards[Card::RedCard as usize] == 0 && p.cards[Card::RedSkull as usize] == 0 {
-                p.message = locked_object_message((*line).special as c_int);
-                S_StartSound(std::ptr::null_mut(), Sfx::Oof as c_int);
-                return false;
-            }
+        134 | 135
+            if p.cards[Card::RedCard as usize] == 0 && p.cards[Card::RedSkull as usize] == 0 =>
+        {
+            p.message = locked_object_message((*line).special as c_int);
+            S_StartSound(std::ptr::null_mut(), Sfx::Oof as c_int);
+            return false;
         }
-        136 | 137 => {
-            if p.cards[Card::YellowCard as usize] == 0 && p.cards[Card::YellowSkull as usize] == 0 {
-                p.message = locked_object_message((*line).special as c_int);
-                S_StartSound(std::ptr::null_mut(), Sfx::Oof as c_int);
-                return false;
-            }
+        136 | 137
+            if p.cards[Card::YellowCard as usize] == 0
+                && p.cards[Card::YellowSkull as usize] == 0 =>
+        {
+            p.message = locked_object_message((*line).special as c_int);
+            S_StartSound(std::ptr::null_mut(), Sfx::Oof as c_int);
+            return false;
         }
         _ => {}
     }

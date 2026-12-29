@@ -1073,7 +1073,7 @@ pub unsafe extern "C" fn P_AimLineAttack(
     angle: c_uint,
     distance: fixed_t,
 ) -> fixed_t {
-    let t1 = P_SubstNullMobj(t1) as *mut mobj_t;
+    let t1 = P_SubstNullMobj(t1);
     let angle = (angle >> ANGLETOFINESHIFT) as usize;
     shootthing = t1;
     let x2 = (*t1).x + ((distance >> FRACBITS) as c_int) * *finecosine.0.add(angle);

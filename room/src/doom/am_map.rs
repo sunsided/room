@@ -1862,10 +1862,10 @@ unsafe fn AM_drawWalls() {
                     AM_drawMline(&raw mut l, TSWALLCOLORS + lightlev);
                 }
             }
-        } else if (*plr).powers[Power::AllMap as usize] != 0 {
-            if (flags & LinedefFlag::DONTDRAW as c_int) == 0 {
-                AM_drawMline(&raw mut l, GRAYS + 3);
-            }
+        } else if (*plr).powers[Power::AllMap as usize] != 0
+            && (flags & LinedefFlag::DONTDRAW as c_int) == 0
+        {
+            AM_drawMline(&raw mut l, GRAYS + 3);
         }
     }
 }

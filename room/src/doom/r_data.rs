@@ -493,8 +493,10 @@ unsafe fn check_patch(patch: *const patch_t, size: c_int, texture: &texture_t) {
         let width = i16::from_le_bytes([data[0], data[1]]).max(0) as usize;
         data[8..].len() >= width * 4
             && data[8..8 + width * 4]
-                .chunks_exact(4)
-                .all(|ofs| (i32::from_le_bytes(ofs.try_into().unwrap()) as usize) < data.len())
+                .as_chunks()
+                .0
+                .iter()
+                .all(|&ofs| (i32::from_le_bytes(ofs) as usize) < data.len())
     };
     if !columns_fit {
         i_error!(
