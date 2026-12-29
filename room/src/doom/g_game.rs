@@ -726,7 +726,7 @@ use crate::doom::z_zone::PU_STATIC;
 /// "no button bound" sentinel that always reads false. This helper restores
 /// the same behaviour without aliasing.
 ///
-/// Returns `0` for `n < 0` or `n >= MAX_MOUSE_BUTTONS`, otherwise the
+/// Returns `false` for `n < 0` or `n >= MAX_MOUSE_BUTTONS`, otherwise the
 /// currently latched state of mouse button `n`.
 ///
 /// # Safety
@@ -1250,7 +1250,7 @@ unsafe fn set_mouse_buttons(buttons_mask: c_uint) {
 
 /// Handle one input event during gameplay or the demo loop.
 ///
-/// Returns non-zero ("event consumed") when the event was handled here and
+/// Returns `true` ("event consumed") when the event was handled here and
 /// should not propagate further; zero lets later responders (menu, console)
 /// see it. Mirrors `G_Responder` in `g_game.c`:
 ///
@@ -1267,7 +1267,7 @@ unsafe fn set_mouse_buttons(buttons_mask: c_uint) {
 /// Dereferences `ev` and mutates many static input globals; safe under the
 /// single-threaded engine convention. Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
-pub unsafe extern "C" fn G_Responder(ev: *mut event_t) -> boolean {
+pub unsafe extern "C" fn G_Responder(ev: *mut event_t) -> bool {
     let ev = &*ev;
 
     // Spy mode changes even during demo
@@ -1285,7 +1285,7 @@ pub unsafe extern "C" fn G_Responder(ev: *mut event_t) -> boolean {
                 break;
             }
         }
-        return 1;
+        return true;
     }
 
     // Any key pops up menu if in demos
@@ -1298,25 +1298,25 @@ pub unsafe extern "C" fn G_Responder(ev: *mut event_t) -> boolean {
             || (ev.type_ == EventType::Joystick && ev.data1 != 0)
         {
             M_StartControlPanel();
-            return 1;
+            return true;
         }
-        return 0;
+        return false;
     }
 
     if gamestate == GameState::Level {
-        if HU_Responder(ev as *const event_t as *mut event_t) != 0 {
-            return 1;
+        if HU_Responder(ev as *const event_t as *mut event_t) {
+            return true;
         }
-        if ST_Responder(ev as *const event_t as *mut event_t) != 0 {
-            return 1;
+        if ST_Responder(ev as *const event_t as *mut event_t) {
+            return true;
         }
-        if AM_Responder(ev as *const event_t as *mut event_t) != 0 {
-            return 1;
+        if AM_Responder(ev as *const event_t as *mut event_t) {
+            return true;
         }
     }
 
-    if gamestate == GameState::Finale && F_Responder(ev as *const event_t as *mut event_t) != 0 {
-        return 1;
+    if gamestate == GameState::Finale && F_Responder(ev as *const event_t as *mut event_t) {
+        return true;
     }
 
     if testcontrols != 0 && ev.type_ == EventType::Mouse {
@@ -1337,28 +1337,28 @@ pub unsafe extern "C" fn G_Responder(ev: *mut event_t) -> boolean {
             } else if (ev.data1 as usize) < NUMKEYS {
                 GAMEKEYDOWN[ev.data1 as usize] = 1;
             }
-            1
+            true
         }
         EventType::KeyUp => {
             if (ev.data1 as usize) < NUMKEYS {
                 GAMEKEYDOWN[ev.data1 as usize] = 0;
             }
-            0
+            false
         }
         EventType::Mouse => {
             set_mouse_buttons(ev.data1 as c_uint);
             MOUSEX = ev.data2 * (mouseSensitivity + 5) / 10;
             MOUSEY = ev.data3 * (mouseSensitivity + 5) / 10;
-            1
+            true
         }
         EventType::Joystick => {
             set_joy_buttons(ev.data1 as c_uint);
             JOYXMOVE = ev.data2;
             JOYYMOVE = ev.data3;
             JOYSTRAFEMOVE = ev.data4;
-            1
+            true
         }
-        EventType::Quit => 0,
+        EventType::Quit => false,
     }
 }
 
@@ -1627,7 +1627,7 @@ pub unsafe extern "C" fn G_PlayerReborn(player: c_int) {
 /// Test whether `playernum` can respawn at `mthing` (a `mapthing_t` spawn
 /// spot) and, if so, evict the oldest corpse and spawn a teleport-fog mobj.
 ///
-/// Returns non-zero when the spot is usable. On the very first spawn of a
+/// Returns `true` when the spot is usable. On the very first spawn of a
 /// level (before any player has a mobj) this only checks against earlier
 /// player spawn positions. Otherwise it calls `P_CheckPosition` to verify
 /// the spot is clear of monsters / players.
@@ -1642,7 +1642,7 @@ pub unsafe extern "C" fn G_PlayerReborn(player: c_int) {
 /// Dereferences `mthing`; reads and mutates the players / bodyque / corpse
 /// queue globals. Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
-pub unsafe extern "C" fn G_CheckSpot(playernum: c_int, mthing: *mut mapthing_t) -> boolean {
+pub unsafe extern "C" fn G_CheckSpot(playernum: c_int, mthing: *mut mapthing_t) -> bool {
     if players[playernum as usize].mo.is_null() {
         // First spawn of level, before corpses
         for i in 0..playernum as usize {
@@ -1650,17 +1650,17 @@ pub unsafe extern "C" fn G_CheckSpot(playernum: c_int, mthing: *mut mapthing_t) 
             if (*mo).x == ((*mthing).x as fixed_t) << 16
                 && (*mo).y == ((*mthing).y as fixed_t) << 16
             {
-                return 0;
+                return false;
             }
         }
-        return 1;
+        return true;
     }
 
     let x = ((*mthing).x as fixed_t) << 16;
     let y = ((*mthing).y as fixed_t) << 16;
 
-    if P_CheckPosition(players[playernum as usize].mo, x, y) == 0 {
-        return 0;
+    if !P_CheckPosition(players[playernum as usize].mo, x, y) {
+        return false;
     }
 
     // Flush old corpse
@@ -1716,7 +1716,7 @@ pub unsafe extern "C" fn G_CheckSpot(playernum: c_int, mthing: *mut mapthing_t) 
     if players[consoleplayer as usize].viewz != 1 {
         S_StartSound(mo as *mut c_void, Sfx::Telept as c_int);
     }
-    1
+    true
 }
 
 // ---------------------------------------------------------------------------
@@ -1744,7 +1744,7 @@ pub unsafe extern "C" fn G_DeathMatchSpawnPlayer(playernum: c_int) {
 
     for _ in 0..20 {
         let i = (P_Random() % selections as c_int) as usize;
-        if G_CheckSpot(playernum, &mut deathmatchstarts[i] as *mut mapthing_t) != 0 {
+        if G_CheckSpot(playernum, &mut deathmatchstarts[i] as *mut mapthing_t) {
             deathmatchstarts[i].r#type = (playernum + 1) as i16;
             P_SpawnPlayer(&mut deathmatchstarts[i] as *mut mapthing_t);
             return;
@@ -1787,14 +1787,13 @@ pub unsafe extern "C" fn G_DoReborn(playernum: c_int) {
         if G_CheckSpot(
             playernum,
             &mut playerstarts[playernum as usize] as *mut mapthing_t,
-        ) != 0
-        {
+        ) {
             P_SpawnPlayer(&mut playerstarts[playernum as usize] as *mut mapthing_t);
             return;
         }
 
         for i in 0..MAXPLAYERS as c_int {
-            if G_CheckSpot(playernum, &mut playerstarts[i as usize] as *mut mapthing_t) != 0 {
+            if G_CheckSpot(playernum, &mut playerstarts[i as usize] as *mut mapthing_t) {
                 playerstarts[i as usize].r#type = (playernum + 1) as i16;
                 P_SpawnPlayer(&mut playerstarts[i as usize] as *mut mapthing_t);
                 playerstarts[i as usize].r#type = (i + 1) as i16;
@@ -2079,7 +2078,7 @@ pub unsafe extern "C" fn G_DoLoadGame() {
 
     savegame_error = 0;
 
-    if P_ReadSaveGameHeader() == 0 {
+    if !P_ReadSaveGameHeader() {
         libc::fclose(save_stream);
         return;
     }
@@ -2095,13 +2094,13 @@ pub unsafe extern "C" fn G_DoLoadGame() {
     P_UnArchiveThinkers();
     P_UnArchiveSpecials();
 
-    if P_ReadSaveGameEOF() == 0 || savegame_error != 0 {
+    if !P_ReadSaveGameEOF() || savegame_error != 0 {
         i_error!("Bad savegame");
     }
 
     libc::fclose(save_stream);
 
-    if setsizeneeded.is_truthy() {
+    if setsizeneeded {
         R_ExecuteSetViewSize();
     }
 
@@ -2827,17 +2826,17 @@ pub unsafe extern "C" fn G_TimeDemo(name: *mut c_char) {
 ///   raise `I_Error("timed ... fps")` (which prints and exits).
 /// * **Playback**: release the demo lump, clear demo / netgame / dm flags
 ///   and either `I_Quit()` (singledemo) or `D_AdvanceDemo()` (loop). Returns
-///   `1`.
+///   `true`.
 /// * **Recording**: append `DEMOMARKER`, flush the buffer to `demoname` via
 ///   `std::fs::write`, free the buffer and raise `I_Error("Demo %s recorded")`.
 ///
-/// Returns `0` when the call was a no-op (none of the conditions matched).
+/// Returns `false` when the call was a no-op (none of the conditions matched).
 ///
 /// # Safety
 /// Mutates demo / playback globals and performs file I/O. Exported as
 /// `#[no_mangle]` for C callers.
 #[no_mangle]
-pub unsafe extern "C" fn G_CheckDemoStatus() -> boolean {
+pub unsafe extern "C" fn G_CheckDemoStatus() -> bool {
     if timingdemo != 0 {
         let endtime = I_GetTime();
         let realtics = endtime - starttime;
@@ -2873,7 +2872,7 @@ pub unsafe extern "C" fn G_CheckDemoStatus() -> boolean {
         } else {
             D_AdvanceDemo();
         }
-        return 1;
+        return true;
     }
 
     if demorecording != 0 {
@@ -2890,7 +2889,7 @@ pub unsafe extern "C" fn G_CheckDemoStatus() -> boolean {
         i_error!("Demo {} recorded", name);
     }
 
-    0
+    false
 }
 
 // ---------------------------------------------------------------------------

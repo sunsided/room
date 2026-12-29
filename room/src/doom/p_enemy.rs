@@ -7,7 +7,7 @@
 //! range checks, individual monster attacks, boss-death special actions, and
 //! the icon-of-sin (brain) spawn logic.
 //!
-//! Rust-vs-C differences: `Boolean` replaces the C `boolean` typedef
+//! Rust-vs-C differences: `bool` replaces the C `boolean` typedef
 //! throughout; raw pointer casts are explicit where C used implicit
 //! `(mobj_t *)` coercions.
 
@@ -21,7 +21,6 @@ use std::ffi::c_void;
 use std::os::raw::{c_int, c_uint};
 
 use crate::doom::sounds::Sfx;
-use crate::types::Boolean;
 /// C `size_t` equivalent; used for buffer sizes matching the C ABI.
 type size_t = usize;
 /// Binary-angle measurement type (`u32`); a full circle is `2^32` units.
@@ -200,19 +199,19 @@ pub unsafe extern "C" fn P_NoiseAlert(target: *mut mobj_t, emmiter: *mut mobj_t)
 /// `actor` must be a valid, non-null `mobj_t`. If `actor->target` is non-null it must
 /// also point to a valid `mobj_t` with a valid `info` pointer. Called from C.
 #[no_mangle]
-pub unsafe extern "C" fn P_CheckMeleeRange(actor: *mut mobj_t) -> Boolean {
+pub unsafe extern "C" fn P_CheckMeleeRange(actor: *mut mobj_t) -> bool {
     if (*actor).target.is_null() {
-        return Boolean::FALSE;
+        return false;
     }
     let pl: *mut mobj_t = (*actor).target;
     let dist: fixed_t = P_AproxDistance((*pl).x - (*actor).x, (*pl).y - (*actor).y);
     if dist >= MELEERANGE - 20 as c_int * FRACUNIT + (*(*pl).info).radius {
-        return Boolean::FALSE;
+        return false;
     }
-    if P_CheckSight(actor, (*actor).target) == 0 {
-        return Boolean::FALSE;
+    if !P_CheckSight(actor, (*actor).target) {
+        return false;
     }
-    Boolean::TRUE
+    true
 }
 /// Returns `TRUE` when `actor` is permitted to fire a missile at its current target.
 ///
@@ -230,18 +229,18 @@ pub unsafe extern "C" fn P_CheckMeleeRange(actor: *mut mobj_t) -> Boolean {
 /// `actor` must be non-null and have a valid `target`, `info`, and `reactiontime`.
 /// Called from C.
 #[no_mangle]
-pub unsafe extern "C" fn P_CheckMissileRange(actor: *mut mobj_t) -> Boolean {
+pub unsafe extern "C" fn P_CheckMissileRange(actor: *mut mobj_t) -> bool {
     let mut dist: fixed_t;
 
-    if P_CheckSight(actor, (*actor).target) == 0 {
-        return Boolean::FALSE;
+    if !P_CheckSight(actor, (*actor).target) {
+        return false;
     }
     if (*actor).flags & MF_JUSTHIT as c_int != 0 {
         (*actor).flags &= !(MF_JUSTHIT as c_int);
-        return Boolean::TRUE;
+        return true;
     }
     if (*actor).reactiontime != 0 {
-        return Boolean::FALSE;
+        return false;
     }
     dist = (P_AproxDistance(
         (*actor).x - (*(*actor).target).x,
@@ -253,11 +252,11 @@ pub unsafe extern "C" fn P_CheckMissileRange(actor: *mut mobj_t) -> Boolean {
     }
     dist >>= 16 as c_int;
     if (*actor).type_ == MobjType::Vile && dist > 14 as c_int * 64 as c_int {
-        return Boolean::FALSE;
+        return false;
     }
     if (*actor).type_ == MobjType::Undead {
         if dist < 196 as c_int {
-            return Boolean::FALSE;
+            return false;
         }
         dist >>= 1 as c_int;
     }
@@ -274,9 +273,9 @@ pub unsafe extern "C" fn P_CheckMissileRange(actor: *mut mobj_t) -> Boolean {
         dist = 160 as c_int as fixed_t;
     }
     if P_Random() < dist {
-        return Boolean::FALSE;
+        return false;
     }
-    Boolean::TRUE
+    true
 }
 /// Per-direction X-axis speed multiplier table indexed by [`Direction`] (0=East..7=Southeast).
 /// Each entry is a fixed-point unit (FRACUNIT or ~0.718*FRACUNIT for diagonals).
@@ -323,18 +322,18 @@ pub static mut yspeed: [fixed_t; 8] = [
 /// `floatok`, `tmfloorz`, `numspechit`, and `spechit` must be consistent with the
 /// most recent `P_TryMove` call. Called from C.
 #[no_mangle]
-pub unsafe extern "C" fn P_Move(actor: *mut mobj_t) -> Boolean {
+pub unsafe extern "C" fn P_Move(actor: *mut mobj_t) -> bool {
     let mut ld: *mut line_t;
 
-    let mut good: Boolean;
+    let mut good: bool;
 
     let Some(dir) = (*actor).movedir else {
-        return Boolean::FALSE;
+        return false;
     };
     let tryx = (*actor).x + (*(*actor).info).speed * xspeed[dir as usize];
     let tryy = (*actor).y + (*(*actor).info).speed * yspeed[dir as usize];
-    let try_ok: Boolean = Boolean::from_raw(P_TryMove(actor, tryx, tryy));
-    if try_ok.is_false() {
+    let try_ok: bool = P_TryMove(actor, tryx, tryy);
+    if !try_ok {
         if (*actor).flags & MF_FLOAT as c_int != 0 && floatok != 0 {
             if (*actor).z < tmfloorz {
                 (*actor).z += FLOATSPEED;
@@ -342,13 +341,13 @@ pub unsafe extern "C" fn P_Move(actor: *mut mobj_t) -> Boolean {
                 (*actor).z -= FLOATSPEED;
             }
             (*actor).flags |= MF_INFLOAT as c_int;
-            return Boolean::TRUE;
+            return true;
         }
         if numspechit == 0 {
-            return Boolean::FALSE;
+            return false;
         }
         (*actor).movedir = None;
-        good = Boolean::FALSE;
+        good = false;
         loop {
             let c2rust_fresh0 = numspechit;
             numspechit -= 1;
@@ -356,8 +355,8 @@ pub unsafe extern "C" fn P_Move(actor: *mut mobj_t) -> Boolean {
                 break;
             }
             ld = spechit[numspechit as usize];
-            if P_UseSpecialLine(actor as *mut c_void, ld, 0 as c_int) != 0 {
-                good = Boolean::TRUE;
+            if P_UseSpecialLine(actor as *mut c_void, ld, 0 as c_int) {
+                good = true;
             }
         }
         return good;
@@ -367,7 +366,7 @@ pub unsafe extern "C" fn P_Move(actor: *mut mobj_t) -> Boolean {
     if (*actor).flags & MF_FLOAT as c_int == 0 {
         (*actor).z = (*actor).floorz;
     }
-    Boolean::TRUE
+    true
 }
 /// Attempts to move `actor` in its current direction; on success randomises `movecount`.
 ///
@@ -379,12 +378,12 @@ pub unsafe extern "C" fn P_Move(actor: *mut mobj_t) -> Boolean {
 ///
 /// `actor` must be a non-null, valid `mobj_t`. Called from C.
 #[no_mangle]
-pub unsafe extern "C" fn P_TryWalk(actor: *mut mobj_t) -> Boolean {
-    if P_Move(actor).is_false() {
-        return Boolean::FALSE;
+pub unsafe extern "C" fn P_TryWalk(actor: *mut mobj_t) -> bool {
+    if !P_Move(actor) {
+        return false;
     }
     (*actor).movecount = P_Random() & 15 as c_int;
-    Boolean::TRUE
+    true
 }
 /// Selects a new movement direction for `actor` based on the vector to its target.
 ///
@@ -435,7 +434,7 @@ pub unsafe extern "C" fn P_NewChaseDir(actor: *mut mobj_t) {
             (true, false) => Direction::Southwest,
             (true, true) => Direction::Southeast,
         });
-        if (*actor).movedir != turnaround && P_TryWalk(actor).is_truthy() {
+        if (*actor).movedir != turnaround && P_TryWalk(actor) {
             return;
         }
     }
@@ -448,7 +447,7 @@ pub unsafe extern "C" fn P_NewChaseDir(actor: *mut mobj_t) {
     for dir in dirs {
         if dir.is_some() && dir != turnaround {
             (*actor).movedir = dir;
-            if P_TryWalk(actor).is_truthy() {
+            if P_TryWalk(actor) {
                 return;
             }
         }
@@ -457,7 +456,7 @@ pub unsafe extern "C" fn P_NewChaseDir(actor: *mut mobj_t) {
     // There is no direct path to the player, so pick another direction.
     if olddir.is_some() {
         (*actor).movedir = olddir;
-        if P_TryWalk(actor).is_truthy() {
+        if P_TryWalk(actor) {
             return;
         }
     }
@@ -468,7 +467,7 @@ pub unsafe extern "C" fn P_NewChaseDir(actor: *mut mobj_t) {
         let dir = Some(Direction::ALL[if forward { i } else { 7 - i }]);
         if dir != turnaround {
             (*actor).movedir = dir;
-            if P_TryWalk(actor).is_truthy() {
+            if P_TryWalk(actor) {
                 return;
             }
         }
@@ -476,7 +475,7 @@ pub unsafe extern "C" fn P_NewChaseDir(actor: *mut mobj_t) {
 
     if turnaround.is_some() {
         (*actor).movedir = turnaround;
-        if P_TryWalk(actor).is_truthy() {
+        if P_TryWalk(actor) {
             return;
         }
     }
@@ -498,7 +497,7 @@ pub unsafe extern "C" fn P_NewChaseDir(actor: *mut mobj_t) {
 /// `actor` must be a non-null, valid `mobj_t`. The global `players` array and
 /// `playeringame` flags must be consistent. Called from C.
 #[no_mangle]
-pub unsafe extern "C" fn P_LookForPlayers(actor: *mut mobj_t, allaround: Boolean) -> Boolean {
+pub unsafe extern "C" fn P_LookForPlayers(actor: *mut mobj_t, allaround: bool) -> bool {
     let mut c: c_int;
 
     let mut player: *mut PlayerT;
@@ -515,13 +514,13 @@ pub unsafe extern "C" fn P_LookForPlayers(actor: *mut mobj_t, allaround: Boolean
                 let c2rust_fresh1 = c;
                 c += 1;
                 if c2rust_fresh1 == 2 as c_int || (*actor).lastlook == stop {
-                    return Boolean::FALSE;
+                    return false;
                 }
                 player = (&raw mut players as *mut PlayerT).offset((*actor).lastlook as isize);
                 if (*player).health > 0 as c_int {
                     let sight = P_CheckSight(actor, (*player).mo);
-                    if sight != 0 {
-                        if allaround.is_false() {
+                    if sight {
+                        if !allaround {
                             an = R_PointToAngle2(
                                 (*actor).x,
                                 (*actor).y,
@@ -540,7 +539,7 @@ pub unsafe extern "C" fn P_LookForPlayers(actor: *mut mobj_t, allaround: Boolean
                             }
                         }
                         (*actor).target = (*player).mo;
-                        return Boolean::TRUE;
+                        return true;
                     }
                 }
             }
@@ -622,14 +621,14 @@ pub unsafe extern "C" fn A_Look(actor: *mut mobj_t) {
         if !targ.is_null() && (*targ).flags & MF_SHOOTABLE as c_int != 0 {
             (*actor).target = targ;
             if (*actor).flags & MF_AMBUSH as c_int != 0 {
-                if P_CheckSight(actor, (*actor).target) != 0 {
+                if P_CheckSight(actor, (*actor).target) {
                     break '_seeyou;
                 }
             } else {
                 break '_seeyou;
             }
         }
-        if P_LookForPlayers(actor, Boolean::FALSE).is_false() {
+        if !P_LookForPlayers(actor, false) {
             return;
         }
     }
@@ -693,7 +692,7 @@ pub unsafe extern "C" fn A_Chase(actor: *mut mobj_t) {
         }
     }
     if (*actor).target.is_null() || (*(*actor).target).flags & MF_SHOOTABLE as c_int == 0 {
-        if P_LookForPlayers(actor, Boolean::TRUE).is_truthy() {
+        if P_LookForPlayers(actor, true) {
             return;
         }
         P_SetMobjState(actor, (*(*actor).info).spawnstate as statenum_t);
@@ -706,7 +705,7 @@ pub unsafe extern "C" fn A_Chase(actor: *mut mobj_t) {
         }
         return;
     }
-    if (*(*actor).info).meleestate != 0 && P_CheckMeleeRange(actor).is_truthy() {
+    if (*(*actor).info).meleestate != 0 && P_CheckMeleeRange(actor) {
         if (*(*actor).info).attacksound != Sfx::None {
             S_StartSound(actor as *mut c_void, (*(*actor).info).attacksound as c_int);
         }
@@ -715,7 +714,7 @@ pub unsafe extern "C" fn A_Chase(actor: *mut mobj_t) {
     }
     if (*(*actor).info).missilestate != 0
         && !(gameskill != Some(Skill::Nightmare) && fastparm == 0 && (*actor).movecount != 0)
-        && P_CheckMissileRange(actor).is_truthy()
+        && P_CheckMissileRange(actor)
     {
         P_SetMobjState(actor, (*(*actor).info).missilestate as statenum_t);
         (*actor).flags |= MF_JUSTATTACKED as c_int;
@@ -723,13 +722,13 @@ pub unsafe extern "C" fn A_Chase(actor: *mut mobj_t) {
     }
     if netgame != 0
         && (*actor).threshold == 0
-        && P_CheckSight(actor, (*actor).target) == 0
-        && P_LookForPlayers(actor, Boolean::TRUE).is_truthy()
+        && !P_CheckSight(actor, (*actor).target)
+        && P_LookForPlayers(actor, true)
     {
         return;
     }
     (*actor).movecount -= 1;
-    if (*actor).movecount < 0 as c_int || P_Move(actor).is_false() {
+    if (*actor).movecount < 0 as c_int || !P_Move(actor) {
         P_NewChaseDir(actor);
     }
     if (*(*actor).info).activesound != Sfx::None && P_Random() < 3 as c_int {
@@ -874,7 +873,7 @@ pub unsafe extern "C" fn A_CPosRefire(actor: *mut mobj_t) {
     }
     if (*actor).target.is_null()
         || (*(*actor).target).health <= 0 as c_int
-        || P_CheckSight(actor, (*actor).target) == 0
+        || !P_CheckSight(actor, (*actor).target)
     {
         P_SetMobjState(actor, (*(*actor).info).seestate as statenum_t);
     }
@@ -895,7 +894,7 @@ pub unsafe extern "C" fn A_SpidRefire(actor: *mut mobj_t) {
     }
     if (*actor).target.is_null()
         || (*(*actor).target).health <= 0 as c_int
-        || P_CheckSight(actor, (*actor).target) == 0
+        || !P_CheckSight(actor, (*actor).target)
     {
         P_SetMobjState(actor, (*(*actor).info).seestate as statenum_t);
     }
@@ -929,7 +928,7 @@ pub unsafe extern "C" fn A_TroopAttack(actor: *mut mobj_t) {
         return;
     }
     A_FaceTarget(actor);
-    if P_CheckMeleeRange(actor).is_truthy() {
+    if P_CheckMeleeRange(actor) {
         S_StartSound(actor as *mut c_void, Sfx::Claw as c_int);
         damage = (P_Random() % 8 as c_int + 1 as c_int) * 3 as c_int;
         P_DamageMobj((*actor).target, actor, actor, damage);
@@ -952,7 +951,7 @@ pub unsafe extern "C" fn A_SargAttack(actor: *mut mobj_t) {
         return;
     }
     A_FaceTarget(actor);
-    if P_CheckMeleeRange(actor).is_truthy() {
+    if P_CheckMeleeRange(actor) {
         damage = (P_Random() % 10 as c_int + 1 as c_int) * 4 as c_int;
         P_DamageMobj((*actor).target, actor, actor, damage);
     }
@@ -972,7 +971,7 @@ pub unsafe extern "C" fn A_HeadAttack(actor: *mut mobj_t) {
         return;
     }
     A_FaceTarget(actor);
-    if P_CheckMeleeRange(actor).is_truthy() {
+    if P_CheckMeleeRange(actor) {
         damage = (P_Random() % 6 as c_int + 1 as c_int) * 10 as c_int;
         P_DamageMobj((*actor).target, actor, actor, damage);
         return;
@@ -1007,7 +1006,7 @@ pub unsafe extern "C" fn A_BruisAttack(actor: *mut mobj_t) {
     if (*actor).target.is_null() {
         return;
     }
-    if P_CheckMeleeRange(actor).is_truthy() {
+    if P_CheckMeleeRange(actor) {
         S_StartSound(actor as *mut c_void, Sfx::Claw as c_int);
         damage = (P_Random() % 8 as c_int + 1 as c_int) * 10 as c_int;
         P_DamageMobj((*actor).target, actor, actor, damage);
@@ -1140,7 +1139,7 @@ pub unsafe extern "C" fn A_SkelFist(actor: *mut mobj_t) {
         return;
     }
     A_FaceTarget(actor);
-    if P_CheckMeleeRange(actor).is_truthy() {
+    if P_CheckMeleeRange(actor) {
         damage = (P_Random() % 10 as c_int + 1 as c_int) * 6 as c_int;
         S_StartSound(actor as *mut c_void, Sfx::Skepch as c_int);
         P_DamageMobj((*actor).target, actor, actor, damage);
@@ -1173,33 +1172,32 @@ pub static mut viletryy: fixed_t = 0;
 /// `thing` must be a non-null, valid `mobj_t`. `viletryx`/`viletryy` and `vileobj` must
 /// have been set by `A_VileChase`. Called from C via `P_BlockThingsIterator`.
 #[no_mangle]
-pub unsafe extern "C" fn PIT_VileCheck(thing: *mut mobj_t) -> Boolean {
+pub unsafe extern "C" fn PIT_VileCheck(thing: *mut mobj_t) -> bool {
     if (*thing).flags & MF_CORPSE as c_int == 0 {
-        return Boolean::TRUE;
+        return true;
     }
     if (*thing).tics != -1 as c_int {
-        return Boolean::TRUE;
+        return true;
     }
     if (*(*thing).info).raisestate == S_NULL as c_int {
-        return Boolean::TRUE;
+        return true;
     }
     let maxdist: c_int = (*(*thing).info).radius + mobjinfo[MobjType::Vile as usize].radius;
     if ((*thing).x as c_int - viletryx as c_int).abs() > maxdist
         || ((*thing).y as c_int - viletryy as c_int).abs() > maxdist
     {
-        return Boolean::TRUE;
+        return true;
     }
     corpsehit = thing;
     (*corpsehit).momy = 0 as c_int as fixed_t;
     (*corpsehit).momx = (*corpsehit).momy;
     (*corpsehit).height <<= 2 as c_int;
-    let check: Boolean =
-        Boolean::from_raw(P_CheckPosition(corpsehit, (*corpsehit).x, (*corpsehit).y));
+    let check: bool = P_CheckPosition(corpsehit, (*corpsehit).x, (*corpsehit).y);
     (*corpsehit).height >>= 2 as c_int;
-    if check.is_false() {
-        return Boolean::TRUE;
+    if !check {
+        return true;
     }
-    Boolean::FALSE
+    false
 }
 /// Chase action for the Archvile: hunts for corpses to resurrect while pursuing the player.
 ///
@@ -1245,15 +1243,14 @@ pub unsafe extern "C" fn A_VileChase(actor: *mut mobj_t) {
         while bx <= xh {
             by = yl;
             while by <= yh {
-                if P_BlockThingsIterator(
+                if !P_BlockThingsIterator(
                     bx,
                     by,
                     Some(core::mem::transmute::<
-                        unsafe extern "C" fn(*mut mobj_t) -> Boolean,
-                        unsafe extern "C" fn(*mut mobj_t) -> c_uint,
+                        unsafe extern "C" fn(*mut mobj_t) -> bool,
+                        unsafe extern "C" fn(*mut mobj_t) -> bool,
                     >(PIT_VileCheck)),
-                ) == 0
-                {
+                ) {
                     temp = (*actor).target;
                     (*actor).target = corpsehit;
                     A_FaceTarget(actor);
@@ -1321,7 +1318,7 @@ pub unsafe extern "C" fn A_Fire(actor: *mut mobj_t) {
         return;
     }
     let target: *mut mobj_t = P_SubstNullMobj((*actor).target);
-    if P_CheckSight(target, dest) == 0 {
+    if !P_CheckSight(target, dest) {
         return;
     }
     let an: c_uint = ((*dest).angle >> ANGLETOFINESHIFT) as c_uint;
@@ -1379,7 +1376,7 @@ pub unsafe extern "C" fn A_VileAttack(actor: *mut mobj_t) {
         return;
     }
     A_FaceTarget(actor);
-    if P_CheckSight(actor, (*actor).target) == 0 {
+    if !P_CheckSight(actor, (*actor).target) {
         return;
     }
     S_StartSound(actor as *mut c_void, Sfx::Barexp as c_int);
@@ -1568,7 +1565,7 @@ pub unsafe extern "C" fn A_PainShootSkull(actor: *mut mobj_t, angle: angle_t) {
     let y: fixed_t = (*actor).y + FixedMul(prestep as fixed_t, finesine[an as usize]);
     let z: fixed_t = ((*actor).z as c_int + 8 as c_int * FRACUNIT) as fixed_t;
     let newmobj: *mut mobj_t = P_SpawnMobj(x, y, z, MobjType::Skull);
-    if P_TryMove(newmobj, (*newmobj).x, (*newmobj).y) == 0 {
+    if !P_TryMove(newmobj, (*newmobj).x, (*newmobj).y) {
         P_DamageMobj(newmobj, actor, actor, 10000 as c_int);
         return;
     }
@@ -1681,25 +1678,25 @@ pub unsafe extern "C" fn A_Explode(thingy: *mut mobj_t) {
 /// # Safety
 ///
 /// Reads `gameversion`, `gameepisode`, and `gamemap` globals which must be initialised.
-unsafe extern "C" fn CheckBossEnd(motype: MobjType) -> Boolean {
+unsafe extern "C" fn CheckBossEnd(motype: MobjType) -> bool {
     if gameversion < GameVersion::Ultimate {
         if gamemap != 8 as c_int {
-            return Boolean::FALSE;
+            return false;
         }
         if motype == MobjType::Bruiser && gameepisode != 1 as c_int {
-            return Boolean::FALSE;
+            return false;
         }
-        Boolean::TRUE
+        true
     } else {
         match gameepisode {
-            1 => Boolean::from(gamemap == 8 as c_int && motype == MobjType::Bruiser),
-            2 => Boolean::from(gamemap == 8 as c_int && motype == MobjType::Cyborg),
-            3 => Boolean::from(gamemap == 8 as c_int && motype == MobjType::Spider),
-            4 => Boolean::from(
+            1 => gamemap == 8 as c_int && motype == MobjType::Bruiser,
+            2 => gamemap == 8 as c_int && motype == MobjType::Cyborg,
+            3 => gamemap == 8 as c_int && motype == MobjType::Spider,
+            4 => {
                 gamemap == 6 as c_int && motype == MobjType::Cyborg
-                    || gamemap == 8 as c_int && motype == MobjType::Spider,
-            ),
-            _ => Boolean::from(gamemap == 8 as c_int),
+                    || gamemap == 8 as c_int && motype == MobjType::Spider
+            }
+            _ => gamemap == 8 as c_int,
         }
     }
 }
@@ -1746,7 +1743,7 @@ pub unsafe extern "C" fn A_BossDeath(mo: *mut mobj_t) {
         if (*mo).type_ != MobjType::Fatso && (*mo).type_ != MobjType::Baby {
             return;
         }
-    } else if CheckBossEnd((*mo).type_).is_false() {
+    } else if !CheckBossEnd((*mo).type_) {
         return;
     }
     let mut i: usize = 0;
@@ -2083,7 +2080,7 @@ pub unsafe extern "C" fn A_SpawnFly(mo: *mut mobj_t) {
         type_0 = MobjType::Bruiser;
     }
     let newmobj: *mut mobj_t = P_SpawnMobj((*targ).x, (*targ).y, (*targ).z, type_0);
-    if P_LookForPlayers(newmobj, Boolean::TRUE).is_truthy() {
+    if P_LookForPlayers(newmobj, true) {
         P_SetMobjState(newmobj, (*(*newmobj).info).seestate as statenum_t);
     }
     P_TeleportMove(newmobj, (*newmobj).x, (*newmobj).y);

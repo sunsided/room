@@ -8,7 +8,7 @@
 //! here because they belong closely together.
 //!
 //! Rust differences from C:
-//! - Boolean fields (`cards`, `backpack`, `weaponowned`, `didsecret`) that are
+//! - bool fields (`cards`, `backpack`, `weaponowned`, `didsecret`) that are
 //!   `boolean` in C are stored as `c_int` here to keep the struct layout
 //!   identical to the C ABI on x86-64 Linux (where `boolean = unsigned int =
 //!   4 bytes`).  Using a Rust `bool` would break layout because `bool` is 1

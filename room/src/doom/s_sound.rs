@@ -19,8 +19,6 @@ use crate::doom::c_ffi::{degenmobj_t, mobj_t};
 use crate::doom::d_mode::GameMode;
 use std::ffi::{c_char, c_int, c_uint, c_void};
 
-use crate::types::Boolean;
-
 use crate::doom::m_fixed::{FRACBITS, FRACUNIT};
 use crate::doom::sounds::{
     Mus, MusicInfo, S_InitSfxLinks, S_music, S_sfx, SfxInfo, NUMMUSIC, NUMSFX,
@@ -176,7 +174,7 @@ pub extern "C" fn S_Init(sfx_volume: c_int, music_volume: c_int) {
             (*std::ptr::addr_of_mut!(S_sfx[0]).add(i)).usefulness = -1;
         }
 
-        I_AtExit(S_Shutdown, Boolean::TRUE);
+        I_AtExit(S_Shutdown, true);
     }
 }
 
@@ -201,7 +199,7 @@ unsafe fn S_StopChannel(cnum: c_int) {
     let c = &mut *channels.offset(cnum as isize);
 
     if !c.sfxinfo.is_null() {
-        if I_SoundIsPlaying(c.handle) != 0 {
+        if I_SoundIsPlaying(c.handle) {
             I_StopSound(c.handle);
         }
 
@@ -500,7 +498,7 @@ pub extern "C" fn S_UpdateSounds(listener: *mut mobj_t) {
             let sfx = c.sfxinfo;
 
             if !sfx.is_null() {
-                if I_SoundIsPlaying(c.handle) != 0 {
+                if I_SoundIsPlaying(c.handle) {
                     let mut volume = snd_SfxVolume;
                     let mut sep = NORM_SEP;
 
@@ -614,10 +612,10 @@ pub extern "C" fn S_ChangeMusic(musicnum: c_int, looping: c_int) {
     }
 }
 
-/// Return non-zero if the music driver reports an active song. Thin wrapper
+/// Return `true` if the music driver reports an active song. Thin wrapper
 /// around `I_MusicIsPlaying`. C origin: `S_MusicPlaying` in `s_sound.c`.
 #[no_mangle]
-pub extern "C" fn S_MusicPlaying() -> c_int {
+pub extern "C" fn S_MusicPlaying() -> bool {
     I_MusicIsPlaying()
 }
 

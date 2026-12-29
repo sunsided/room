@@ -19,7 +19,7 @@
 
 use std::ffi::{c_char, c_int};
 
-use crate::types::{c_enum, Boolean};
+use crate::types::c_enum;
 
 c_enum! {
     /// Which game is played (`GameMission_t` in `d_mode.h`).
@@ -315,13 +315,13 @@ static VALID_VERSIONS: [ValidVersion; 10] = [
 ///
 /// Exported as `#[no_mangle]` for C callers. Corresponds to `D_ValidGameMode` in `d_mode.c`.
 #[no_mangle]
-pub extern "C" fn D_ValidGameMode(mission: GameMission, mode: GameMode) -> Boolean {
+pub extern "C" fn D_ValidGameMode(mission: GameMission, mode: GameMode) -> bool {
     for vm in &VALID_MODES {
         if vm.mission == mission && vm.mode == mode {
-            return Boolean::TRUE;
+            return true;
         }
     }
-    Boolean::FALSE
+    false
 }
 
 /// Return `TRUE` if `episode`/`map` is reachable in the given `(mission, mode)`.
@@ -342,25 +342,23 @@ pub extern "C" fn D_ValidEpisodeMap(
     mode: GameMode,
     episode: c_int,
     map: c_int,
-) -> Boolean {
+) -> bool {
     // Hacks for Heretic secret episodes
     if mission == GameMission::Heretic {
         if mode == GameMode::Retail && episode == 6 {
-            return Boolean::from((1..=3).contains(&map));
+            return (1..=3).contains(&map);
         } else if mode == GameMode::Registered && episode == 4 {
-            return Boolean::from(map == 1);
+            return map == 1;
         }
     }
 
     for vm in &VALID_MODES {
         if mission == vm.mission && mode == vm.mode {
-            return Boolean::from(
-                episode >= 1 && episode <= vm.episode && map >= 1 && map <= vm.map,
-            );
+            return episode >= 1 && episode <= vm.episode && map >= 1 && map <= vm.map;
         }
     }
 
-    Boolean::FALSE
+    false
 }
 
 /// Return the number of valid episodes for the given `(mission, mode)`.
@@ -374,7 +372,7 @@ pub extern "C" fn D_ValidEpisodeMap(
 #[no_mangle]
 pub extern "C" fn D_GetNumEpisodes(mission: GameMission, mode: GameMode) -> c_int {
     let mut episode = 1;
-    while D_ValidEpisodeMap(mission, mode, episode, 1).is_truthy() {
+    while D_ValidEpisodeMap(mission, mode, episode, 1) {
         episode += 1;
     }
     episode - 1
@@ -389,7 +387,7 @@ pub extern "C" fn D_GetNumEpisodes(mission: GameMission, mode: GameMode) -> c_in
 ///
 /// Exported as `#[no_mangle]` for C callers. Corresponds to `D_ValidGameVersion` in `d_mode.c`.
 #[no_mangle]
-pub extern "C" fn D_ValidGameVersion(mission: GameMission, version: GameVersion) -> Boolean {
+pub extern "C" fn D_ValidGameVersion(mission: GameMission, version: GameVersion) -> bool {
     let mission = if mission == GameMission::Doom2
         || mission == GameMission::PackPlut
         || mission == GameMission::PackTnt
@@ -403,11 +401,11 @@ pub extern "C" fn D_ValidGameVersion(mission: GameMission, version: GameVersion)
 
     for vv in &VALID_VERSIONS {
         if vv.mission == mission && vv.version == version {
-            return Boolean::TRUE;
+            return true;
         }
     }
 
-    Boolean::FALSE
+    false
 }
 
 /// Return `TRUE` if `mission` uses `ExMy` episode-map naming rather than `MAPxx`.
@@ -418,10 +416,10 @@ pub extern "C" fn D_ValidGameVersion(mission: GameMission, version: GameVersion)
 ///
 /// Exported as `#[no_mangle]` for C callers. Corresponds to `D_IsEpisodeMap` in `d_mode.c`.
 #[no_mangle]
-pub extern "C" fn D_IsEpisodeMap(mission: GameMission) -> Boolean {
+pub extern "C" fn D_IsEpisodeMap(mission: GameMission) -> bool {
     match mission {
-        GameMission::Doom | GameMission::Heretic | GameMission::PackChex => Boolean::TRUE,
-        _ => Boolean::FALSE,
+        GameMission::Doom | GameMission::Heretic | GameMission::PackChex => true,
+        _ => false,
     }
 }
 
@@ -457,7 +455,6 @@ pub extern "C" fn D_GameMissionString(mission: GameMission) -> *mut c_char {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::types::Boolean;
     use std::ffi::CStr;
 
     /// Verifies that `GameMission::Doom` shareware is a valid game mode combination.
@@ -465,7 +462,7 @@ mod tests {
     fn valid_game_mode_doom_shareware() {
         assert_eq!(
             D_ValidGameMode(GameMission::Doom, GameMode::Shareware),
-            Boolean::TRUE
+            true
         );
     }
 
@@ -474,7 +471,7 @@ mod tests {
     fn valid_game_mode_doom2_shareware_invalid() {
         assert_eq!(
             D_ValidGameMode(GameMission::Doom2, GameMode::Shareware),
-            Boolean::FALSE
+            false
         );
     }
 
@@ -487,13 +484,13 @@ mod tests {
     /// Verifies that `GameMission::Doom2` does not use the episode-map (`ExMy`) naming scheme.
     #[test]
     fn is_episode_map_doom2_false() {
-        assert_eq!(D_IsEpisodeMap(GameMission::Doom2), Boolean::FALSE);
+        assert_eq!(D_IsEpisodeMap(GameMission::Doom2), false);
     }
 
     /// Verifies that `GameMission::Doom` uses the episode-map (`ExMy`) naming scheme.
     #[test]
     fn is_episode_map_doom_true() {
-        assert_eq!(D_IsEpisodeMap(GameMission::Doom), Boolean::TRUE);
+        assert_eq!(D_IsEpisodeMap(GameMission::Doom), true);
     }
 
     /// Verifies that `D_GameMissionString` returns `"heretic"` for the Heretic mission.
@@ -509,7 +506,7 @@ mod tests {
     fn valid_game_version_doom_final2() {
         assert_eq!(
             D_ValidGameVersion(GameMission::Doom, GameVersion::Final2),
-            Boolean::TRUE
+            true
         );
     }
 
@@ -518,7 +515,7 @@ mod tests {
     fn valid_game_version_doom2_mapped_to_doom() {
         assert_eq!(
             D_ValidGameVersion(GameMission::Doom2, GameVersion::Final2),
-            Boolean::TRUE
+            true
         );
     }
 
@@ -527,7 +524,7 @@ mod tests {
     fn valid_episode_map_doom_retail_ep4_map9() {
         assert_eq!(
             D_ValidEpisodeMap(GameMission::Doom, GameMode::Retail, 4, 9),
-            Boolean::TRUE
+            true
         );
     }
 
@@ -536,7 +533,7 @@ mod tests {
     fn valid_episode_map_doom_retail_ep5_map1_invalid() {
         assert_eq!(
             D_ValidEpisodeMap(GameMission::Doom, GameMode::Retail, 5, 1),
-            Boolean::FALSE
+            false
         );
     }
 
@@ -545,23 +542,23 @@ mod tests {
     fn valid_episode_map_heretic_retail_ep6_maps_1_to_3() {
         assert_eq!(
             D_ValidEpisodeMap(GameMission::Heretic, GameMode::Retail, 6, 1),
-            Boolean::TRUE
+            true
         );
         assert_eq!(
             D_ValidEpisodeMap(GameMission::Heretic, GameMode::Retail, 6, 2),
-            Boolean::TRUE
+            true
         );
         assert_eq!(
             D_ValidEpisodeMap(GameMission::Heretic, GameMode::Retail, 6, 3),
-            Boolean::TRUE
+            true
         );
         assert_eq!(
             D_ValidEpisodeMap(GameMission::Heretic, GameMode::Retail, 6, 4),
-            Boolean::FALSE
+            false
         );
         assert_eq!(
             D_ValidEpisodeMap(GameMission::Heretic, GameMode::Retail, 6, 0),
-            Boolean::FALSE
+            false
         );
     }
 
@@ -570,15 +567,15 @@ mod tests {
     fn valid_episode_map_heretic_registered_ep4_map1_only() {
         assert_eq!(
             D_ValidEpisodeMap(GameMission::Heretic, GameMode::Registered, 4, 1),
-            Boolean::TRUE
+            true
         );
         assert_eq!(
             D_ValidEpisodeMap(GameMission::Heretic, GameMode::Registered, 4, 2),
-            Boolean::FALSE
+            false
         );
         assert_eq!(
             D_ValidEpisodeMap(GameMission::Heretic, GameMode::Registered, 4, 0),
-            Boolean::FALSE
+            false
         );
     }
 
@@ -587,19 +584,19 @@ mod tests {
     fn valid_episode_map_doom2_ep2_invalid() {
         assert_eq!(
             D_ValidEpisodeMap(GameMission::Doom2, GameMode::Commercial, 2, 1),
-            Boolean::FALSE
+            false
         );
         assert_eq!(
             D_ValidEpisodeMap(GameMission::Doom2, GameMode::Commercial, 1, 1),
-            Boolean::TRUE
+            true
         );
         assert_eq!(
             D_ValidEpisodeMap(GameMission::Doom2, GameMode::Commercial, 1, 32),
-            Boolean::TRUE
+            true
         );
         assert_eq!(
             D_ValidEpisodeMap(GameMission::Doom2, GameMode::Commercial, 1, 33),
-            Boolean::FALSE
+            false
         );
     }
 
@@ -608,11 +605,11 @@ mod tests {
     fn valid_episode_map_map_zero_invalid() {
         assert_eq!(
             D_ValidEpisodeMap(GameMission::Doom, GameMode::Retail, 1, 0),
-            Boolean::FALSE
+            false
         );
         assert_eq!(
             D_ValidEpisodeMap(GameMission::Doom2, GameMode::Commercial, 1, 0),
-            Boolean::FALSE
+            false
         );
     }
 
@@ -640,42 +637,39 @@ mod tests {
     /// D_IsEpisodeMap is true for Chex Quest (chex.wad is episode-based).
     #[test]
     fn is_episode_map_pack_chex_true() {
-        assert_eq!(D_IsEpisodeMap(GameMission::PackChex), Boolean::TRUE);
+        assert_eq!(D_IsEpisodeMap(GameMission::PackChex), true);
     }
 
     /// TNT and Plutonia are commercial (MAP01–MAP32), not episode-based.
     #[test]
     fn is_episode_map_pack_tnt_false() {
-        assert_eq!(D_IsEpisodeMap(GameMission::PackTnt), Boolean::FALSE);
-        assert_eq!(D_IsEpisodeMap(GameMission::PackPlut), Boolean::FALSE);
+        assert_eq!(D_IsEpisodeMap(GameMission::PackTnt), false);
+        assert_eq!(D_IsEpisodeMap(GameMission::PackPlut), false);
     }
 
     /// D_ValidGameMode: all expected valid combinations succeed.
     #[test]
     fn valid_game_mode_all_missions() {
-        assert_eq!(
-            D_ValidGameMode(GameMission::Doom, GameMode::Retail),
-            Boolean::TRUE
-        );
+        assert_eq!(D_ValidGameMode(GameMission::Doom, GameMode::Retail), true);
         assert_eq!(
             D_ValidGameMode(GameMission::Doom, GameMode::Registered),
-            Boolean::TRUE
+            true
         );
         assert_eq!(
             D_ValidGameMode(GameMission::Doom2, GameMode::Commercial),
-            Boolean::TRUE
+            true
         );
         assert_eq!(
             D_ValidGameMode(GameMission::Heretic, GameMode::Shareware),
-            Boolean::TRUE
+            true
         );
         assert_eq!(
             D_ValidGameMode(GameMission::Hexen, GameMode::Commercial),
-            Boolean::TRUE
+            true
         );
         assert_eq!(
             D_ValidGameMode(GameMission::Strife, GameMode::Commercial),
-            Boolean::TRUE
+            true
         );
     }
 
@@ -691,7 +685,7 @@ mod tests {
         ] {
             assert_eq!(
                 D_ValidGameVersion(mission, GameVersion::Doom19),
-                Boolean::TRUE,
+                true,
                 "{mission:?} should accept Doom 1.9"
             );
         }

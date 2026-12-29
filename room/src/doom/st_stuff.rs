@@ -44,7 +44,6 @@ use crate::doom::v_video::patch_t;
 use crate::doom::v_video::{V_CopyRect, V_DrawPatch, V_RestoreBuffer, V_UseBuffer};
 use crate::doom::w_wad::{W_CacheLumpName, W_CacheLumpNum, W_GetNumForName, W_ReleaseLumpName};
 use crate::doom::z_zone::{Z_Malloc, PU_CACHE, PU_STATIC};
-use crate::types::Boolean;
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -521,7 +520,7 @@ pub unsafe extern "C" fn ST_refreshBackground() {
 
 /// Handle status-bar-related input events: automap state changes and cheat codes.
 ///
-/// Returns 1 if the event was consumed, 0 otherwise. The C original
+/// Returns `true` if the event was consumed, `false` otherwise. The C original
 /// (`ST_Responder` in `st_stuff.c`) is called by `G_Responder` in `g_game.c`.
 ///
 /// Cheat codes are suppressed in network games and on the Nightmare skill level.
@@ -535,7 +534,7 @@ pub unsafe extern "C" fn ST_refreshBackground() {
 /// status-bar game state (`st_gamestate`, `st_firsttime`, etc.); caller must
 /// ensure no concurrent access to these globals.
 #[no_mangle]
-pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> c_int {
+pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> bool {
     let ev = &*ev;
 
     if ev.type_ == EventType::KeyUp && (ev.data1 as u32 & 0xffff0000) == AM_MSGHEADER as u32 {
@@ -552,7 +551,7 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> c_int {
         }
     } else if ev.type_ == EventType::KeyDown {
         if netgame == 0 && gameskill != Some(Skill::Nightmare) {
-            if cht_CheckCheat(&raw mut cheat_god, ev.data2 as c_char) != 0 {
+            if cht_CheckCheat(&raw mut cheat_god, ev.data2 as c_char) {
                 (*plyr).cheats ^= 2; // CF_GODMODE
                 if (*plyr).cheats & 2 != 0 {
                     if !(*plyr).mo.is_null() {
@@ -563,7 +562,7 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> c_int {
                 } else {
                     (*plyr).message = STSTR_DQDOFF;
                 }
-            } else if cht_CheckCheat(&raw mut cheat_ammonokey, ev.data2 as c_char) != 0 {
+            } else if cht_CheckCheat(&raw mut cheat_ammonokey, ev.data2 as c_char) {
                 (*plyr).armorpoints = 200; // deh_idfa_armor
                 (*plyr).armortype = 2; // deh_idfa_armor_class
                 for i in 0..NUMWEAPONS {
@@ -573,7 +572,7 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> c_int {
                     (*plyr).ammo[i] = (*plyr).maxammo[i];
                 }
                 (*plyr).message = STSTR_FAADDED;
-            } else if cht_CheckCheat(&raw mut cheat_ammo, ev.data2 as c_char) != 0 {
+            } else if cht_CheckCheat(&raw mut cheat_ammo, ev.data2 as c_char) {
                 (*plyr).armorpoints = 200; // deh_idkfa_armor
                 (*plyr).armortype = 2; // deh_idkfa_armor_class
                 for i in 0..NUMWEAPONS {
@@ -586,7 +585,7 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> c_int {
                     (*plyr).cards[i] = 1;
                 }
                 (*plyr).message = STSTR_KFAADDED;
-            } else if cht_CheckCheat(&raw mut cheat_mus, ev.data2 as c_char) != 0 {
+            } else if cht_CheckCheat(&raw mut cheat_mus, ev.data2 as c_char) {
                 let mut buf = [0i8; 3];
                 let musnum: c_int;
                 (*plyr).message = STSTR_MUS;
@@ -616,9 +615,9 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> c_int {
                     }
                 }
             } else if (gamemission.logical() == GameMission::Doom
-                && cht_CheckCheat(&raw mut cheat_noclip, ev.data2 as c_char) != 0)
+                && cht_CheckCheat(&raw mut cheat_noclip, ev.data2 as c_char))
                 || (gamemission.logical() != GameMission::Doom
-                    && cht_CheckCheat(&raw mut cheat_commercial_noclip, ev.data2 as c_char) != 0)
+                    && cht_CheckCheat(&raw mut cheat_commercial_noclip, ev.data2 as c_char))
             {
                 (*plyr).cheats ^= 1; // CF_NOCLIP
                 if (*plyr).cheats & 1 != 0 {
@@ -629,7 +628,7 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> c_int {
             }
 
             for (i, &power) in Power::ALL.iter().enumerate() {
-                if cht_CheckCheat(&mut cheat_powerup[i], ev.data2 as c_char) != 0 {
+                if cht_CheckCheat(&mut cheat_powerup[i], ev.data2 as c_char) {
                     if (*plyr).powers[i] == 0 {
                         P_GivePower(plyr, power);
                     } else if power != Power::Strength {
@@ -641,13 +640,13 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> c_int {
                 }
             }
 
-            if cht_CheckCheat(&mut cheat_powerup[6], ev.data2 as c_char) != 0 {
+            if cht_CheckCheat(&mut cheat_powerup[6], ev.data2 as c_char) {
                 (*plyr).message = STSTR_BEHOLD;
-            } else if cht_CheckCheat(&raw mut cheat_choppers, ev.data2 as c_char) != 0 {
+            } else if cht_CheckCheat(&raw mut cheat_choppers, ev.data2 as c_char) {
                 (*plyr).weaponowned[Weapon::Chainsaw as usize] = 1;
                 (*plyr).powers[Power::Invulnerability as usize] = 1;
                 (*plyr).message = STSTR_CHOPPERS;
-            } else if cht_CheckCheat(&raw mut cheat_mypos, ev.data2 as c_char) != 0 {
+            } else if cht_CheckCheat(&raw mut cheat_mypos, ev.data2 as c_char) {
                 static mut BUF: [c_char; 52] = [0; 52];
                 let mo = players[consoleplayer as usize].mo;
                 c_write!(
@@ -661,7 +660,7 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> c_int {
             }
         }
 
-        if netgame == 0 && cht_CheckCheat(&raw mut cheat_clev, ev.data2 as c_char) != 0 {
+        if netgame == 0 && cht_CheckCheat(&raw mut cheat_clev, ev.data2 as c_char) {
             let mut buf = [0i8; 3];
             let mut epsd: c_int;
             let map: c_int;
@@ -680,22 +679,22 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> c_int {
             }
 
             if epsd < 1 {
-                return 0;
+                return false;
             }
             if map < 1 {
-                return 0;
+                return false;
             }
             if gamemode == GameMode::Retail && (epsd > 4 || map > 9) {
-                return 0;
+                return false;
             }
             if gamemode == GameMode::Registered && (epsd > 3 || map > 9) {
-                return 0;
+                return false;
             }
             if gamemode == GameMode::Shareware && (epsd > 1 || map > 9) {
-                return 0;
+                return false;
             }
             if gamemode == GameMode::Commercial && (epsd > 1 || map > 40) {
-                return 0;
+                return false;
             }
 
             (*plyr).message = STSTR_CLEV;
@@ -703,7 +702,7 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> c_int {
         }
     }
 
-    0
+    false
 }
 
 // ---------------------------------------------------------------------------
@@ -1140,17 +1139,13 @@ pub unsafe extern "C" fn ST_diffDraw() {
 /// ensure the status-bar subsystem has been started (`ST_Start`) and the
 /// video backend is ready.
 #[no_mangle]
-pub unsafe extern "C" fn ST_Drawer(fullscreen: Boolean, refresh: Boolean) {
-    st_statusbaron = if fullscreen.is_false() || automapactive != 0 {
+pub unsafe extern "C" fn ST_Drawer(fullscreen: bool, refresh: bool) {
+    st_statusbaron = if !fullscreen || automapactive != 0 {
         1
     } else {
         0
     };
-    st_firsttime = if st_firsttime != 0 || refresh.is_truthy() {
-        1
-    } else {
-        0
-    };
+    st_firsttime = if st_firsttime != 0 || refresh { 1 } else { 0 };
     ST_doPaletteStuff();
     if st_firsttime != 0 {
         ST_doRefresh();

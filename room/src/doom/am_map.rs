@@ -1271,7 +1271,7 @@ unsafe fn AM_maxOutWindowScale() {
 /// toggle, follow mode, grid toggle, mark placement/clear, and the `iddt` cheat.
 /// On key-up: stops ongoing pan and zoom.
 ///
-/// Returns 1 if the event was consumed, 0 if it should be forwarded.
+/// Returns `true` if the event was consumed, `false` if it should be forwarded.
 ///
 /// Called from C code in `g_game.c`.  C origin: `AM_Responder` in am_map.c.
 ///
@@ -1279,43 +1279,43 @@ unsafe fn AM_maxOutWindowScale() {
 ///
 /// `ev` must be a valid pointer to an `event_t`; mutable statics are accessed.
 #[no_mangle]
-pub unsafe extern "C" fn AM_Responder(ev: *mut event_t) -> c_int {
-    let mut rc: c_int = 0;
+pub unsafe extern "C" fn AM_Responder(ev: *mut event_t) -> bool {
+    let mut rc = false;
     static mut bigstate: c_int = 0;
 
     if automapactive == 0 {
         if (*ev).type_ == EventType::KeyDown && (*ev).data1 == key_map_toggle {
             AM_Start();
             viewactive = 0;
-            rc = 1;
+            rc = true;
         }
     } else if (*ev).type_ == EventType::KeyDown {
-        rc = 1;
+        rc = true;
         let key = (*ev).data1;
 
         if key == key_map_east {
             if followplayer == 0 {
                 m_paninc.x = FTOM(F_PANINC);
             } else {
-                rc = 0;
+                rc = false;
             }
         } else if key == key_map_west {
             if followplayer == 0 {
                 m_paninc.x = -FTOM(F_PANINC);
             } else {
-                rc = 0;
+                rc = false;
             }
         } else if key == key_map_north {
             if followplayer == 0 {
                 m_paninc.y = FTOM(F_PANINC);
             } else {
-                rc = 0;
+                rc = false;
             }
         } else if key == key_map_south {
             if followplayer == 0 {
                 m_paninc.y = -FTOM(F_PANINC);
             } else {
-                rc = 0;
+                rc = false;
             }
         } else if key == key_map_zoomout {
             mtof_zoommul = M_ZOOMOUT;
@@ -1359,15 +1359,15 @@ pub unsafe extern "C" fn AM_Responder(ev: *mut event_t) -> c_int {
             AM_clearMarks();
             (*plr).message = c"All Marks Cleared".as_ptr().cast_mut();
         } else {
-            rc = 0;
+            rc = false;
         }
 
-        if deathmatch == 0 && cht_CheckCheat(&raw mut cheat_amap, (*ev).data2 as c_char) != 0 {
-            rc = 0;
+        if deathmatch == 0 && cht_CheckCheat(&raw mut cheat_amap, (*ev).data2 as c_char) {
+            rc = false;
             cheating = (cheating + 1) % 3;
         }
     } else if (*ev).type_ == EventType::KeyUp {
-        rc = 0;
+        rc = false;
         let key = (*ev).data1;
 
         if key == key_map_east || key == key_map_west {

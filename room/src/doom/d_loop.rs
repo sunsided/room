@@ -22,7 +22,6 @@ use crate::doom::i_video::I_StartTic;
 use std::os::raw::c_int;
 
 use crate::i_error;
-use crate::types::Boolean;
 
 use crate::doom::d_net::{LoopInterfaceT, NetConnectDataT, NetGameSettingsT};
 use crate::doom::d_player::TiccmdT;
@@ -368,18 +367,18 @@ pub extern "C" fn D_StartNetGame(settings: *mut NetGameSettingsT, _callback: *co
 /// server when `-connect` / `-server` / `-autojoin` flags are present. In
 /// this single-player port, all multiplayer logic is compiled out; the
 /// function only reads the player class from `connect_data` and registers the
-/// exit handler. Always returns `0` (false = not connected to a server).
+/// exit handler. Always returns `false` (false = not connected to a server).
 /// Called from `d_net.c`.
 ///
 /// # Safety
 /// `connect_data` must be a valid, non-null pointer to a `NetConnectDataT`.
 #[no_mangle]
-pub extern "C" fn D_InitNetGame(connect_data: *mut NetConnectDataT) -> c_int {
+pub extern "C" fn D_InitNetGame(connect_data: *mut NetConnectDataT) -> bool {
     unsafe {
-        I_AtExit(D_QuitNetGame, Boolean::TRUE);
+        I_AtExit(D_QuitNetGame, true);
         PLAYER_CLASS = (*connect_data).player_class;
     }
-    0 // false
+    false
 }
 
 /// Shuts down networking before the process exits.

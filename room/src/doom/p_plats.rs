@@ -108,7 +108,7 @@ pub struct plat_t {
     /// Saved status used to resume after stasis.
     pub oldstatus: PlatStatus,
     /// Non-zero if the platform damages things it crushes (unused for plats).
-    pub crush: c_int,
+    pub crush: bool,
     /// Linedef tag that activated this platform.
     pub tag: c_int,
     /// Platform behaviour type (one of the `plattype_e` integer constants).
@@ -193,7 +193,7 @@ pub unsafe extern "C" fn T_PlatRaise(plat: *mut plat_t) {
                 );
             }
 
-            if res == MoveResult::Crushed && (*plat).crush == 0 {
+            if res == MoveResult::Crushed && !(*plat).crush {
                 (*plat).count = (*plat).wait;
                 (*plat).status = PlatStatus::Down;
                 S_StartSound(
@@ -220,7 +220,7 @@ pub unsafe extern "C" fn T_PlatRaise(plat: *mut plat_t) {
             }
         }
         PlatStatus::Down => {
-            let res = T_MovePlane((*plat).sector, (*plat).speed, (*plat).low, 0, 0, -1);
+            let res = T_MovePlane((*plat).sector, (*plat).speed, (*plat).low, false, 0, -1);
 
             if res == MoveResult::PastDest {
                 (*plat).count = (*plat).wait;
@@ -263,7 +263,7 @@ pub unsafe extern "C" fn T_PlatRaise(plat: *mut plat_t) {
 /// The `amount` parameter is only used by `PlatKind::RaiseAndChange` to set the target
 /// height to `floorheight + amount * FRACUNIT`.
 ///
-/// Returns `1` if at least one platform was activated, `0` otherwise.
+/// Returns `true` if at least one platform was activated, `false` otherwise.
 ///
 /// Corresponds to `EV_DoPlat` in `p_plats.c`.
 ///
@@ -272,9 +272,9 @@ pub unsafe extern "C" fn T_PlatRaise(plat: *mut plat_t) {
 /// `line` must be a valid, non-null pointer.  The global `sectors` and `sides`
 /// arrays must be initialised for the current level.
 #[no_mangle]
-pub unsafe extern "C" fn EV_DoPlat(line: *mut line_t, plattype: PlatKind, amount: c_int) -> c_int {
+pub unsafe extern "C" fn EV_DoPlat(line: *mut line_t, plattype: PlatKind, amount: c_int) -> bool {
     let mut secnum: c_int = -1;
-    let mut rtn: c_int = 0;
+    let mut rtn = false;
 
     if plattype == PlatKind::PerpetualRaise {
         P_ActivateInStasis((*line).tag as c_int);
@@ -291,7 +291,7 @@ pub unsafe extern "C" fn EV_DoPlat(line: *mut line_t, plattype: PlatKind, amount
             continue;
         }
 
-        rtn = 1;
+        rtn = true;
         let plat = Z_Malloc(
             std::mem::size_of::<plat_t>() as c_int,
             PU_LEVSPEC,
@@ -306,7 +306,7 @@ pub unsafe extern "C" fn EV_DoPlat(line: *mut line_t, plattype: PlatKind, amount
             unsafe extern "C" fn(*mut plat_t),
             unsafe extern "C" fn(*mut c_void),
         >(T_PlatRaise));
-        (*plat).crush = 0;
+        (*plat).crush = false;
         // Set, because it is written to savegames.
         (*plat).oldstatus = PlatStatus::Up;
         (*plat).tag = (*line).tag as c_int;

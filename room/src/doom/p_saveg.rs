@@ -932,7 +932,7 @@ unsafe fn saveg_read_ceiling_t(ceil: *mut ceiling_t) {
     s.bottomheight = saveg_read32() as c_int;
     s.topheight = saveg_read32() as c_int;
     s.speed = saveg_read32() as c_int;
-    s.crush = saveg_read32() as c_int;
+    s.crush = saveg_read32() != 0;
     s.direction = saveg_read32() as c_int;
     s.tag = saveg_read32() as c_int;
     s.olddirection = saveg_read32() as c_int;
@@ -1007,7 +1007,7 @@ unsafe fn saveg_read_floormove_t(floor: *mut floormove_t) {
     saveg_read_thinker_t(&mut s.thinker);
     // Older saves hold random numbers here for rising stairs.
     s.r#type = FloorKind::from_index(saveg_read_enum() as usize).unwrap_or(FloorKind::RaiseFloor);
-    s.crush = saveg_read32() as c_int;
+    s.crush = saveg_read32() != 0;
     let sector_idx = saveg_read32();
     s.sector = saveg_read_sector_ptr(sector_idx);
     s.direction = saveg_read32() as c_int;
@@ -1055,7 +1055,7 @@ unsafe fn saveg_read_plat_t(plat: *mut plat_t) {
     s.status = saveg_read_checked(PlatStatus::ALL);
     // Older saves hold random numbers here until the lift stops once.
     s.oldstatus = PlatStatus::from_index(saveg_read_enum() as usize).unwrap_or(PlatStatus::Up);
-    s.crush = saveg_read32() as c_int;
+    s.crush = saveg_read32() != 0;
     s.tag = saveg_read32() as c_int;
     s.r#type = saveg_read_checked(PlatKind::ALL);
 }
@@ -1345,7 +1345,7 @@ pub unsafe extern "C" fn P_WriteSaveGameHeader(description: *const c_char) {
 
 /// Reads and validates the save-game header from `save_stream`.
 ///
-/// Returns `1` (true) on success, `0` (false) if the version string does not
+/// Returns `true` on success, `false` if the version string does not
 /// match `G_VanillaVersionCode()`. On success, `gameskill`, `gameepisode`,
 /// `gamemap`, `playeringame`, and `leveltime` are updated from the stream.
 ///
@@ -1358,7 +1358,7 @@ pub unsafe extern "C" fn P_WriteSaveGameHeader(description: *const c_char) {
 /// `gameepisode`, `gamemap`, `playeringame`, and `leveltime` are overwritten
 /// with values from the stream.
 #[no_mangle]
-pub unsafe extern "C" fn P_ReadSaveGameHeader() -> c_int {
+pub unsafe extern "C" fn P_ReadSaveGameHeader() -> bool {
     // Skip description (SAVESTRINGSIZE bytes)
     for _ in 0..SAVESTRINGSIZE {
         saveg_read8();
@@ -1382,7 +1382,7 @@ pub unsafe extern "C" fn P_ReadSaveGameHeader() -> c_int {
     }
 
     if read_vcheck != expected_padded {
-        return 0; // bad version
+        return false; // bad version
     }
 
     // Read skill, episode, map
@@ -1401,12 +1401,12 @@ pub unsafe extern "C" fn P_ReadSaveGameHeader() -> c_int {
     let c = saveg_read8() as u32;
     leveltime = ((a << 16) | (b << 8) | c) as c_int;
 
-    1 // success
+    true
 }
 
 /// Reads the end-of-file marker byte from `save_stream`.
 ///
-/// Returns `1` if the byte equals `SAVEGAME_EOF` (`0x1d`), otherwise `0`.
+/// Returns `true` if the byte equals `SAVEGAME_EOF` (`0x1d`), otherwise `false`.
 /// A mismatch indicates a truncated or corrupt save file.
 /// Called by `g_game.c` after all game state has been unarchived.
 ///
@@ -1416,12 +1416,12 @@ pub unsafe extern "C" fn P_ReadSaveGameHeader() -> c_int {
 /// after the last unarchived byte, i.e. where `P_WriteSaveGameEOF` wrote its
 /// marker. Reading from an invalid or exhausted stream is undefined behaviour.
 #[no_mangle]
-pub unsafe extern "C" fn P_ReadSaveGameEOF() -> c_int {
+pub unsafe extern "C" fn P_ReadSaveGameEOF() -> bool {
     let value = saveg_read8();
     if value == SAVEGAME_EOF {
-        1
+        true
     } else {
-        0
+        false
     }
 }
 

@@ -18,8 +18,6 @@ use crate::doom::d_mode::{GameMission, GameMode, GameVersion};
 use std::ffi::c_char;
 use std::ptr;
 
-use crate::types::Boolean;
-
 /// Identifies which IWAD variant is loaded (shareware, registered, retail, etc.).
 ///
 /// Corresponds to `GameMode_t gamemode` in `doomstat.c`.  The value is one of
@@ -63,7 +61,7 @@ pub static mut gamedescription: *mut c_char = ptr::null_mut();
 /// compatibility warnings may be shown and certain strict-mode features are
 /// disabled.
 #[no_mangle]
-pub static mut modifiedgame: Boolean = Boolean::FALSE;
+pub static mut modifiedgame: bool = false;
 
 #[cfg(test)]
 mod tests {
@@ -80,7 +78,7 @@ mod tests {
             assert_eq!(gamemission, GameMission::Doom);
             assert_eq!(gameversion, GameVersion::Final2);
             assert!(gamedescription.is_null());
-            assert_eq!(modifiedgame, Boolean::FALSE);
+            assert_eq!(modifiedgame, false);
         }
     }
 }

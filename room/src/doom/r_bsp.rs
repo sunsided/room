@@ -693,7 +693,7 @@ unsafe fn R_AddLine(line: *mut seg_t) {
 /// Tests whether a BSP node bounding box might contain any visible geometry
 /// from the player's current viewpoint.
 ///
-/// Returns 1 if any part of the box could be visible, 0 if it is entirely
+/// Returns `true` if any part of the box could be visible, `false` if it is entirely
 /// hidden behind already-drawn solid walls.
 ///
 /// The test works in three stages:
@@ -714,7 +714,7 @@ unsafe fn R_AddLine(line: *mut seg_t) {
 /// [`viewangletox`], and `solidsegs` must have been initialized for the
 /// current frame.
 #[no_mangle]
-pub unsafe extern "C" fn R_CheckBBox(bspcoord: *mut fixed_t) -> c_int {
+pub unsafe extern "C" fn R_CheckBBox(bspcoord: *mut fixed_t) -> bool {
     let boxx = if viewx <= *bspcoord.add(BBox::LEFT) {
         0
     } else if viewx < *bspcoord.add(BBox::RIGHT) {
@@ -733,7 +733,7 @@ pub unsafe extern "C" fn R_CheckBBox(bspcoord: *mut fixed_t) -> c_int {
 
     let boxpos = (boxy << 2) + boxx;
     if boxpos == 5 {
-        return 1;
+        return true;
     }
 
     let cc = CHECKCOORD[boxpos as usize];
@@ -748,7 +748,7 @@ pub unsafe extern "C" fn R_CheckBBox(bspcoord: *mut fixed_t) -> c_int {
     let span = angle1.wrapping_sub(angle2);
 
     if span >= 0x8000_0000 {
-        return 1;
+        return true;
     }
 
     let clipangle_d2 = clipangle.wrapping_mul(2);
@@ -757,7 +757,7 @@ pub unsafe extern "C" fn R_CheckBBox(bspcoord: *mut fixed_t) -> c_int {
     if tspan > clipangle_d2 {
         tspan = tspan.wrapping_sub(clipangle_d2);
         if tspan >= span {
-            return 0;
+            return false;
         }
         angle1 = clipangle;
     }
@@ -766,7 +766,7 @@ pub unsafe extern "C" fn R_CheckBBox(bspcoord: *mut fixed_t) -> c_int {
     if tspan > clipangle_d2 {
         tspan = tspan.wrapping_sub(clipangle_d2);
         if tspan >= span {
-            return 0;
+            return false;
         }
         angle2 = 0u32.wrapping_sub(clipangle);
     }
@@ -775,7 +775,7 @@ pub unsafe extern "C" fn R_CheckBBox(bspcoord: *mut fixed_t) -> c_int {
     let sx2 = viewangletox[((angle2.wrapping_add(ANG90)) >> ANGLETOFINESHIFT) as usize];
 
     if sx1 == sx2 {
-        return 0;
+        return false;
     }
     let sx2 = sx2 - 1;
 
@@ -786,10 +786,10 @@ pub unsafe extern "C" fn R_CheckBBox(bspcoord: *mut fixed_t) -> c_int {
     }
 
     if sx1 >= (*start).first && sx2 <= (*start).last {
-        return 0;
+        return false;
     }
 
-    1
+    true
 }
 
 // ---------------------------------------------------------------------------
@@ -913,7 +913,7 @@ pub unsafe extern "C" fn R_RenderBSPNode(bspnum: c_int) {
 
     R_RenderBSPNode(bsp.children[side as usize] as c_int);
 
-    let back_visible = R_CheckBBox(bsp.bbox[(side ^ 1) as usize].as_ptr() as *mut fixed_t) != 0;
+    let back_visible = R_CheckBBox(bsp.bbox[(side ^ 1) as usize].as_ptr() as *mut fixed_t);
     let back_box = bsp.bbox[(side ^ 1) as usize];
     log::trace!(
         "R_RenderBSPNode: frame={} node={} back_visible={} back_bbox=[L={} R={} T={} B={}]",

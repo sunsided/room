@@ -78,7 +78,7 @@ pub struct ceiling_t {
     /// Current movement speed in fixed-point units per tic.
     pub speed: fixed_t,
     /// Non-zero if the ceiling damages things it crushes.
-    pub crush: c_int,
+    pub crush: bool,
     /// Current movement direction: `1` = up, `-1` = down, `0` = in stasis.
     pub direction: c_int,
     /// Linedef tag that activated this ceiling (used for crush-stop matching).
@@ -149,7 +149,7 @@ pub unsafe extern "C" fn T_MoveCeiling(ceiling: *mut ceiling_t) {
         } else {
             (*ceiling).bottomheight
         },
-        if up { 0 } else { (*ceiling).crush },
+        if up { false } else { (*ceiling).crush },
         1,
         direction,
     );
@@ -202,7 +202,7 @@ pub unsafe extern "C" fn T_MoveCeiling(ceiling: *mut ceiling_t) {
 ///    crush flag, direction).
 /// 3. Registers it in [`activeceilings`].
 ///
-/// Returns `1` if at least one ceiling was activated, `0` otherwise.
+/// Returns `true` if at least one ceiling was activated, `false` otherwise.
 ///
 /// Corresponds to `EV_DoCeiling` in `p_ceilng.c`.
 ///
@@ -211,9 +211,9 @@ pub unsafe extern "C" fn T_MoveCeiling(ceiling: *mut ceiling_t) {
 /// `line` must be a valid, non-null pointer.  The global `sectors` array must
 /// be initialised for the current level.
 #[no_mangle]
-pub unsafe extern "C" fn EV_DoCeiling(line: *mut line_t, ceilingtype: CeilingKind) -> c_int {
+pub unsafe extern "C" fn EV_DoCeiling(line: *mut line_t, ceilingtype: CeilingKind) -> bool {
     let mut secnum: c_int = -1;
-    let mut rtn: c_int = 0;
+    let mut rtn = false;
 
     // Reactivate in-stasis ceilings for certain types.
     match ceilingtype {
@@ -235,7 +235,7 @@ pub unsafe extern "C" fn EV_DoCeiling(line: *mut line_t, ceilingtype: CeilingKin
             continue;
         }
 
-        rtn = 1;
+        rtn = true;
         let ceiling = Z_Malloc(
             std::mem::size_of::<ceiling_t>() as c_int,
             PU_LEVSPEC,
@@ -248,11 +248,11 @@ pub unsafe extern "C" fn EV_DoCeiling(line: *mut line_t, ceilingtype: CeilingKin
             unsafe extern "C" fn(*mut c_void),
         >(T_MoveCeiling));
         (*ceiling).sector = sec;
-        (*ceiling).crush = 0;
+        (*ceiling).crush = false;
 
         match ceilingtype {
             CeilingKind::FastCrushAndRaise => {
-                (*ceiling).crush = 1;
+                (*ceiling).crush = true;
                 (*ceiling).topheight = (*sec).ceilingheight;
                 (*ceiling).bottomheight = (*sec).floorheight + (8 * FRACUNIT);
                 (*ceiling).direction = -1;
@@ -265,7 +265,7 @@ pub unsafe extern "C" fn EV_DoCeiling(line: *mut line_t, ceilingtype: CeilingKin
                 if ceilingtype == CeilingKind::SilentCrushAndRaise
                     || ceilingtype == CeilingKind::CrushAndRaise
                 {
-                    (*ceiling).crush = 1;
+                    (*ceiling).crush = true;
                     (*ceiling).topheight = (*sec).ceilingheight;
                 }
                 (*ceiling).bottomheight = (*sec).floorheight;
@@ -366,7 +366,7 @@ pub extern "C" fn P_ActivateInStasisCeiling(line: *mut line_t) {
 /// the callback is skipped each tic.  The ceiling is not removed from
 /// [`activeceilings`]; it can be restarted by [`P_ActivateInStasisCeiling`].
 ///
-/// Returns `1` if at least one ceiling was stopped, `0` otherwise.
+/// Returns `true` if at least one ceiling was stopped, `false` otherwise.
 ///
 /// Corresponds to `EV_CeilingCrushStop` in `p_ceilng.c`.
 ///
@@ -374,9 +374,9 @@ pub extern "C" fn P_ActivateInStasisCeiling(line: *mut line_t) {
 ///
 /// `line` must be a valid, non-null pointer.
 #[no_mangle]
-pub extern "C" fn EV_CeilingCrushStop(line: *mut line_t) -> c_int {
+pub extern "C" fn EV_CeilingCrushStop(line: *mut line_t) -> bool {
     unsafe {
-        let mut rtn: c_int = 0;
+        let mut rtn = false;
         for i in 0..MAXCEILINGS {
             if !activeceilings[i].is_null()
                 && (*activeceilings[i]).tag == (*line).tag as c_int
@@ -385,7 +385,7 @@ pub extern "C" fn EV_CeilingCrushStop(line: *mut line_t) -> c_int {
                 (*activeceilings[i]).olddirection = (*activeceilings[i]).direction;
                 (*activeceilings[i]).thinker.function.acv = None;
                 (*activeceilings[i]).direction = 0;
-                rtn = 1;
+                rtn = true;
             }
         }
         rtn

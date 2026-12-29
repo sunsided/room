@@ -540,8 +540,8 @@ pub unsafe extern "C" fn P_ChangeSwitchTexture(line: *mut line_t, useAgain: c_in
 /// - Repeatable buttons (specials 42-139): perform the action, then call
 ///   `P_ChangeSwitchTexture(line, 1)` to flip and queue a reset timer.
 ///
-/// Returns `1` (true) after handling any special; unrecognised specials
-/// fall through silently and also return `1`.
+/// Returns `true` after handling any special; unrecognised specials
+/// fall through silently and also return `true`.
 ///
 /// # Safety
 ///
@@ -553,7 +553,7 @@ pub unsafe extern "C" fn P_UseSpecialLine(
     thing: *mut c_void,
     line: *mut line_t,
     side: c_int,
-) -> c_int {
+) -> bool {
     // Err...
     // Use the back sides of VERY SPECIAL lines...
     if side != 0 {
@@ -562,7 +562,7 @@ pub unsafe extern "C" fn P_UseSpecialLine(
                 // Sliding door open&close
                 // UNUSED?
             }
-            _ => return 0,
+            _ => return false,
         }
     }
 
@@ -571,11 +571,11 @@ pub unsafe extern "C" fn P_UseSpecialLine(
     if (*mobj).player.is_null() {
         // never open secret doors
         if (*line).flags & LinedefFlag::SECRET as i16 != 0 {
-            return 0;
+            return false;
         }
         match (*line).special {
             1 | 32 | 33 | 34 => {}
-            _ => return 0,
+            _ => return false,
         }
     }
 
@@ -587,151 +587,149 @@ pub unsafe extern "C" fn P_UseSpecialLine(
         }
 
         // SWITCHES
-        7 if EV_BuildStairs(line, StairKind::Build8) != 0 => {
+        7 if EV_BuildStairs(line, StairKind::Build8) => {
             P_ChangeSwitchTexture(line, 0);
         }
-        9 if EV_DoDonut(line) != 0 => {
+        9 if EV_DoDonut(line) => {
             P_ChangeSwitchTexture(line, 0);
         }
         11 => {
             P_ChangeSwitchTexture(line, 0);
             G_ExitLevel();
         }
-        14 if EV_DoPlat(line, PlatKind::RaiseAndChange, 32) != 0 => {
+        14 if EV_DoPlat(line, PlatKind::RaiseAndChange, 32) => {
             P_ChangeSwitchTexture(line, 0);
         }
-        15 if EV_DoPlat(line, PlatKind::RaiseAndChange, 24) != 0 => {
+        15 if EV_DoPlat(line, PlatKind::RaiseAndChange, 24) => {
             P_ChangeSwitchTexture(line, 0);
         }
-        18 if EV_DoFloor(line, FloorKind::RaiseFloorToNearest) != 0 => {
+        18 if EV_DoFloor(line, FloorKind::RaiseFloorToNearest) => {
             P_ChangeSwitchTexture(line, 0);
         }
-        20 if EV_DoPlat(line, PlatKind::RaiseToNearestAndChange, 0) != 0 => {
+        20 if EV_DoPlat(line, PlatKind::RaiseToNearestAndChange, 0) => {
             P_ChangeSwitchTexture(line, 0);
         }
-        21 if EV_DoPlat(line, PlatKind::DownWaitUpStay, 0) != 0 => {
+        21 if EV_DoPlat(line, PlatKind::DownWaitUpStay, 0) => {
             P_ChangeSwitchTexture(line, 0);
         }
-        23 if EV_DoFloor(line, FloorKind::LowerFloorToLowest) != 0 => {
+        23 if EV_DoFloor(line, FloorKind::LowerFloorToLowest) => {
             P_ChangeSwitchTexture(line, 0);
         }
-        29 if EV_DoDoor(line, DoorKind::Normal) != 0 => {
+        29 if EV_DoDoor(line, DoorKind::Normal) => {
             P_ChangeSwitchTexture(line, 0);
         }
-        41 if EV_DoCeiling(line, CeilingKind::LowerToFloor) != 0 => {
+        41 if EV_DoCeiling(line, CeilingKind::LowerToFloor) => {
             P_ChangeSwitchTexture(line, 0);
         }
-        71 if EV_DoFloor(line, FloorKind::TurboLower) != 0 => {
+        71 if EV_DoFloor(line, FloorKind::TurboLower) => {
             P_ChangeSwitchTexture(line, 0);
         }
-        49 if EV_DoCeiling(line, CeilingKind::CrushAndRaise) != 0 => {
+        49 if EV_DoCeiling(line, CeilingKind::CrushAndRaise) => {
             P_ChangeSwitchTexture(line, 0);
         }
-        50 if EV_DoDoor(line, DoorKind::Close) != 0 => {
+        50 if EV_DoDoor(line, DoorKind::Close) => {
             P_ChangeSwitchTexture(line, 0);
         }
         51 => {
             P_ChangeSwitchTexture(line, 0);
             G_SecretExitLevel();
         }
-        55 if EV_DoFloor(line, FloorKind::RaiseFloorCrush) != 0 => {
+        55 if EV_DoFloor(line, FloorKind::RaiseFloorCrush) => {
             P_ChangeSwitchTexture(line, 0);
         }
-        101 if EV_DoFloor(line, FloorKind::RaiseFloor) != 0 => {
+        101 if EV_DoFloor(line, FloorKind::RaiseFloor) => {
             P_ChangeSwitchTexture(line, 0);
         }
-        102 if EV_DoFloor(line, FloorKind::LowerFloor) != 0 => {
+        102 if EV_DoFloor(line, FloorKind::LowerFloor) => {
             P_ChangeSwitchTexture(line, 0);
         }
-        103 if EV_DoDoor(line, DoorKind::Open) != 0 => {
+        103 if EV_DoDoor(line, DoorKind::Open) => {
             P_ChangeSwitchTexture(line, 0);
         }
-        111 if EV_DoDoor(line, DoorKind::BlazeRaise) != 0 => {
+        111 if EV_DoDoor(line, DoorKind::BlazeRaise) => {
             P_ChangeSwitchTexture(line, 0);
         }
-        112 if EV_DoDoor(line, DoorKind::BlazeOpen) != 0 => {
+        112 if EV_DoDoor(line, DoorKind::BlazeOpen) => {
             P_ChangeSwitchTexture(line, 0);
         }
-        113 if EV_DoDoor(line, DoorKind::BlazeClose) != 0 => {
+        113 if EV_DoDoor(line, DoorKind::BlazeClose) => {
             P_ChangeSwitchTexture(line, 0);
         }
-        122 if EV_DoPlat(line, PlatKind::BlazeDownWaitUpStay, 0) != 0 => {
+        122 if EV_DoPlat(line, PlatKind::BlazeDownWaitUpStay, 0) => {
             P_ChangeSwitchTexture(line, 0);
         }
-        127 if EV_BuildStairs(line, StairKind::Turbo16) != 0 => {
+        127 if EV_BuildStairs(line, StairKind::Turbo16) => {
             P_ChangeSwitchTexture(line, 0);
         }
-        131 if EV_DoFloor(line, FloorKind::RaiseFloorTurbo) != 0 => {
+        131 if EV_DoFloor(line, FloorKind::RaiseFloorTurbo) => {
             P_ChangeSwitchTexture(line, 0);
         }
-        133 | 135 | 137
-            if EV_DoLockedDoor(line, DoorKind::BlazeOpen, thing as *mut mobj_t) != 0 =>
-        {
+        133 | 135 | 137 if EV_DoLockedDoor(line, DoorKind::BlazeOpen, thing as *mut mobj_t) => {
             P_ChangeSwitchTexture(line, 0);
         }
-        140 if EV_DoFloor(line, FloorKind::RaiseFloor512) != 0 => {
+        140 if EV_DoFloor(line, FloorKind::RaiseFloor512) => {
             P_ChangeSwitchTexture(line, 0);
         }
 
         // BUTTONS
-        42 if EV_DoDoor(line, DoorKind::Close) != 0 => {
+        42 if EV_DoDoor(line, DoorKind::Close) => {
             P_ChangeSwitchTexture(line, 1);
         }
-        43 if EV_DoCeiling(line, CeilingKind::LowerToFloor) != 0 => {
+        43 if EV_DoCeiling(line, CeilingKind::LowerToFloor) => {
             P_ChangeSwitchTexture(line, 1);
         }
-        45 if EV_DoFloor(line, FloorKind::LowerFloor) != 0 => {
+        45 if EV_DoFloor(line, FloorKind::LowerFloor) => {
             P_ChangeSwitchTexture(line, 1);
         }
-        60 if EV_DoFloor(line, FloorKind::LowerFloorToLowest) != 0 => {
+        60 if EV_DoFloor(line, FloorKind::LowerFloorToLowest) => {
             P_ChangeSwitchTexture(line, 1);
         }
-        61 if EV_DoDoor(line, DoorKind::Open) != 0 => {
+        61 if EV_DoDoor(line, DoorKind::Open) => {
             P_ChangeSwitchTexture(line, 1);
         }
-        62 if EV_DoPlat(line, PlatKind::DownWaitUpStay, 1) != 0 => {
+        62 if EV_DoPlat(line, PlatKind::DownWaitUpStay, 1) => {
             P_ChangeSwitchTexture(line, 1);
         }
-        63 if EV_DoDoor(line, DoorKind::Normal) != 0 => {
+        63 if EV_DoDoor(line, DoorKind::Normal) => {
             P_ChangeSwitchTexture(line, 1);
         }
-        64 if EV_DoFloor(line, FloorKind::RaiseFloor) != 0 => {
+        64 if EV_DoFloor(line, FloorKind::RaiseFloor) => {
             P_ChangeSwitchTexture(line, 1);
         }
-        66 if EV_DoPlat(line, PlatKind::RaiseAndChange, 24) != 0 => {
+        66 if EV_DoPlat(line, PlatKind::RaiseAndChange, 24) => {
             P_ChangeSwitchTexture(line, 1);
         }
-        67 if EV_DoPlat(line, PlatKind::RaiseAndChange, 32) != 0 => {
+        67 if EV_DoPlat(line, PlatKind::RaiseAndChange, 32) => {
             P_ChangeSwitchTexture(line, 1);
         }
-        65 if EV_DoFloor(line, FloorKind::RaiseFloorCrush) != 0 => {
+        65 if EV_DoFloor(line, FloorKind::RaiseFloorCrush) => {
             P_ChangeSwitchTexture(line, 1);
         }
-        68 if EV_DoPlat(line, PlatKind::RaiseToNearestAndChange, 0) != 0 => {
+        68 if EV_DoPlat(line, PlatKind::RaiseToNearestAndChange, 0) => {
             P_ChangeSwitchTexture(line, 1);
         }
-        69 if EV_DoFloor(line, FloorKind::RaiseFloorToNearest) != 0 => {
+        69 if EV_DoFloor(line, FloorKind::RaiseFloorToNearest) => {
             P_ChangeSwitchTexture(line, 1);
         }
-        70 if EV_DoFloor(line, FloorKind::TurboLower) != 0 => {
+        70 if EV_DoFloor(line, FloorKind::TurboLower) => {
             P_ChangeSwitchTexture(line, 1);
         }
-        114 if EV_DoDoor(line, DoorKind::BlazeRaise) != 0 => {
+        114 if EV_DoDoor(line, DoorKind::BlazeRaise) => {
             P_ChangeSwitchTexture(line, 1);
         }
-        115 if EV_DoDoor(line, DoorKind::BlazeOpen) != 0 => {
+        115 if EV_DoDoor(line, DoorKind::BlazeOpen) => {
             P_ChangeSwitchTexture(line, 1);
         }
-        116 if EV_DoDoor(line, DoorKind::BlazeClose) != 0 => {
+        116 if EV_DoDoor(line, DoorKind::BlazeClose) => {
             P_ChangeSwitchTexture(line, 1);
         }
-        123 if EV_DoPlat(line, PlatKind::BlazeDownWaitUpStay, 0) != 0 => {
+        123 if EV_DoPlat(line, PlatKind::BlazeDownWaitUpStay, 0) => {
             P_ChangeSwitchTexture(line, 1);
         }
-        132 if EV_DoFloor(line, FloorKind::RaiseFloorTurbo) != 0 => {
+        132 if EV_DoFloor(line, FloorKind::RaiseFloorTurbo) => {
             P_ChangeSwitchTexture(line, 1);
         }
-        99 | 134 | 136 if EV_DoLockedDoor(line, DoorKind::BlazeOpen, thing as *mut mobj_t) != 0 => {
+        99 | 134 | 136 if EV_DoLockedDoor(line, DoorKind::BlazeOpen, thing as *mut mobj_t) => {
             P_ChangeSwitchTexture(line, 1);
         }
         138 => {
@@ -746,7 +744,7 @@ pub unsafe extern "C" fn P_UseSpecialLine(
         _ => {}
     }
 
-    1 // true
+    true
 }
 
 // ---------------------------------------------------------------------------

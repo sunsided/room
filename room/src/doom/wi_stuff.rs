@@ -719,7 +719,7 @@ pub unsafe extern "C" fn WI_slamBackground() {
 // WI_Responder
 // ---------------------------------------------------------------------------
 
-/// Intermission event responder - always returns 0 (all input goes through `WI_checkForAccelerate`).
+/// Intermission event responder - always returns `false` (all input goes through `WI_checkForAccelerate`).
 ///
 /// Called by `G_Responder` in `g_game.c`.
 ///
@@ -729,8 +729,8 @@ pub unsafe extern "C" fn WI_slamBackground() {
 /// The function is `unsafe extern "C"` for ABI compatibility with the C
 /// responder signature only.
 #[no_mangle]
-pub unsafe extern "C" fn WI_Responder(_ev: *mut event_t) -> c_int {
-    0
+pub unsafe extern "C" fn WI_Responder(_ev: *mut event_t) -> bool {
+    false
 }
 
 // ---------------------------------------------------------------------------

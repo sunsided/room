@@ -212,7 +212,7 @@ pub unsafe extern "C" fn T_VerticalDoor(door: *mut vldoor_t) {
                 (*door).sector,
                 (*door).speed,
                 (*(*door).sector).floorheight,
-                0,
+                false,
                 1,
                 -1,
             );
@@ -253,7 +253,14 @@ pub unsafe extern "C" fn T_VerticalDoor(door: *mut vldoor_t) {
         }
         1 => {
             // UP
-            res = T_MovePlane((*door).sector, (*door).speed, (*door).topheight, 0, 1, 1);
+            res = T_MovePlane(
+                (*door).sector,
+                (*door).speed,
+                (*door).topheight,
+                false,
+                1,
+                1,
+            );
             if res == MoveResult::PastDest {
                 match (*door).r#type {
                     DoorKind::BlazeRaise | DoorKind::Normal => {
@@ -276,10 +283,10 @@ pub unsafe extern "C" fn T_VerticalDoor(door: *mut vldoor_t) {
 ///
 /// Checks whether the player associated with `thing` holds any of the required
 /// keys for `line`'s special number. Displays a message and plays `sfx_oof` if
-/// the required key is absent, then returns `0`. If the key check passes,
+/// the required key is absent, then returns `false`. If the key check passes,
 /// delegates to `EV_DoDoor`.
 ///
-/// Returns `1` if the door was activated, `0` otherwise.
+/// Returns `true` if the door was activated, `false` otherwise.
 ///
 /// # Safety
 ///
@@ -289,9 +296,9 @@ pub unsafe extern "C" fn EV_DoLockedDoor(
     line: *mut line_t,
     r#type: DoorKind,
     thing: *mut mobj_t,
-) -> c_int {
+) -> bool {
     let Some(p) = (*thing).player.as_mut() else {
-        return 0;
+        return false;
     };
 
     match (*line).special as c_int {
@@ -299,21 +306,21 @@ pub unsafe extern "C" fn EV_DoLockedDoor(
             if p.cards[Card::BlueCard as usize] == 0 && p.cards[Card::BlueSkull as usize] == 0 {
                 p.message = locked_object_message((*line).special as c_int);
                 S_StartSound(std::ptr::null_mut(), Sfx::Oof as c_int);
-                return 0;
+                return false;
             }
         }
         134 | 135 => {
             if p.cards[Card::RedCard as usize] == 0 && p.cards[Card::RedSkull as usize] == 0 {
                 p.message = locked_object_message((*line).special as c_int);
                 S_StartSound(std::ptr::null_mut(), Sfx::Oof as c_int);
-                return 0;
+                return false;
             }
         }
         136 | 137 => {
             if p.cards[Card::YellowCard as usize] == 0 && p.cards[Card::YellowSkull as usize] == 0 {
                 p.message = locked_object_message((*line).special as c_int);
                 S_StartSound(std::ptr::null_mut(), Sfx::Oof as c_int);
-                return 0;
+                return false;
             }
         }
         _ => {}
@@ -328,16 +335,16 @@ pub unsafe extern "C" fn EV_DoLockedDoor(
 /// a `vldoor_t` thinker and configures it according to `type`. Blaze variants
 /// move at `VDOORSPEED * 4`.
 ///
-/// Returns `1` if at least one door was activated, `0` otherwise.
+/// Returns `true` if at least one door was activated, `false` otherwise.
 ///
 /// # Safety
 ///
 /// `line` must be a valid non-null pointer for the current map; the global
 /// `sectors` array must be initialised.
 #[no_mangle]
-pub unsafe extern "C" fn EV_DoDoor(line: *mut line_t, r#type: DoorKind) -> c_int {
+pub unsafe extern "C" fn EV_DoDoor(line: *mut line_t, r#type: DoorKind) -> bool {
     let mut secnum: c_int = -1;
-    let mut rtn: c_int = 0;
+    let mut rtn = false;
 
     while {
         secnum = P_FindSectorFromLineTag(line, secnum);
@@ -349,7 +356,7 @@ pub unsafe extern "C" fn EV_DoDoor(line: *mut line_t, r#type: DoorKind) -> c_int
             continue;
         }
 
-        rtn = 1;
+        rtn = true;
         let door = Z_Malloc(
             std::mem::size_of::<vldoor_t>() as c_int,
             PU_LEVSPEC,

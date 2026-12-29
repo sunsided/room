@@ -645,18 +645,18 @@ pub extern "C" fn F_StartFinale() {
 
 /// Forward input events to the cast responder while in the Cast stage.
 ///
-/// Returns 1 if the event was consumed, 0 otherwise.  All non-Cast stage
+/// Returns `true` if the event was consumed, `false` otherwise.  All non-Cast stage
 /// events are ignored at this level.
 ///
 /// Called from C code in `g_game.c`.  C origin: `F_Responder` in f_finale.c.
 #[no_mangle]
-pub extern "C" fn F_Responder(event: *mut event_t) -> c_int {
+pub extern "C" fn F_Responder(event: *mut event_t) -> bool {
     unsafe {
         let _ev = &*event;
         if let FinaleStage::Cast = FINALE_STAGE {
             return F_CastResponder(event);
         }
-        0
+        false
     }
 }
 
@@ -967,19 +967,19 @@ unsafe fn goto_stopattack() {
 ///
 /// On the first key press, triggers the current enemy's death animation and
 /// plays its death sound.  Subsequent key presses while `castdeath != 0` are
-/// consumed but ignored.  Returns 1 if the event was consumed, 0 otherwise.
+/// consumed but ignored.  Returns `true` if the event was consumed, `false` otherwise.
 ///
 /// Called by [`F_Responder`] while in the Cast stage.
 /// C origin: `F_CastResponder` in f_finale.c.
 #[no_mangle]
-pub extern "C" fn F_CastResponder(ev: *mut event_t) -> c_int {
+pub extern "C" fn F_CastResponder(ev: *mut event_t) -> bool {
     unsafe {
         let event = &*ev;
         if event.type_ != EventType::KeyDown {
-            return 0;
+            return false;
         }
         if castdeath != 0 {
-            return 1;
+            return true;
         }
         castdeath = 1;
         let info = &*std::ptr::addr_of!(crate::doom::info::mobjinfo[0])
@@ -991,7 +991,7 @@ pub extern "C" fn F_CastResponder(ev: *mut event_t) -> c_int {
         if info.deathsound != Sfx::None {
             S_StartSound(ptr::null_mut(), info.deathsound as c_int);
         }
-        1
+        true
     }
 }
 

@@ -291,7 +291,7 @@ unsafe fn R_InitSpriteDefs(namelist: *mut *mut c_char) {
                 let frame = (li.name[4] as u8 - b'A') as u32;
                 let rotation = (li.name[5] as u8 - b'0') as u32;
 
-                let patched = if modifiedgame.is_truthy() {
+                let patched = if modifiedgame {
                     // Need a null-terminated copy for W_GetNumForName
                     let mut name_buf: [c_char; 9] = [0; 9];
                     ptr::copy_nonoverlapping(li.name.as_ptr(), name_buf.as_mut_ptr(), 8);

@@ -24,7 +24,6 @@ use crate::doom::i_timer::TICRATE;
 use crate::doom::i_video::I_StartFrame;
 use crate::doom::i_video::{SCREENHEIGHT, SCREENWIDTH};
 use crate::doom::m_config::M_SaveDefaults;
-use crate::types::Boolean;
 use crate::{c_write, i_error};
 
 // ---------------------------------------------------------------------------
@@ -533,7 +532,7 @@ pub extern "C" fn D_ProcessEvents() {
             if ev.is_null() {
                 false
             } else {
-                if M_Responder(ev).is_false() {
+                if !M_Responder(ev) {
                     G_Responder(ev);
                 }
                 true
@@ -557,7 +556,7 @@ pub extern "C" fn D_Display() {
         let mut redrawsbar = false;
 
         // Change the view size if needed
-        if setsizeneeded.is_truthy() {
+        if setsizeneeded {
             R_ExecuteSetViewSize();
             D_DISP_OLD_GAMESTATE = None; // force background redraw
             D_DISP_BORDERDRAWCOUNT = 3;
@@ -583,7 +582,7 @@ pub extern "C" fn D_Display() {
                 if D_DISP_INHELPSCREENS != 0 && inhelpscreens == 0 {
                     redrawsbar = true;
                 }
-                ST_Drawer(Boolean::from(viewheight == 200), Boolean::from(redrawsbar));
+                ST_Drawer((viewheight == 200), (redrawsbar));
                 D_DISP_FULLSCREEN = (viewheight == 200) as c_int;
             }
         } else if gamestate == GameState::Intermission {
@@ -692,7 +691,7 @@ pub extern "C" fn D_Display() {
                 SCREENWIDTH,
                 SCREENHEIGHT,
                 tics,
-            ) != 0;
+            );
 
             I_UpdateNoBlit();
             M_Drawer();
@@ -786,24 +785,22 @@ pub extern "C" fn D_BindVariables() {
 /// Return `TRUE` when the window should grab (capture) the mouse pointer.
 ///
 /// The mouse is released for drone players, while the menu is open, or while a demo is playing.
-extern "C" fn D_GrabMouseCallback() -> Boolean {
+extern "C" fn D_GrabMouseCallback() -> bool {
     unsafe {
         // Drone players don't need mouse focus
         if drone != 0 {
-            return Boolean::FALSE;
+            return false;
         }
 
         // When menu is active or game is paused, release the mouse
         if menuactive != 0 || paused != 0 {
-            return Boolean::FALSE;
+            return false;
         }
 
         // Only grab mouse when playing levels (but not demos)
         let demoplayback_val: c_int = demoplayback;
         let advancedemo_val: c_int = advancedemo;
-        Boolean::from(
-            gamestate == GameState::Level && demoplayback_val == 0 && advancedemo_val == 0,
-        )
+        gamestate == GameState::Level && demoplayback_val == 0 && advancedemo_val == 0
     }
 }
 
@@ -871,7 +868,7 @@ pub extern "C" fn D_DoomLoop() {
         I_GraphicsCheckCommandLine();
 
         // Cast the Rust callback to match the C signature
-        extern "C" fn grab_cb() -> Boolean {
+        extern "C" fn grab_cb() -> bool {
             D_GrabMouseCallback()
         }
         I_SetGrabMouseCallback(grab_cb);
@@ -1303,7 +1300,7 @@ pub extern "C" fn D_DoomMain() {
         let mut file: [c_char; 256] = [0; 256];
         let mut demolumpname: [c_char; 9] = [0; 9];
 
-        I_AtExit(D_Endoom, Boolean::FALSE);
+        I_AtExit(D_Endoom, false);
 
         // Print banner
         I_PrintBanner(c"Room".as_ptr().cast_mut());
@@ -1318,7 +1315,7 @@ pub extern "C" fn D_DoomMain() {
         fastparm = has_arg("-fast") as c_int;
         devparm = has_arg("-devparm") as c_int;
 
-        I_DisplayFPSDots(Boolean::from(devparm != 0));
+        I_DisplayFPSDots((devparm != 0));
 
         if has_arg("-deathmatch") {
             deathmatch = 1;
@@ -1361,7 +1358,7 @@ pub extern "C" fn D_DoomMain() {
         D_BindVariables();
         M_LoadDefaults();
 
-        I_AtExit(M_SaveDefaults, Boolean::FALSE);
+        I_AtExit(M_SaveDefaults, false);
 
         // Find main IWAD
         let Some((iwadfile, mission)) = find_iwad() else {
@@ -1369,7 +1366,7 @@ pub extern "C" fn D_DoomMain() {
         };
         gamemission = mission;
 
-        modifiedgame = Boolean::FALSE;
+        modifiedgame = false;
 
         println!("W_Init: Init WADfiles.");
         D_AddFile(iwadfile.as_ptr().cast_mut());
@@ -1417,7 +1414,7 @@ pub extern "C" fn D_DoomMain() {
         }
 
         // Writes a demo that is still being recorded.
-        I_AtExit(check_demo_status_at_exit, Boolean::TRUE);
+        I_AtExit(check_demo_status_at_exit, true);
 
         W_GenerateHashTable();
 
@@ -1428,7 +1425,7 @@ pub extern "C" fn D_DoomMain() {
         savegamedir = M_GetSaveGameDir(save_game_iwad_name(gamemission));
 
         // Check for -file in shareware
-        if modifiedgame.is_truthy() {
+        if modifiedgame {
             if gamemode == GameMode::Shareware {
                 i_error!("\nYou cannot -file with the shareware version. Register!");
             }
@@ -1474,7 +1471,7 @@ pub extern "C" fn D_DoomMain() {
         I_CheckIsScreensaver();
         I_InitTimer();
         I_InitJoystick();
-        I_InitSound(Boolean::TRUE);
+        I_InitSound(true);
         I_InitMusic();
 
         // Initial netgame startup

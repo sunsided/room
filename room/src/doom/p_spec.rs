@@ -438,20 +438,18 @@ pub unsafe extern "C" fn getSector(
     (*sides.offset(side_idx as isize)).sector
 }
 
-/// Returns non-zero if the given line on a sector's boundary is two-sided.
+/// Returns `true` if the given line on a sector's boundary is two-sided.
 ///
 /// - `sector`: index into the global `sectors` array.
 /// - `line`: index into `sector.lines[]`.
 ///
-/// Returns the `ML_TWOSIDED` flag value (non-zero) if the line has a back
-/// sector, or zero for one-sided lines.  Called from p_spec.c and the
-/// floor/ceiling/platform modules.
+/// Called from p_spec.c and the floor/ceiling/platform modules.
 #[no_mangle]
-pub unsafe extern "C" fn twoSided(sector: c_int, line: c_int) -> c_int {
+pub unsafe extern "C" fn twoSided(sector: c_int, line: c_int) -> bool {
     let line_ptr = *(*sectors.offset(sector as isize))
         .lines
         .offset(line as isize);
-    ((*line_ptr).flags as c_int) & (LinedefFlag::TWOSIDED as c_int)
+    (*line_ptr).flags as c_int & LinedefFlag::TWOSIDED as c_int != 0
 }
 
 /// Returns the sector on the opposite side of `line` from `sec`, or null.
@@ -1269,13 +1267,13 @@ unsafe fn DonutOverrun(
 /// The transmute of `T_MoveFloor` is required because the thinker function
 /// pointer is typed as `unsafe extern "C" fn(*mut c_void)` at the FFI boundary.
 ///
-/// Returns 1 if at least one sector was acted upon, 0 otherwise.
+/// Returns `true` if at least one sector was acted upon, `false` otherwise.
 ///
 /// Called from p_spec.c via C when a donut-tagged line is activated.
 #[no_mangle]
-pub unsafe extern "C" fn EV_DoDonut(line: *mut line_t) -> c_int {
+pub unsafe extern "C" fn EV_DoDonut(line: *mut line_t) -> bool {
     let mut secnum = -1;
-    let mut rtn = 0;
+    let mut rtn = false;
 
     while {
         secnum = P_FindSectorFromLineTag(line, secnum);
@@ -1287,7 +1285,7 @@ pub unsafe extern "C" fn EV_DoDonut(line: *mut line_t) -> c_int {
             continue;
         }
 
-        rtn = 1;
+        rtn = true;
         let s2 = getNextSector(*(*s1).lines.offset(0), s1);
 
         if s2.is_null() {
@@ -1325,7 +1323,7 @@ pub unsafe extern "C" fn EV_DoDonut(line: *mut line_t) -> c_int {
                 unsafe extern "C" fn(*mut c_void),
             >(T_MoveFloor));
             (*floor).r#type = FloorKind::DonutRaise;
-            (*floor).crush = 0;
+            (*floor).crush = false;
             (*floor).direction = 1;
             (*floor).sector = s2 as *mut _;
             (*floor).speed = FLOORSPEED / 2;
@@ -1346,7 +1344,7 @@ pub unsafe extern "C" fn EV_DoDonut(line: *mut line_t) -> c_int {
                 unsafe extern "C" fn(*mut c_void),
             >(T_MoveFloor));
             (*floor).r#type = FloorKind::LowerFloor;
-            (*floor).crush = 0;
+            (*floor).crush = false;
             (*floor).direction = -1;
             (*floor).sector = s1 as *mut _;
             (*floor).speed = FLOORSPEED / 2;

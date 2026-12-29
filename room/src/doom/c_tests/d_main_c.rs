@@ -15,7 +15,7 @@
 use crate::doom::d_main;
 
 // ---------------------------------------------------------------------------
-// Boolean startup flags — all false by default
+// bool startup flags — all false by default
 // ---------------------------------------------------------------------------
 
 /// `devparm` is false unless `-devparm` is passed; enables developer-mode
@@ -167,7 +167,7 @@ fn start_episode_and_map_default_zero() {
 // Type-width checks
 // ---------------------------------------------------------------------------
 
-/// Boolean startup flags are C `int` (4 bytes).
+/// bool startup flags are C `int` (4 bytes).
 #[test]
 fn startup_flags_are_c_int_width() {
     use std::ffi::c_int;

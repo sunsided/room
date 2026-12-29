@@ -24,7 +24,6 @@ use crate::doom::z_zone::{Z_Free, Z_Malloc};
 use crate::i_error;
 use std::ffi::{c_char, c_float, c_int, c_void};
 
-use crate::types::Boolean;
 use std::mem;
 use std::ptr;
 
@@ -547,7 +546,7 @@ pub unsafe extern "C" fn I_GraphicsCheckCommandLine() {}
 ///
 /// Trivially safe; the callback argument is stored nowhere.
 #[no_mangle]
-pub unsafe extern "C" fn I_SetGrabMouseCallback(_func: extern "C" fn() -> Boolean) {}
+pub unsafe extern "C" fn I_SetGrabMouseCallback(_func: extern "C" fn() -> bool) {}
 
 /// Enable the disk-activity icon overlay. No-op in this port.
 ///
@@ -573,7 +572,7 @@ pub unsafe extern "C" fn I_BindVideoVariables() {}
 ///
 /// Trivially safe.
 #[no_mangle]
-pub unsafe extern "C" fn I_DisplayFPSDots(_dots_on: Boolean) {}
+pub unsafe extern "C" fn I_DisplayFPSDots(_dots_on: bool) {}
 
 /// Detect whether the engine was launched as a screensaver. No-op
 /// in this port; `screensaver_mode` stays 0.

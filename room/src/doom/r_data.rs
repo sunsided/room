@@ -806,7 +806,7 @@ pub unsafe extern "C" fn R_InitTextures() {
     let temp2 = W_GetNumForName(c"S_END".as_ptr()) - 1;
     let temp3 = ((temp2 - temp1 + 63) / 64) + ((numtextures + 63) / 64);
 
-    if I_ConsoleStdout() != 0 {
+    if I_ConsoleStdout() {
         libc::printf(c"[".as_ptr());
         for _ in 0..temp3 + 9 {
             libc::printf(c" ".as_ptr());

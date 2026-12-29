@@ -182,7 +182,7 @@ pub static mut numspechit: c_int = 0;
 /// Blockmap iterator callback used by [`P_TeleportMove`] to stomp any thing
 /// occupying the teleport destination.
 ///
-/// Returns 1 (true) to continue iteration in most cases; returns 0 (false)
+/// Returns `true` to continue iteration in most cases; returns `false`
 /// only when a non-boss monster would need to stomp something it is not
 /// allowed to stomp, aborting the teleport.
 ///
@@ -192,30 +192,30 @@ pub static mut numspechit: c_int = 0;
 /// [`tmthing`] and [`tmx`] / [`tmy`] must have been set by the caller
 /// ([`P_TeleportMove`]) before this callback is invoked.
 #[no_mangle]
-pub unsafe extern "C" fn PIT_StompThing(thing: *mut mobj_t) -> c_uint {
+pub unsafe extern "C" fn PIT_StompThing(thing: *mut mobj_t) -> bool {
     let thing = &*thing;
     if thing.flags & MF_SHOOTABLE == 0 {
-        return 1;
+        return true;
     }
     let blockdist = thing.radius + (*tmthing).radius;
     if (thing.x - tmx).wrapping_abs() >= blockdist || (thing.y - tmy).wrapping_abs() >= blockdist {
-        return 1;
+        return true;
     }
     if std::ptr::eq(thing, tmthing) {
-        return 1;
+        return true;
     }
     if (*tmthing).player.is_null() && gamemap != 30 {
-        return 0;
+        return false;
     }
     P_DamageMobj(thing as *const _ as *mut mobj_t, tmthing, tmthing, 10000);
-    1
+    true
 }
 
 /// Teleport a thing to `(x, y)`, stomping any occupant at the destination.
 ///
 /// Unlike [`P_TryMove`], this function does not check line-of-sight,
 /// step height, or dropoff constraints — it is intended for teleporter
-/// effects and spawn placement. Returns 1 on success, 0 if a non-boss
+/// effects and spawn placement. Returns `true` on success, `false` if a non-boss
 /// monster cannot stomp the occupant.
 ///
 /// # Safety
@@ -224,7 +224,7 @@ pub unsafe extern "C" fn PIT_StompThing(thing: *mut mobj_t) -> c_uint {
 /// already linked into the map (sector list and blockmap). The blockmap and
 /// sector structures must be fully initialised.
 #[no_mangle]
-pub unsafe extern "C" fn P_TeleportMove(thing: *mut mobj_t, x: fixed_t, y: fixed_t) -> c_uint {
+pub unsafe extern "C" fn P_TeleportMove(thing: *mut mobj_t, x: fixed_t, y: fixed_t) -> bool {
     tmthing = thing;
     tmflags = (*thing).flags;
     tmx = x;
@@ -252,8 +252,8 @@ pub unsafe extern "C" fn P_TeleportMove(thing: *mut mobj_t, x: fixed_t, y: fixed
 
     for bx in xl..=xh {
         for by in yl..=yh {
-            if P_BlockThingsIterator(bx, by, Some(PIT_StompThing)) == 0 {
-                return 0;
+            if !P_BlockThingsIterator(bx, by, Some(PIT_StompThing)) {
+                return false;
             }
         }
     }
@@ -265,7 +265,7 @@ pub unsafe extern "C" fn P_TeleportMove(thing: *mut mobj_t, x: fixed_t, y: fixed
     (*thing).y = y;
     P_SetThingPosition(thing);
 
-    1
+    true
 }
 
 // ---------------------------------------------------------------------------
@@ -279,7 +279,7 @@ pub unsafe extern "C" fn P_TeleportMove(thing: *mut mobj_t, x: fixed_t, y: fixed
 /// [`tmdropoffz`] are updated to reflect the opening. Special linedefs
 /// are recorded in [`spechit`] for later processing by [`P_TryMove`].
 ///
-/// Returns 1 to continue iteration, 0 to abort (line blocks the move).
+/// Returns `true` to continue iteration, `false` to abort (line blocks the move).
 ///
 /// # Safety
 ///
@@ -288,29 +288,29 @@ pub unsafe extern "C" fn P_TeleportMove(thing: *mut mobj_t, x: fixed_t, y: fixed
 /// [`tmdropoffz`] must have been initialised by [`P_CheckPosition`] before
 /// this callback is invoked.
 #[no_mangle]
-pub unsafe extern "C" fn PIT_CheckLine(ld: *mut line_t) -> c_uint {
+pub unsafe extern "C" fn PIT_CheckLine(ld: *mut line_t) -> bool {
     let ld = &*ld;
     if tmbbox[BBox::RIGHT] <= ld.bbox[BBox::LEFT]
         || tmbbox[BBox::LEFT] >= ld.bbox[BBox::RIGHT]
         || tmbbox[BBox::TOP] <= ld.bbox[BBox::BOTTOM]
         || tmbbox[BBox::BOTTOM] >= ld.bbox[BBox::TOP]
     {
-        return 1;
+        return true;
     }
     if P_BoxOnLineSide(std::ptr::addr_of_mut!(tmbbox[0]), ld as *const _ as *mut _) != -1 {
-        return 1;
+        return true;
     }
     if ld.backsector.is_null() {
-        return 0;
+        return false;
     }
     if (*tmthing).flags & MF_MISSILE == 0 {
         if (ld.flags as c_int) & (LinedefFlag::BLOCKING as c_int) != 0 {
-            return 0;
+            return false;
         }
         if (*tmthing).player.is_null()
             && (ld.flags as c_int) & (LinedefFlag::BLOCKMONSTERS as c_int) != 0
         {
-            return 0;
+            return false;
         }
     }
     P_LineOpening(ld as *const _ as *mut _);
@@ -331,7 +331,7 @@ pub unsafe extern "C" fn PIT_CheckLine(ld: *mut line_t) -> c_uint {
             SpechitOverrun(ld as *const _ as *mut _);
         }
     }
-    1
+    true
 }
 
 /// Blockmap thing iterator callback for [`P_CheckPosition`].
@@ -339,7 +339,7 @@ pub unsafe extern "C" fn PIT_CheckLine(ld: *mut line_t) -> c_uint {
 /// Tests whether `thing` blocks or interacts with the moving object
 /// (`tmthing`). Handles skull-fly collision damage, missile detonation,
 /// same-species missile pass-through, and special item pickup. Returns 1
-/// to continue blockmap iteration; returns 0 to stop (collision confirmed
+/// to continue blockmap iteration; returns `false` to stop (collision confirmed
 /// or skull charge resolved).
 ///
 /// # Safety
@@ -348,17 +348,17 @@ pub unsafe extern "C" fn PIT_CheckLine(ld: *mut line_t) -> c_uint {
 /// [`tmthing`], [`tmx`], [`tmy`], and [`tmflags`] must have been set by
 /// [`P_CheckPosition`] before this callback is invoked.
 #[no_mangle]
-pub unsafe extern "C" fn PIT_CheckThing(thing: *mut mobj_t) -> c_uint {
+pub unsafe extern "C" fn PIT_CheckThing(thing: *mut mobj_t) -> bool {
     let thing = &*thing;
     if thing.flags & (MF_SOLID | MF_SPECIAL | MF_SHOOTABLE) == 0 {
-        return 1;
+        return true;
     }
     let blockdist = thing.radius + (*tmthing).radius;
     if (thing.x - tmx).wrapping_abs() >= blockdist || (thing.y - tmy).wrapping_abs() >= blockdist {
-        return 1;
+        return true;
     }
     if std::ptr::eq(thing, tmthing) {
-        return 1;
+        return true;
     }
 
     // check for skulls slamming into things
@@ -370,16 +370,16 @@ pub unsafe extern "C" fn PIT_CheckThing(thing: *mut mobj_t) -> c_uint {
         (*tmthing).momy = 0;
         (*tmthing).momz = 0;
         P_SetMobjState(tmthing, (*(*tmthing).info).spawnstate);
-        return 0;
+        return false;
     }
 
     // missiles can hit other things
     if (*tmthing).flags & MF_MISSILE != 0 {
         if (*tmthing).z > thing.z + thing.height {
-            return 1;
+            return true;
         }
         if (*tmthing).z + (*tmthing).height < thing.z {
-            return 1;
+            return true;
         }
         if !(*tmthing).target.is_null() {
             let target = (*tmthing).target;
@@ -390,20 +390,20 @@ pub unsafe extern "C" fn PIT_CheckThing(thing: *mut mobj_t) -> c_uint {
                 || (target_type == MobjType::Bruiser && thing_type == MobjType::Knight)
             {
                 if std::ptr::eq(thing, target) {
-                    return 1;
+                    return true;
                 }
                 if thing_type != MobjType::Player && DEH_DEFAULT_SPECIES_INFIGHTING == 0 {
-                    return 0;
+                    return false;
                 }
             }
         }
         if thing.flags & MF_SHOOTABLE == 0 {
-            return (thing.flags & MF_SOLID == 0) as c_uint;
+            return thing.flags & MF_SOLID == 0;
         }
         let damage = ((P_Random() % 8) + 1) * (*(*tmthing).info).damage;
         let target = (*tmthing).target;
         P_DamageMobj(thing as *const _ as *mut mobj_t, tmthing, target, damage);
-        return 0;
+        return false;
     }
 
     // check for special pickup
@@ -412,10 +412,10 @@ pub unsafe extern "C" fn PIT_CheckThing(thing: *mut mobj_t) -> c_uint {
         if tmflags & MF_PICKUP != 0 {
             P_TouchSpecialThing(thing as *const _ as *mut mobj_t, tmthing);
         }
-        return (solid == 0) as c_uint;
+        return solid == 0;
     }
 
-    (thing.flags & MF_SOLID == 0) as c_uint
+    thing.flags & MF_SOLID == 0
 }
 
 // ---------------------------------------------------------------------------
@@ -429,14 +429,14 @@ pub unsafe extern "C" fn PIT_CheckThing(thing: *mut mobj_t) -> c_uint {
 /// [`numspechit`] for the tested position. Things with `MF_PICKUP` may
 /// pick up items encountered during the sweep.
 ///
-/// Returns 1 if the position is unobstructed, 0 if blocked.
+/// Returns `true` if the position is unobstructed, `false` if blocked.
 ///
 /// # Safety
 ///
 /// `thing` must be a valid, non-null pointer to an initialised [`mobj_t`].
 /// The blockmap and all sector/linedef structures must be fully initialised.
 #[no_mangle]
-pub unsafe extern "C" fn P_CheckPosition(thing: *mut mobj_t, x: fixed_t, y: fixed_t) -> c_uint {
+pub unsafe extern "C" fn P_CheckPosition(thing: *mut mobj_t, x: fixed_t, y: fixed_t) -> bool {
     tmthing = thing;
     tmflags = (*thing).flags;
     tmx = x;
@@ -458,7 +458,7 @@ pub unsafe extern "C" fn P_CheckPosition(thing: *mut mobj_t, x: fixed_t, y: fixe
     numspechit = 0;
 
     if tmflags & MF_NOCLIP != 0 {
-        return 1;
+        return true;
     }
 
     let xl = (tmbbox[BBox::LEFT] - bmaporgx - MAXRADIUS) >> MAPBLOCKSHIFT;
@@ -468,8 +468,8 @@ pub unsafe extern "C" fn P_CheckPosition(thing: *mut mobj_t, x: fixed_t, y: fixe
 
     for bx in xl..=xh {
         for by in yl..=yh {
-            if P_BlockThingsIterator(bx, by, Some(PIT_CheckThing)) == 0 {
-                return 0;
+            if !P_BlockThingsIterator(bx, by, Some(PIT_CheckThing)) {
+                return false;
             }
         }
     }
@@ -481,13 +481,13 @@ pub unsafe extern "C" fn P_CheckPosition(thing: *mut mobj_t, x: fixed_t, y: fixe
 
     for bx in xl..=xh {
         for by in yl..=yh {
-            if P_BlockLinesIterator(bx, by, Some(PIT_CheckLine)) == 0 {
-                return 0;
+            if !P_BlockLinesIterator(bx, by, Some(PIT_CheckLine)) {
+                return false;
             }
         }
     }
 
-    1
+    true
 }
 
 /// Attempt to move `thing` to `(x, y)`, triggering crossed linedef specials.
@@ -498,31 +498,31 @@ pub unsafe extern "C" fn P_CheckPosition(thing: *mut mobj_t, x: fixed_t, y: fixe
 /// activated. Things with `MF_TELEPORT` or `MF_NOCLIP` skip special-line
 /// processing.
 ///
-/// Returns 1 on success, 0 if the move is blocked.
+/// Returns `true` on success, `false` if the move is blocked.
 ///
 /// # Safety
 ///
 /// `thing` must be a valid, non-null pointer to a live [`mobj_t`] that is
 /// already linked into the map. The map data must be fully initialised.
 #[no_mangle]
-pub unsafe extern "C" fn P_TryMove(thing: *mut mobj_t, x: fixed_t, y: fixed_t) -> c_uint {
+pub unsafe extern "C" fn P_TryMove(thing: *mut mobj_t, x: fixed_t, y: fixed_t) -> bool {
     floatok = 0;
-    if P_CheckPosition(thing, x, y) == 0 {
-        return 0;
+    if !P_CheckPosition(thing, x, y) {
+        return false;
     }
     if (*thing).flags & MF_NOCLIP == 0 {
         if tmceilingz - tmfloorz < (*thing).height {
-            return 0;
+            return false;
         }
         floatok = 1;
         if (*thing).flags & MF_TELEPORT == 0 && tmceilingz - (*thing).z < (*thing).height {
-            return 0;
+            return false;
         }
         if (*thing).flags & MF_TELEPORT == 0 && tmfloorz - (*thing).z > 24 * FRACUNIT {
-            return 0;
+            return false;
         }
         if (*thing).flags & (MF_DROPOFF | MF_FLOAT) == 0 && tmfloorz - tmdropoffz > 24 * FRACUNIT {
-            return 0;
+            return false;
         }
     }
 
@@ -548,7 +548,7 @@ pub unsafe extern "C" fn P_TryMove(thing: *mut mobj_t, x: fixed_t, y: fixed_t) -
         }
     }
 
-    1
+    true
 }
 
 /// Clip a thing's z-position after a nearby sector floor or ceiling has moved.
@@ -556,7 +556,7 @@ pub unsafe extern "C" fn P_TryMove(thing: *mut mobj_t, x: fixed_t, y: fixed_t) -
 /// Re-runs [`P_CheckPosition`] at the thing's current x/y to refresh
 /// [`tmfloorz`] and [`tmceilingz`], then adjusts `thing->z` if necessary.
 /// Walking things rise and fall with the floor; floating things are only
-/// pushed down if they would exceed the ceiling. Returns 0 if the thing no
+/// pushed down if they would exceed the ceiling. Returns `false` if the thing no
 /// longer fits in the vertical gap (caller should crush or block the move).
 ///
 /// # Safety
@@ -564,7 +564,7 @@ pub unsafe extern "C" fn P_TryMove(thing: *mut mobj_t, x: fixed_t, y: fixed_t) -
 /// `thing` must be a valid, non-null pointer to a live [`mobj_t`]. Called
 /// only from [`PIT_ChangeSector`] during sector-height propagation.
 #[no_mangle]
-pub unsafe extern "C" fn P_ThingHeightClip(thing: *mut mobj_t) -> c_uint {
+pub unsafe extern "C" fn P_ThingHeightClip(thing: *mut mobj_t) -> bool {
     let onfloor = (*thing).z == (*thing).floorz;
     P_CheckPosition(thing, (*thing).x, (*thing).y);
     (*thing).floorz = tmfloorz;
@@ -575,9 +575,9 @@ pub unsafe extern "C" fn P_ThingHeightClip(thing: *mut mobj_t) -> c_uint {
         (*thing).z = (*thing).ceilingz - (*thing).height;
     }
     if (*thing).ceilingz - (*thing).floorz < (*thing).height {
-        return 0;
+        return false;
     }
-    1
+    true
 }
 
 // ---------------------------------------------------------------------------
@@ -677,14 +677,14 @@ pub unsafe extern "C" fn P_HitSlideLine(ld: *mut line_t) {
 /// fractional intercept is compared with [`bestslidefrac`]; closer hits
 /// displace the current best and push the old best to the second slot.
 ///
-/// Returns 1 to continue traversal (line is passable), 0 to stop.
+/// Returns `true` to continue traversal (line is passable), `false` to stop.
 ///
 /// # Safety
 ///
 /// `in_` must be a valid, non-null pointer to an initialised
 /// [`intercept_t`]. [`slidemo`] must point to the object being moved.
 #[no_mangle]
-pub unsafe extern "C" fn PTR_SlideTraverse(in_: *mut intercept_t) -> c_uint {
+pub unsafe extern "C" fn PTR_SlideTraverse(in_: *mut intercept_t) -> bool {
     let in_ = &*in_;
     if in_.isaline == 0 {
         i_error!("PTR_SlideTraverse: not a line?");
@@ -692,7 +692,7 @@ pub unsafe extern "C" fn PTR_SlideTraverse(in_: *mut intercept_t) -> c_uint {
     let li = in_.d.line;
     if (*li).flags as c_int & LinedefFlag::TWOSIDED as c_int == 0 {
         if P_PointOnLineSide((*slidemo).x, (*slidemo).y, li) != 0 {
-            return 1;
+            return true;
         }
     } else {
         P_LineOpening(li);
@@ -700,7 +700,7 @@ pub unsafe extern "C" fn PTR_SlideTraverse(in_: *mut intercept_t) -> c_uint {
             && opentop - (*slidemo).z >= (*slidemo).height
             && openbottom - (*slidemo).z <= 24 * FRACUNIT
         {
-            return 1;
+            return true;
         }
     }
     if in_.frac < bestslidefrac {
@@ -709,7 +709,7 @@ pub unsafe extern "C" fn PTR_SlideTraverse(in_: *mut intercept_t) -> c_uint {
         bestslidefrac = in_.frac;
         bestslideline = li;
     }
-    0
+    false
 }
 
 /// Move `mo` while sliding along the first wall it would otherwise hit.
@@ -734,7 +734,7 @@ pub unsafe extern "C" fn P_SlideMove(mo: *mut mobj_t) {
         hitcount += 1;
         if hitcount == 3 {
             // stairstep
-            if P_TryMove(mo, (*mo).x, (*mo).y + (*mo).momy) == 0 {
+            if !P_TryMove(mo, (*mo).x, (*mo).y + (*mo).momy) {
                 P_TryMove(mo, (*mo).x + (*mo).momx, (*mo).y);
             }
             return;
@@ -780,7 +780,7 @@ pub unsafe extern "C" fn P_SlideMove(mo: *mut mobj_t) {
 
         if bestslidefrac == FRACUNIT + 1 {
             // stairstep
-            if P_TryMove(mo, (*mo).x, (*mo).y + (*mo).momy) == 0 {
+            if !P_TryMove(mo, (*mo).x, (*mo).y + (*mo).momy) {
                 P_TryMove(mo, (*mo).x + (*mo).momx, (*mo).y);
             }
             return;
@@ -790,7 +790,7 @@ pub unsafe extern "C" fn P_SlideMove(mo: *mut mobj_t) {
         if bestslidefrac > 0 {
             let newx = FixedMul((*mo).momx, bestslidefrac);
             let newy = FixedMul((*mo).momy, bestslidefrac);
-            if P_TryMove(mo, (*mo).x + newx, (*mo).y + newy) == 0 {
+            if !P_TryMove(mo, (*mo).x + newx, (*mo).y + newy) {
                 continue 'retry;
             }
         }
@@ -807,7 +807,7 @@ pub unsafe extern "C" fn P_SlideMove(mo: *mut mobj_t) {
         P_HitSlideLine(bestslideline);
         (*mo).momx = tmxmove;
         (*mo).momy = tmymove;
-        if P_TryMove(mo, (*mo).x + tmxmove, (*mo).y + tmymove) == 0 {
+        if !P_TryMove(mo, (*mo).x + tmxmove, (*mo).y + tmymove) {
             continue 'retry;
         }
         return;
@@ -867,7 +867,7 @@ pub static mut aimslope: fixed_t = 0;
 /// whether the thing falls within the aim window and, if so, records it in
 /// [`linetarget`] and computes [`aimslope`].
 ///
-/// Returns 1 to continue traversal, 0 to stop (target locked or window
+/// Returns `true` to continue traversal, `false` to stop (target locked or window
 /// closed).
 ///
 /// # Safety
@@ -876,16 +876,16 @@ pub static mut aimslope: fixed_t = 0;
 /// [`intercept_t`]. [`shootthing`], [`shootz`], [`attackrange`],
 /// `topslope`, and `bottomslope` must be set before the traversal begins.
 #[no_mangle]
-pub unsafe extern "C" fn PTR_AimTraverse(in_: *mut intercept_t) -> c_uint {
+pub unsafe extern "C" fn PTR_AimTraverse(in_: *mut intercept_t) -> bool {
     let in_ = &*in_;
     if in_.isaline != 0 {
         let li = in_.d.line;
         if (*li).flags as c_int & LinedefFlag::TWOSIDED as c_int == 0 {
-            return 0;
+            return false;
         }
         P_LineOpening(li);
         if openbottom >= opentop {
-            return 0;
+            return false;
         }
         let dist = FixedMul(attackrange, in_.frac);
         let front = (*li).frontsector;
@@ -903,26 +903,26 @@ pub unsafe extern "C" fn PTR_AimTraverse(in_: *mut intercept_t) -> c_uint {
             }
         }
         if topslope <= bottomslope {
-            return 0;
+            return false;
         }
-        return 1;
+        return true;
     }
 
     let th = in_.d.thing;
     if th == shootthing {
-        return 1;
+        return true;
     }
     if (*th).flags & MF_SHOOTABLE == 0 {
-        return 1;
+        return true;
     }
     let dist = FixedMul(attackrange, in_.frac);
     let thingtopslope = FixedDiv((*th).z + (*th).height - shootz, dist);
     if thingtopslope < bottomslope {
-        return 1;
+        return true;
     }
     let thingbottomslope = FixedDiv((*th).z - shootz, dist);
     if thingbottomslope > topslope {
-        return 1;
+        return true;
     }
     let mut thingtopslope = thingtopslope;
     let mut thingbottomslope = thingbottomslope;
@@ -934,7 +934,7 @@ pub unsafe extern "C" fn PTR_AimTraverse(in_: *mut intercept_t) -> c_uint {
     }
     aimslope = (thingtopslope + thingbottomslope) / 2;
     linetarget = th;
-    0
+    false
 }
 
 /// Path-traversal callback for [`P_LineAttack`] hitscan shooting.
@@ -945,7 +945,7 @@ pub unsafe extern "C" fn PTR_AimTraverse(in_: *mut intercept_t) -> c_uint {
 /// For thing intercepts, checks z-overlap with [`aimslope`], spawns puff
 /// or blood, and calls [`P_DamageMobj`] if [`la_damage`] is non-zero.
 ///
-/// Returns 1 to continue traversal, 0 to stop (shot consumed).
+/// Returns `true` to continue traversal, `false` to stop (shot consumed).
 ///
 /// # Safety
 ///
@@ -953,7 +953,7 @@ pub unsafe extern "C" fn PTR_AimTraverse(in_: *mut intercept_t) -> c_uint {
 /// [`intercept_t`]. [`shootthing`], [`shootz`], [`attackrange`],
 /// [`aimslope`], and [`la_damage`] must be set before the traversal.
 #[no_mangle]
-pub unsafe extern "C" fn PTR_ShootTraverse(in_: *mut intercept_t) -> c_uint {
+pub unsafe extern "C" fn PTR_ShootTraverse(in_: *mut intercept_t) -> bool {
     let in_ = &*in_;
     if in_.isaline != 0 {
         let li = in_.d.line;
@@ -968,12 +968,12 @@ pub unsafe extern "C" fn PTR_ShootTraverse(in_: *mut intercept_t) -> c_uint {
                 let slope = FixedDiv(openbottom - shootz, dist);
                 if slope > aimslope {
                     goto_hitline(li, in_);
-                    return 0;
+                    return false;
                 }
                 let slope = FixedDiv(opentop - shootz, dist);
                 if slope < aimslope {
                     goto_hitline(li, in_);
-                    return 0;
+                    return false;
                 }
             } else {
                 let front = (*li).frontsector;
@@ -981,38 +981,38 @@ pub unsafe extern "C" fn PTR_ShootTraverse(in_: *mut intercept_t) -> c_uint {
                     let slope = FixedDiv(openbottom - shootz, dist);
                     if slope > aimslope {
                         goto_hitline(li, in_);
-                        return 0;
+                        return false;
                     }
                 }
                 if (*front).ceilingheight != (*back).ceilingheight {
                     let slope = FixedDiv(opentop - shootz, dist);
                     if slope < aimslope {
                         goto_hitline(li, in_);
-                        return 0;
+                        return false;
                     }
                 }
             }
-            return 1;
+            return true;
         }
         goto_hitline(li, in_);
-        return 0;
+        return false;
     }
 
     let th = in_.d.thing;
     if th == shootthing {
-        return 1;
+        return true;
     }
     if (*th).flags & MF_SHOOTABLE == 0 {
-        return 1;
+        return true;
     }
     let dist = FixedMul(attackrange, in_.frac);
     let thingtopslope = FixedDiv((*th).z + (*th).height - shootz, dist);
     if thingtopslope < aimslope {
-        return 1;
+        return true;
     }
     let thingbottomslope = FixedDiv((*th).z - shootz, dist);
     if thingbottomslope > aimslope {
-        return 1;
+        return true;
     }
 
     let frac = in_.frac - FixedDiv(10 * FRACUNIT, attackrange);
@@ -1027,7 +1027,7 @@ pub unsafe extern "C" fn PTR_ShootTraverse(in_: *mut intercept_t) -> c_uint {
     if la_damage != 0 {
         P_DamageMobj(th, shootthing, shootthing, la_damage);
     }
-    0
+    false
 }
 
 /// Spawn a bullet puff at the point where a hitscan shot struck linedef `li`.
@@ -1155,29 +1155,29 @@ pub static mut usething: *mut mobj_t = ptr::null_mut();
 /// on and calls [`P_UseSpecialLine`], then stops (only one special per Use
 /// press). Passable non-special lines allow traversal to continue.
 ///
-/// Returns 1 to continue traversal, 0 to stop.
+/// Returns `true` to continue traversal, `false` to stop.
 ///
 /// # Safety
 ///
 /// `in_` must be a valid, non-null pointer to an initialised
 /// [`intercept_t`] whose `d.line` is valid. [`usething`] must be set.
 #[no_mangle]
-pub unsafe extern "C" fn PTR_UseTraverse(in_: *mut intercept_t) -> c_uint {
+pub unsafe extern "C" fn PTR_UseTraverse(in_: *mut intercept_t) -> bool {
     let in_ = &*in_;
     if (*in_.d.line).special == 0 {
         P_LineOpening(in_.d.line);
         if openrange <= 0 {
             S_StartSound(usething as *mut c_void, Sfx::Noway as c_int);
-            return 0;
+            return false;
         }
-        return 1;
+        return true;
     }
     let mut side = 0;
     if P_PointOnLineSide((*usething).x, (*usething).y, in_.d.line) == 1 {
         side = 1;
     }
     P_UseSpecialLine(usething as *mut c_void, in_.d.line, side);
-    0
+    false
 }
 
 /// Activate special linedefs in front of `player` along their view direction.
@@ -1236,7 +1236,7 @@ pub static mut bombdamage: c_int = 0;
 /// [`bombspot`], subtracts the thing's radius, and if in range and in
 /// line-of-sight, deals `bombdamage - dist` damage.
 ///
-/// Always returns 1 (continues blockmap iteration).
+/// Always returns `true` (continues blockmap iteration).
 ///
 /// # Safety
 ///
@@ -1244,13 +1244,13 @@ pub static mut bombdamage: c_int = 0;
 /// [`bombspot`], [`bombsource`], and [`bombdamage`] must be set by
 /// [`P_RadiusAttack`] before this callback is invoked.
 #[no_mangle]
-pub unsafe extern "C" fn PIT_RadiusAttack(thing: *mut mobj_t) -> c_uint {
+pub unsafe extern "C" fn PIT_RadiusAttack(thing: *mut mobj_t) -> bool {
     let thing = &*thing;
     if thing.flags & MF_SHOOTABLE == 0 {
-        return 1;
+        return true;
     }
     if thing.type_ == MobjType::Cyborg || thing.type_ == MobjType::Spider {
-        return 1;
+        return true;
     }
     let dx = (thing.x - (*bombspot).x).wrapping_abs();
     let dy = (thing.y - (*bombspot).y).wrapping_abs();
@@ -1260,11 +1260,11 @@ pub unsafe extern "C" fn PIT_RadiusAttack(thing: *mut mobj_t) -> c_uint {
         dist = 0;
     }
     if dist >= bombdamage {
-        return 1;
+        return true;
     }
     let pt_mobj_t = thing as *const _ as *mut crate::doom::c_ffi::mobj_t;
     let pt_bombspot = bombspot;
-    if P_CheckSight(pt_mobj_t, pt_bombspot) != 0 {
+    if P_CheckSight(pt_mobj_t, pt_bombspot) {
         P_DamageMobj(
             thing as *const _ as *mut mobj_t,
             bombspot,
@@ -1272,7 +1272,7 @@ pub unsafe extern "C" fn PIT_RadiusAttack(thing: *mut mobj_t) -> c_uint {
             bombdamage - dist,
         );
     }
-    1
+    true
 }
 
 /// Apply splash damage from an explosion at `spot` to all nearby things.
@@ -1314,7 +1314,7 @@ pub unsafe extern "C" fn P_RadiusAttack(spot: *mut mobj_t, source: *mut mobj_t, 
 ///
 /// Set by [`P_ChangeSector`] from the `crunch` parameter.
 #[no_mangle]
-pub static mut crushchange: c_int = 0; // boolean
+pub static mut crushchange: bool = false;
 
 /// Set to non-zero by [`PIT_ChangeSector`] if any thing no longer fits
 /// after a sector-height change.
@@ -1322,26 +1322,26 @@ pub static mut crushchange: c_int = 0; // boolean
 /// Returned by [`P_ChangeSector`]; a truthy value tells the caller to
 /// either continue crushing or revert the sector height.
 #[no_mangle]
-pub static mut nofit: c_int = 0; // boolean
+pub static mut nofit: bool = false;
 
 /// Blockmap thing iterator callback for [`P_ChangeSector`].
 ///
-/// Calls [`P_ThingHeightClip`] on each thing. If the thing fits, returns 1.
+/// Calls [`P_ThingHeightClip`] on each thing. If the thing fits, returns `true`.
 /// If it does not fit: dead things are gibbed, dropped items are removed,
 /// non-shootable things are ignored (assumed decorative), and live shootable
 /// things set [`nofit`] and optionally receive crush damage with a blood
 /// spray every 4 tics.
 ///
-/// Always returns 1 to continue checking other things.
+/// Always returns `true` to continue checking other things.
 ///
 /// # Safety
 ///
 /// `thing` must be a valid, non-null pointer to an initialised [`mobj_t`].
 /// [`crushchange`] must be set by [`P_ChangeSector`] before iteration.
 #[no_mangle]
-pub unsafe extern "C" fn PIT_ChangeSector(thing: *mut mobj_t) -> c_uint {
-    if P_ThingHeightClip(thing) != 0 {
-        return 1;
+pub unsafe extern "C" fn PIT_ChangeSector(thing: *mut mobj_t) -> bool {
+    if P_ThingHeightClip(thing) {
+        return true;
     }
     let thing = &mut *thing;
     if thing.health <= 0 {
@@ -1349,17 +1349,17 @@ pub unsafe extern "C" fn PIT_ChangeSector(thing: *mut mobj_t) -> c_uint {
         thing.flags &= !MF_SOLID;
         thing.height = 0;
         thing.radius = 0;
-        return 1;
+        return true;
     }
     if thing.flags & MF_DROPPED != 0 {
         P_RemoveMobj(thing as *const _ as *mut mobj_t);
-        return 1;
+        return true;
     }
     if thing.flags & MF_SHOOTABLE == 0 {
-        return 1;
+        return true;
     }
-    nofit = 1;
-    if crushchange != 0 && leveltime & 3 == 0 {
+    nofit = true;
+    if crushchange && leveltime & 3 == 0 {
         P_DamageMobj(
             thing as *const _ as *mut mobj_t,
             ptr::null_mut(),
@@ -1375,14 +1375,14 @@ pub unsafe extern "C" fn PIT_ChangeSector(thing: *mut mobj_t) -> c_uint {
         (*mo).momx = (P_Random() - P_Random()) << 12;
         (*mo).momy = (P_Random() - P_Random()) << 12;
     }
-    1
+    true
 }
 
 /// Propagate a floor or ceiling height change in `sector` to all nearby things.
 ///
 /// Re-checks height constraints for every thing in the blockmap cells that
-/// overlap `sector->blockbox`. Returns non-zero if any thing no longer fits
-/// (i.e. [`nofit`] was set). If `crunch` is zero and this returns non-zero,
+/// overlap `sector->blockbox`. Returns `true` if any thing no longer fits
+/// (i.e. [`nofit`] was set). If `crunch` is zero and this returns `true`,
 /// the caller should revert the sector height and call this again.
 ///
 /// # Safety
@@ -1390,8 +1390,8 @@ pub unsafe extern "C" fn PIT_ChangeSector(thing: *mut mobj_t) -> c_uint {
 /// `sector` must be a valid, non-null pointer to an initialised [`sector_t`]
 /// whose `blockbox` indices are within the blockmap bounds.
 #[no_mangle]
-pub unsafe extern "C" fn P_ChangeSector(sector: *mut sector_t, crunch: c_int) -> c_int {
-    nofit = 0;
+pub unsafe extern "C" fn P_ChangeSector(sector: *mut sector_t, crunch: bool) -> bool {
+    nofit = false;
     crushchange = crunch;
     let sec = &*sector;
     for x in sec.blockbox[BBox::LEFT]..=sec.blockbox[BBox::RIGHT] {
@@ -1440,10 +1440,10 @@ unsafe fn SpechitOverrun(ld: *mut line_t) {
             tmbbox[(numspechit - 9) as usize] = addr;
         }
         13 => {
-            crushchange = addr;
+            crushchange = addr != 0;
         }
         14 => {
-            nofit = addr;
+            nofit = addr != 0;
         }
         _ => {
             eprintln!(

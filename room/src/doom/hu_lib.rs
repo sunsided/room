@@ -204,38 +204,38 @@ pub extern "C" fn HUlib_initTextLine(
 
 /// Append a character to a text line.
 ///
-/// Returns 1 (true) on success, 0 (false) if the line is already at
+/// Returns `true` on success, `false` if the line is already at
 /// `HU_MAXLINELENGTH` (80) characters. On success, sets `needsupdate` to 4.
 /// The buffer remains NUL-terminated after the call.
 #[no_mangle]
-pub extern "C" fn HUlib_addCharToTextLine(t: *mut hu_textline_t, ch: c_char) -> c_int {
+pub extern "C" fn HUlib_addCharToTextLine(t: *mut hu_textline_t, ch: c_char) -> bool {
     unsafe {
         if (*t).len == HU_MAXLINELENGTH as c_int {
-            0
+            false
         } else {
             (*t).l[(*t).len as usize] = ch;
             (*t).len += 1;
             (*t).l[(*t).len as usize] = 0;
             (*t).needsupdate = 4;
-            1
+            true
         }
     }
 }
 
 /// Delete the last character from a text line.
 ///
-/// Returns 1 (true) on success, 0 (false) if the line is already empty.
+/// Returns `true` on success, `false` if the line is already empty.
 /// On success, NUL-terminates the new end and sets `needsupdate` to 4.
 #[no_mangle]
-pub extern "C" fn HUlib_delCharFromTextLine(t: *mut hu_textline_t) -> c_int {
+pub extern "C" fn HUlib_delCharFromTextLine(t: *mut hu_textline_t) -> bool {
     unsafe {
         if (*t).len == 0 {
-            0
+            false
         } else {
             (*t).len -= 1;
             (*t).l[(*t).len as usize] = 0;
             (*t).needsupdate = 4;
-            1
+            true
         }
     }
 }
@@ -536,11 +536,11 @@ pub extern "C" fn HUlib_addPrefixToIText(it: *mut hu_itext_t, str: *mut c_char) 
 /// * Printable range `[' ', '_']`: appended via [`HUlib_addCharToTextLine`].
 /// * `KEY_BACKSPACE`: deletes via [`HUlib_delCharFromIText`] (honours margin).
 /// * `KEY_ENTER`: accepted as a terminator (no text change).
-/// * Any other value: returns 0 to signal the key was not consumed.
+/// * Any other value: returns `false` to signal the key was not consumed.
 ///
-/// Returns 1 if the key was consumed, 0 otherwise.
+/// Returns `true` if the key was consumed, `false` otherwise.
 #[no_mangle]
-pub extern "C" fn HUlib_keyInIText(it: *mut hu_itext_t, ch: u8) -> c_int {
+pub extern "C" fn HUlib_keyInIText(it: *mut hu_itext_t, ch: u8) -> bool {
     unsafe {
         let ch = ch.to_ascii_uppercase();
         if (b' '..=b'_').contains(&ch) {
@@ -548,9 +548,9 @@ pub extern "C" fn HUlib_keyInIText(it: *mut hu_itext_t, ch: u8) -> c_int {
         } else if ch == crate::doom::doomkeys::KEY_BACKSPACE {
             HUlib_delCharFromIText(it);
         } else if ch != crate::doom::doomkeys::KEY_ENTER {
-            return 0;
+            return false;
         }
-        1
+        true
     }
 }
 
@@ -666,7 +666,7 @@ mod tests {
 
         let ret = HUlib_addCharToTextLine(&mut tl, b'A' as c_char);
 
-        assert_eq!(ret, 1, "successful add must return 1");
+        assert!(ret, "successful add must return true");
         assert_eq!(tl.len, 1);
         assert_eq!(tl.l[0], b'A' as c_char);
         assert_eq!(tl.l[1], 0, "character after the last must be nul");
@@ -702,7 +702,7 @@ mod tests {
 
         // One more must be rejected
         let ret = HUlib_addCharToTextLine(&mut tl, b'Y' as c_char);
-        assert_eq!(ret, 0, "add beyond max length must return 0");
+        assert!(!ret, "add beyond max length must return false");
         assert_eq!(tl.len, HU_MAXLINELENGTH as c_int, "len must not change");
     }
 
@@ -716,7 +716,7 @@ mod tests {
 
         let ret = HUlib_delCharFromTextLine(&mut tl);
 
-        assert_eq!(ret, 1, "successful delete must return 1");
+        assert!(ret, "successful delete must return true");
         assert_eq!(tl.len, 1);
         assert_eq!(tl.l[1], 0, "position after new end must be nul");
         assert_eq!(tl.needsupdate, 4);
@@ -729,7 +729,7 @@ mod tests {
         HUlib_clearTextLine(&mut tl);
 
         let ret = HUlib_delCharFromTextLine(&mut tl);
-        assert_eq!(ret, 0, "delete on empty line must return 0");
+        assert!(!ret, "delete on empty line must return false");
         assert_eq!(tl.len, 0, "len must stay 0");
     }
 
@@ -749,7 +749,7 @@ mod tests {
         HUlib_clearTextLine(&mut it.l);
 
         let ret = HUlib_keyInIText(&mut it, b'a'); // lowercase → uppercased to 'A'
-        assert_eq!(ret, 1);
+        assert!(ret);
         assert_eq!(it.l.len, 1);
         assert_eq!(it.l.l[0], b'A' as c_char);
     }
@@ -773,7 +773,7 @@ mod tests {
         assert_eq!(it.l.len, 1);
 
         let ret = HUlib_keyInIText(&mut it, KEY_BACKSPACE);
-        assert_eq!(ret, 1);
+        assert!(ret);
         assert_eq!(it.l.len, 0);
     }
 
@@ -794,7 +794,7 @@ mod tests {
 
         // 0x01 is below ' ' (0x20) and is not Enter or Backspace
         let ret = HUlib_keyInIText(&mut it, 0x01);
-        assert_eq!(ret, 0, "unknown control char must return 0");
+        assert!(!ret, "unknown control char must return false");
         assert_eq!(it.l.len, 0, "no char should be added");
     }
 }

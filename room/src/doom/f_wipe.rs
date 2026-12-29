@@ -366,7 +366,7 @@ pub extern "C" fn wipe_EndScreen(x: c_int, y: c_int, width: c_int, height: c_int
 /// exit function and resets `GO`.  Marks the updated rectangle as dirty via
 /// `V_MarkRect` each call.
 ///
-/// Returns 1 when the wipe is finished, 0 while it is still running.
+/// Returns `true` when the wipe is finished, `false` while it is still running.
 ///
 /// The `_x` and `_y` parameters are accepted for ABI compatibility but are
 /// unused; the full `(0, 0, width, height)` rectangle is always marked.
@@ -381,7 +381,7 @@ pub extern "C" fn wipe_ScreenWipe(
     width: c_int,
     height: c_int,
     ticks: c_int,
-) -> c_int {
+) -> bool {
     unsafe {
         if GO == 0 {
             GO = 1;
@@ -398,9 +398,9 @@ pub extern "C" fn wipe_ScreenWipe(
         }
 
         if GO == 0 {
-            1
+            true
         } else {
-            0
+            false
         }
     }
 }

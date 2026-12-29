@@ -102,7 +102,7 @@ pub struct floormove_t {
     /// Floor movement type (`floor_*` constant).
     pub r#type: FloorKind,
     /// Non-zero if this floor should crush things it encounters.
-    pub crush: c_int,
+    pub crush: bool,
     /// The sector whose floor is being moved.
     pub sector: *mut sector_t,
     /// Direction of movement: `1` = up, `-1` = down.
@@ -161,7 +161,7 @@ pub extern "C" fn T_MovePlane(
     sector: *mut sector_t,
     speed: fixed_t,
     dest: fixed_t,
-    crush: c_int,
+    crush: bool,
     floorOrCeiling: c_int,
     direction: c_int,
 ) -> MoveResult {
@@ -177,7 +177,7 @@ pub extern "C" fn T_MovePlane(
                             let lastpos = sec.floorheight;
                             sec.floorheight = dest;
                             let flag = P_ChangeSector(sector, crush);
-                            if flag != 0 {
+                            if flag {
                                 sec.floorheight = lastpos;
                                 P_ChangeSector(sector, crush);
                             }
@@ -186,7 +186,7 @@ pub extern "C" fn T_MovePlane(
                             let lastpos = sec.floorheight;
                             sec.floorheight -= speed;
                             let flag = P_ChangeSector(sector, crush);
-                            if flag != 0 {
+                            if flag {
                                 sec.floorheight = lastpos;
                                 P_ChangeSector(sector, crush);
                                 return MoveResult::Crushed;
@@ -199,7 +199,7 @@ pub extern "C" fn T_MovePlane(
                             let lastpos = sec.floorheight;
                             sec.floorheight = dest;
                             let flag = P_ChangeSector(sector, crush);
-                            if flag != 0 {
+                            if flag {
                                 sec.floorheight = lastpos;
                                 P_ChangeSector(sector, crush);
                             }
@@ -208,8 +208,8 @@ pub extern "C" fn T_MovePlane(
                             let lastpos = sec.floorheight;
                             sec.floorheight += speed;
                             let flag = P_ChangeSector(sector, crush);
-                            if flag != 0 {
-                                if crush != 0 {
+                            if flag {
+                                if crush {
                                     return MoveResult::Crushed;
                                 }
                                 sec.floorheight = lastpos;
@@ -230,7 +230,7 @@ pub extern "C" fn T_MovePlane(
                             let lastpos = sec.ceilingheight;
                             sec.ceilingheight = dest;
                             let flag = P_ChangeSector(sector, crush);
-                            if flag != 0 {
+                            if flag {
                                 sec.ceilingheight = lastpos;
                                 P_ChangeSector(sector, crush);
                             }
@@ -239,8 +239,8 @@ pub extern "C" fn T_MovePlane(
                             let lastpos = sec.ceilingheight;
                             sec.ceilingheight -= speed;
                             let flag = P_ChangeSector(sector, crush);
-                            if flag != 0 {
-                                if crush != 0 {
+                            if flag {
+                                if crush {
                                     return MoveResult::Crushed;
                                 }
                                 sec.ceilingheight = lastpos;
@@ -255,7 +255,7 @@ pub extern "C" fn T_MovePlane(
                             let lastpos = sec.ceilingheight;
                             sec.ceilingheight = dest;
                             let flag = P_ChangeSector(sector, crush);
-                            if flag != 0 {
+                            if flag {
                                 sec.ceilingheight = lastpos;
                                 P_ChangeSector(sector, crush);
                             }
@@ -330,16 +330,16 @@ pub unsafe extern "C" fn T_MoveFloor(floor: *mut floormove_t) {
 ///
 /// For each sector whose tag matches `line`'s tag and that has no active
 /// special, allocates a `floormove_t` thinker and configures it according to
-/// `floortype`. Returns `1` if at least one floor was started, `0` otherwise.
+/// `floortype`. Returns `true` if at least one floor was started, `false` otherwise.
 ///
 /// # Safety
 ///
 /// `line` must be a valid non-null pointer for the current map; the global
 /// `sectors` array must be initialised.
 #[no_mangle]
-pub unsafe extern "C" fn EV_DoFloor(line: *mut line_t, floortype: FloorKind) -> c_int {
+pub unsafe extern "C" fn EV_DoFloor(line: *mut line_t, floortype: FloorKind) -> bool {
     let mut secnum: c_int = -1;
-    let mut rtn: c_int = 0;
+    let mut rtn = false;
 
     while {
         secnum = P_FindSectorFromLineTag(line, secnum);
@@ -352,7 +352,7 @@ pub unsafe extern "C" fn EV_DoFloor(line: *mut line_t, floortype: FloorKind) -> 
             continue;
         }
 
-        rtn = 1;
+        rtn = true;
         let floor = Z_Malloc(
             std::mem::size_of::<floormove_t>() as c_int,
             PU_LEVSPEC,
@@ -365,7 +365,7 @@ pub unsafe extern "C" fn EV_DoFloor(line: *mut line_t, floortype: FloorKind) -> 
             unsafe extern "C" fn(*mut c_void),
         >(T_MoveFloor));
         (*floor).r#type = floortype;
-        (*floor).crush = 0;
+        (*floor).crush = false;
 
         match floortype {
             FloorKind::LowerFloor => {
@@ -390,7 +390,7 @@ pub unsafe extern "C" fn EV_DoFloor(line: *mut line_t, floortype: FloorKind) -> 
                 }
             }
             FloorKind::RaiseFloorCrush | FloorKind::RaiseFloor => {
-                (*floor).crush = (floortype == FloorKind::RaiseFloorCrush) as c_int;
+                (*floor).crush = floortype == FloorKind::RaiseFloorCrush;
                 (*floor).direction = 1;
                 (*floor).sector = sec;
                 (*floor).speed = FLOORSPEED;
@@ -439,7 +439,7 @@ pub unsafe extern "C" fn EV_DoFloor(line: *mut line_t, floortype: FloorKind) -> 
                 (*floor).speed = FLOORSPEED;
                 let mut minsize: c_int = INT_MAX;
                 for i in 0..(*sec).linecount as usize {
-                    if twoSided(secnum, i as c_int) != 0 {
+                    if twoSided(secnum, i as c_int) {
                         let side = getSide(secnum, i as c_int, 0);
                         if (*side).bottomtexture >= 0 {
                             let th = *textureheight.offset((*side).bottomtexture as isize);
@@ -466,7 +466,7 @@ pub unsafe extern "C" fn EV_DoFloor(line: *mut line_t, floortype: FloorKind) -> 
                 (*floor).texture = (*sec).floorpic;
 
                 for i in 0..(*sec).linecount as c_int {
-                    if twoSided(secnum, i) != 0 {
+                    if twoSided(secnum, i) {
                         let side0 = getSide(secnum, i, 0);
                         if (*side0).sector.offset_from(sectors) as c_int == secnum {
                             let check_sec = getSector(secnum, i, 1);
@@ -500,16 +500,16 @@ pub unsafe extern "C" fn EV_DoFloor(line: *mut line_t, floortype: FloorKind) -> 
 /// skipped but the height counter still increments so the step sequence is
 /// preserved.
 ///
-/// Returns `1` if at least one stair was started, `0` otherwise.
+/// Returns `true` if at least one stair was started, `false` otherwise.
 ///
 /// # Safety
 ///
 /// `line` must be a valid non-null pointer for the current map; the global
 /// `sectors` array must be initialised.
 #[no_mangle]
-pub unsafe extern "C" fn EV_BuildStairs(line: *mut line_t, stype: StairKind) -> c_int {
+pub unsafe extern "C" fn EV_BuildStairs(line: *mut line_t, stype: StairKind) -> bool {
     let mut secnum: c_int = -1;
-    let mut rtn: c_int = 0;
+    let mut rtn = false;
 
     while {
         secnum = P_FindSectorFromLineTag(line, secnum);
@@ -522,7 +522,7 @@ pub unsafe extern "C" fn EV_BuildStairs(line: *mut line_t, stype: StairKind) -> 
             continue;
         }
 
-        rtn = 1;
+        rtn = true;
         let mut floor = Z_Malloc(
             std::mem::size_of::<floormove_t>() as c_int,
             PU_LEVSPEC,
@@ -536,7 +536,7 @@ pub unsafe extern "C" fn EV_BuildStairs(line: *mut line_t, stype: StairKind) -> 
         >(T_MoveFloor));
         // The C code leaves both unset.
         (*floor).r#type = FloorKind::RaiseFloor;
-        (*floor).crush = 0;
+        (*floor).crush = false;
         (*floor).direction = 1;
         (*floor).sector = sec;
 
@@ -597,7 +597,7 @@ pub unsafe extern "C" fn EV_BuildStairs(line: *mut line_t, stype: StairKind) -> 
                 >(T_MoveFloor));
                 // The C code leaves both unset.
                 (*floor).r#type = FloorKind::RaiseFloor;
-                (*floor).crush = 0;
+                (*floor).crush = false;
                 (*floor).direction = 1;
                 (*floor).sector = sec;
                 (*floor).speed = speed;

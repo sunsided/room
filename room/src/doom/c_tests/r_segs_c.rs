@@ -15,7 +15,7 @@
 use crate::doom::r_segs;
 
 // ---------------------------------------------------------------------------
-// Boolean flags – default zero (false)
+// bool flags – default zero (false)
 // ---------------------------------------------------------------------------
 
 /// `segtextured` is set true when the current seg has at least one visible

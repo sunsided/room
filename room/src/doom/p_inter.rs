@@ -246,7 +246,7 @@ pub static mut clipammo: [c_int; NUMAMMO] = [10, 4, 20, 1];
 /// gives half a clip (used when picking up a dropped weapon).  On skill
 /// levels `Skill::Baby` and `Skill::Nightmare` the final count is doubled.
 ///
-/// Returns `1` if any ammo was actually added; `0` if the player was
+/// Returns `true` if any ammo was actually added; `false` if the player was
 /// already at maximum.  As a side-effect,
 /// if the player had zero ammo of this type before the pickup, a more
 /// appropriate weapon may be queued as `pendingweapon`.
@@ -257,17 +257,17 @@ pub static mut clipammo: [c_int; NUMAMMO] = [10, 4, 20, 1];
 /// Global mutable statics `maxammo`, `clipammo`, `gameskill` must only be
 /// accessed from the game-logic thread.
 #[no_mangle]
-pub unsafe extern "C" fn P_GiveAmmo(player: *mut PlayerT, ammo: Ammo, num: c_int) -> c_int {
+pub unsafe extern "C" fn P_GiveAmmo(player: *mut PlayerT, ammo: Ammo, num: c_int) -> bool {
     p_give_ammo(&mut *player, ammo, num)
 }
 
 /// Rust-side body of [`P_GiveAmmo`]. Takes `&mut PlayerT` so callers can
 /// pass an existing borrow without re-deriving a second `&mut` from the
 /// same raw pointer (which would violate aliasing rules).
-unsafe fn p_give_ammo(player: &mut PlayerT, ammo: Ammo, mut num: c_int) -> c_int {
+unsafe fn p_give_ammo(player: &mut PlayerT, ammo: Ammo, mut num: c_int) -> bool {
     let idx = ammo as usize;
     if player.ammo[idx] == player.maxammo[idx] {
-        return 0;
+        return false;
     }
     if num != 0 {
         num *= clipammo[idx];
@@ -283,7 +283,7 @@ unsafe fn p_give_ammo(player: &mut PlayerT, ammo: Ammo, mut num: c_int) -> c_int
         player.ammo[idx] = player.maxammo[idx];
     }
     if oldammo != 0 {
-        return 1;
+        return true;
     }
     match ammo {
         Ammo::Clip if player.readyweapon == Weapon::Fist => {
@@ -313,7 +313,7 @@ unsafe fn p_give_ammo(player: &mut PlayerT, ammo: Ammo, mut num: c_int) -> c_int
         }
         _ => {}
     }
-    1
+    true
 }
 
 // ---------------------------------------------------------------------------
@@ -326,8 +326,8 @@ unsafe fn p_give_ammo(player: &mut PlayerT, ammo: Ammo, mut num: c_int) -> c_int
 /// (half the normal ammo is given).  In a net-game without deathmatch-2,
 /// weapons stay in the level and only ammo is given.
 ///
-/// Returns `1` if either the weapon or its ammo was successfully added;
-/// `0` otherwise.  The weapon is queued as `pendingweapon` when granted.
+/// Returns `true` if either the weapon or its ammo was successfully added;
+/// `false` otherwise.  The weapon is queued as `pendingweapon` when granted.
 ///
 /// # Safety
 ///
@@ -340,19 +340,19 @@ pub unsafe extern "C" fn P_GiveWeapon(
     player: *mut PlayerT,
     weapon: Weapon,
     dropped: c_int,
-) -> c_int {
+) -> bool {
     p_give_weapon(&mut *player, weapon, dropped)
 }
 
 /// Rust-side body of [`P_GiveWeapon`]. Takes `&mut PlayerT` so callers can
 /// pass an existing borrow; avoids re-deriving a second `&mut` from the
 /// same raw pointer.
-unsafe fn p_give_weapon(player: &mut PlayerT, weapon: Weapon, dropped: c_int) -> c_int {
+unsafe fn p_give_weapon(player: &mut PlayerT, weapon: Weapon, dropped: c_int) -> bool {
     let widx = weapon as usize;
     let ammo_kind = weaponinfo[widx].ammo;
     if netgame != 0 && deathmatch != 2 && dropped == 0 {
         if player.weaponowned[widx] != 0 {
-            return 0;
+            return false;
         }
         player.bonuscount += BONUSADD;
         player.weaponowned[widx] = 1;
@@ -367,21 +367,21 @@ unsafe fn p_give_weapon(player: &mut PlayerT, weapon: Weapon, dropped: c_int) ->
         ) {
             S_StartSound(std::ptr::null_mut(), Sfx::Wpnup as c_int);
         }
-        return 0;
+        return false;
     }
     let gaveammo = match ammo_kind {
         Some(ammo) => p_give_ammo(player, ammo, if dropped != 0 { 1 } else { 2 }),
-        None => 0,
+        None => false,
     };
-    let gaveweapon: c_int;
+    let gaveweapon: bool;
     if player.weaponowned[widx] != 0 {
-        gaveweapon = 0;
+        gaveweapon = false;
     } else {
-        gaveweapon = 1;
+        gaveweapon = true;
         player.weaponowned[widx] = 1;
         player.pendingweapon = Some(weapon);
     }
-    (gaveweapon != 0 || gaveammo != 0) as c_int
+    gaveweapon || gaveammo
 }
 
 // ---------------------------------------------------------------------------
@@ -391,22 +391,22 @@ unsafe fn p_give_weapon(player: &mut PlayerT, weapon: Weapon, dropped: c_int) ->
 /// Attempt to add `num` health points to the player, capped at `MAXHEALTH`
 /// (100).
 ///
-/// Does nothing and returns `0` if the player is already at or above the
-/// cap.  Also syncs `player.mo.health` to match.  Returns `1` on success.
+/// Does nothing and returns `false` if the player is already at or above the
+/// cap.  Also syncs `player.mo.health` to match.  Returns `true` on success.
 ///
 /// # Safety
 ///
 /// `player` must be a valid, non-null pointer to a live `PlayerT`, and
 /// `player.mo` must be a valid, non-null pointer to the player's map object.
 #[no_mangle]
-pub unsafe extern "C" fn P_GiveBody(player: *mut PlayerT, num: c_int) -> c_int {
+pub unsafe extern "C" fn P_GiveBody(player: *mut PlayerT, num: c_int) -> bool {
     p_give_body(&mut *player, num)
 }
 
 /// Rust-side body of [`P_GiveBody`]. See [`p_give_ammo`] for rationale.
-unsafe fn p_give_body(player: &mut PlayerT, num: c_int) -> c_int {
+unsafe fn p_give_body(player: &mut PlayerT, num: c_int) -> bool {
     if player.health >= MAXHEALTH {
-        return 0;
+        return false;
     }
     player.health += num;
     if player.health > MAXHEALTH {
@@ -414,7 +414,7 @@ unsafe fn p_give_body(player: &mut PlayerT, num: c_int) -> c_int {
     }
     let mo = &mut *player.mo;
     mo.health = player.health;
-    1
+    true
 }
 
 // ---------------------------------------------------------------------------
@@ -423,28 +423,28 @@ unsafe fn p_give_body(player: &mut PlayerT, num: c_int) -> c_int {
 
 /// Attempt to give the player armor of `armortype` (1 = green, 2 = blue).
 ///
-/// The effective armor-point value is `armortype * 100`.  Returns `0` if the
+/// The effective armor-point value is `armortype * 100`.  Returns `false` if the
 /// player already has at least that many armor points (i.e. the pick-up
 /// would not help).  Otherwise sets `armortype` and `armorpoints` and
-/// returns `1`.
+/// returns `true`.
 ///
 /// # Safety
 ///
 /// `player` must be a valid, non-null pointer to a live `PlayerT`.
 #[no_mangle]
-pub unsafe extern "C" fn P_GiveArmor(player: *mut PlayerT, armortype: c_int) -> c_int {
+pub unsafe extern "C" fn P_GiveArmor(player: *mut PlayerT, armortype: c_int) -> bool {
     p_give_armor(&mut *player, armortype)
 }
 
 /// Rust-side body of [`P_GiveArmor`]. See [`p_give_ammo`] for rationale.
-fn p_give_armor(player: &mut PlayerT, armortype: c_int) -> c_int {
+fn p_give_armor(player: &mut PlayerT, armortype: c_int) -> bool {
     let hits = armortype * 100;
     if player.armorpoints >= hits {
-        return 0;
+        return false;
     }
     player.armortype = armortype;
     player.armorpoints = hits;
-    1
+    true
 }
 
 // ---------------------------------------------------------------------------
@@ -484,21 +484,21 @@ fn p_give_card(player: &mut PlayerT, card: Card) {
 /// Sets the appropriate `powers[]` timer for timed power-ups.  The
 /// invisibility power additionally sets `MF_SHADOW` on the player's mobj.
 /// The strength (berserk) power calls `P_GiveBody` to restore health to
-/// 100.  Power-ups that are already active return `0`.
+/// 100.  Power-ups that are already active return `false`.
 ///
-/// Returns `1` if the power was granted, `0` if it was already active.
+/// Returns `true` if the power was granted, `false` if it was already active.
 ///
 /// # Safety
 ///
 /// `player` must be a valid, non-null pointer to a live `PlayerT`, and for
 /// `Power::Invisibility`, `player.mo` must also be valid.
 #[no_mangle]
-pub unsafe extern "C" fn P_GivePower(player: *mut PlayerT, power: Power) -> c_int {
+pub unsafe extern "C" fn P_GivePower(player: *mut PlayerT, power: Power) -> bool {
     p_give_power(&mut *player, power)
 }
 
 /// Rust-side body of [`P_GivePower`]. See [`p_give_ammo`] for rationale.
-unsafe fn p_give_power(player: &mut PlayerT, power: Power) -> c_int {
+unsafe fn p_give_power(player: &mut PlayerT, power: Power) -> bool {
     let tics = match power {
         Power::Invulnerability => INVULNTICS,
         Power::Invisibility => {
@@ -513,13 +513,13 @@ unsafe fn p_give_power(player: &mut PlayerT, power: Power) -> c_int {
         }
         Power::AllMap => {
             if player.powers[power as usize] != 0 {
-                return 0;
+                return false;
             }
             1
         }
     };
     player.powers[power as usize] = tics;
-    1
+    true
 }
 
 // ---------------------------------------------------------------------------
@@ -584,13 +584,13 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
     match sprite {
         // armor
         SPR_ARM1 => {
-            if p_give_armor(player, green_armor_class) == 0 {
+            if !p_give_armor(player, green_armor_class) {
                 return;
             }
             player.message = GOTARMOR;
         }
         SPR_ARM2 => {
-            if p_give_armor(player, blue_armor_class) == 0 {
+            if !p_give_armor(player, blue_armor_class) {
                 return;
             }
             player.message = GOTMEGA;
@@ -700,13 +700,13 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
         }
         // medikits, heals
         SPR_STIM => {
-            if p_give_body(player, 10) == 0 {
+            if !p_give_body(player, 10) {
                 return;
             }
             player.message = GOTSTIM;
         }
         SPR_MEDI => {
-            if p_give_body(player, 25) == 0 {
+            if !p_give_body(player, 25) {
                 return;
             }
             if player.health < 25 {
@@ -717,14 +717,14 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
         }
         // power ups
         SPR_PINV => {
-            if p_give_power(player, Power::Invulnerability) == 0 {
+            if !p_give_power(player, Power::Invulnerability) {
                 return;
             }
             player.message = GOTINVUL;
             sound = Sfx::Getpow as c_int;
         }
         SPR_PSTR => {
-            if p_give_power(player, Power::Strength) == 0 {
+            if !p_give_power(player, Power::Strength) {
                 return;
             }
             player.message = GOTBERSERK;
@@ -734,28 +734,28 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
             sound = Sfx::Getpow as c_int;
         }
         SPR_PINS => {
-            if p_give_power(player, Power::Invisibility) == 0 {
+            if !p_give_power(player, Power::Invisibility) {
                 return;
             }
             player.message = GOTINVIS;
             sound = Sfx::Getpow as c_int;
         }
         SPR_SUIT => {
-            if p_give_power(player, Power::IronFeet) == 0 {
+            if !p_give_power(player, Power::IronFeet) {
                 return;
             }
             player.message = GOTSUIT;
             sound = Sfx::Getpow as c_int;
         }
         SPR_PMAP => {
-            if p_give_power(player, Power::AllMap) == 0 {
+            if !p_give_power(player, Power::AllMap) {
                 return;
             }
             player.message = GOTMAP;
             sound = Sfx::Getpow as c_int;
         }
         SPR_PVIS => {
-            if p_give_power(player, Power::Infrared) == 0 {
+            if !p_give_power(player, Power::Infrared) {
                 return;
             }
             player.message = GOTVISOR;
@@ -768,49 +768,49 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
             } else {
                 1
             };
-            if p_give_ammo(player, Ammo::Clip, amount) == 0 {
+            if !p_give_ammo(player, Ammo::Clip, amount) {
                 return;
             }
             player.message = GOTCLIP;
         }
         SPR_AMMO => {
-            if p_give_ammo(player, Ammo::Clip, 5) == 0 {
+            if !p_give_ammo(player, Ammo::Clip, 5) {
                 return;
             }
             player.message = GOTCLIPBOX;
         }
         SPR_ROCK => {
-            if p_give_ammo(player, Ammo::Missile, 1) == 0 {
+            if !p_give_ammo(player, Ammo::Missile, 1) {
                 return;
             }
             player.message = GOTROCKET;
         }
         SPR_BROK => {
-            if p_give_ammo(player, Ammo::Missile, 5) == 0 {
+            if !p_give_ammo(player, Ammo::Missile, 5) {
                 return;
             }
             player.message = GOTROCKBOX;
         }
         SPR_CELL => {
-            if p_give_ammo(player, Ammo::Cell, 1) == 0 {
+            if !p_give_ammo(player, Ammo::Cell, 1) {
                 return;
             }
             player.message = GOTCELL;
         }
         SPR_CELP => {
-            if p_give_ammo(player, Ammo::Cell, 5) == 0 {
+            if !p_give_ammo(player, Ammo::Cell, 5) {
                 return;
             }
             player.message = GOTCELLBOX;
         }
         SPR_SHEL => {
-            if p_give_ammo(player, Ammo::Shell, 1) == 0 {
+            if !p_give_ammo(player, Ammo::Shell, 1) {
                 return;
             }
             player.message = GOTSHELLS;
         }
         SPR_SBOX => {
-            if p_give_ammo(player, Ammo::Shell, 5) == 0 {
+            if !p_give_ammo(player, Ammo::Shell, 5) {
                 return;
             }
             player.message = GOTSHELLBOX;
@@ -829,64 +829,61 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
         }
         // weapons
         SPR_BFUG => {
-            if p_give_weapon(player, Weapon::Bfg, 0) == 0 {
+            if !p_give_weapon(player, Weapon::Bfg, 0) {
                 return;
             }
             player.message = GOTBFG9000;
             sound = Sfx::Wpnup as c_int;
         }
         SPR_MGUN => {
-            if p_give_weapon(
+            if !p_give_weapon(
                 player,
                 Weapon::Chaingun,
                 ((special_flags & MF_DROPPED) != 0) as c_int,
-            ) == 0
-            {
+            ) {
                 return;
             }
             player.message = GOTCHAINGUN;
             sound = Sfx::Wpnup as c_int;
         }
         SPR_CSAW => {
-            if p_give_weapon(player, Weapon::Chainsaw, 0) == 0 {
+            if !p_give_weapon(player, Weapon::Chainsaw, 0) {
                 return;
             }
             player.message = GOTCHAINSAW;
             sound = Sfx::Wpnup as c_int;
         }
         SPR_LAUN => {
-            if p_give_weapon(player, Weapon::Missile, 0) == 0 {
+            if !p_give_weapon(player, Weapon::Missile, 0) {
                 return;
             }
             player.message = GOTLAUNCHER;
             sound = Sfx::Wpnup as c_int;
         }
         SPR_PLAS => {
-            if p_give_weapon(player, Weapon::Plasma, 0) == 0 {
+            if !p_give_weapon(player, Weapon::Plasma, 0) {
                 return;
             }
             player.message = GOTPLASMA;
             sound = Sfx::Wpnup as c_int;
         }
         SPR_SHOT => {
-            if p_give_weapon(
+            if !p_give_weapon(
                 player,
                 Weapon::Shotgun,
                 ((special_flags & MF_DROPPED) != 0) as c_int,
-            ) == 0
-            {
+            ) {
                 return;
             }
             player.message = GOTSHOTGUN;
             sound = Sfx::Wpnup as c_int;
         }
         SPR_SGN2 => {
-            if p_give_weapon(
+            if !p_give_weapon(
                 player,
                 Weapon::SuperShotgun,
                 ((special_flags & MF_DROPPED) != 0) as c_int,
-            ) == 0
-            {
+            ) {
                 return;
             }
             player.message = GOTSHOTGUN2;

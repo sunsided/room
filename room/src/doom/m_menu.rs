@@ -23,8 +23,6 @@ use crate::doom::p_saveg::SAVESTRINGSIZE;
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr;
 
-use crate::types::Boolean;
-
 use super::d_event::{event_t, EventType};
 use super::d_player::M_Menu_SetPlayerMessage;
 use super::doomstat::{gamemission, gamemode, gameversion};
@@ -1445,10 +1443,10 @@ static mut RESP_lastx: c_int = 0;
 /// (quicksave, quickload, screen-size, gamma, screenshot, etc.).
 /// Also handles save-game string editing character-by-character.
 ///
-/// Returns `Boolean::TRUE` if the event was consumed, `Boolean::FALSE` otherwise.
+/// Returns `true` if the event was consumed, `false` otherwise.
 /// Called by `G_Responder` in `g_game.c`.
 #[no_mangle]
-pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
+pub extern "C" fn M_Responder(ev: *mut event_t) -> bool {
     use super::m_controls::{
         joybmenu, key_menu_abort, key_menu_activate, key_menu_back, key_menu_confirm,
         key_menu_decscreen, key_menu_detail, key_menu_down, key_menu_endgame, key_menu_forward,
@@ -1468,7 +1466,7 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
             {
                 I_Quit();
             }
-            return Boolean::FALSE;
+            return false;
         }
 
         // window close button
@@ -1483,7 +1481,7 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
                 S_StartSound(ptr::null_mut(), Sfx::Swtchn as c_int);
                 M_QuitDOOM(0);
             }
-            return Boolean::TRUE;
+            return true;
         }
 
         let mut ch: c_int = 0;
@@ -1557,7 +1555,7 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
         }
 
         if key == -1 {
-            return Boolean::FALSE;
+            return false;
         }
 
         // Save Game string input
@@ -1588,7 +1586,7 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
                 if ch != b' ' as c_int
                     && (ch - HU_FONTSTART < 0 || ch - HU_FONTSTART >= HU_FONTSIZE as c_int)
                 {
-                    return Boolean::TRUE;
+                    return true;
                 }
 
                 if (32..=127).contains(&ch)
@@ -1601,7 +1599,7 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
                     savegamestrings[saveSlot as usize][saveCharIndex as usize] = 0;
                 }
             }
-            return Boolean::TRUE;
+            return true;
         }
 
         // Messages that need input
@@ -1612,7 +1610,7 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
                 && key != key_menu_confirm
                 && key != key_menu_abort
             {
-                return Boolean::FALSE;
+                return false;
             }
 
             menuactive = messageLastMenuActive;
@@ -1622,31 +1620,31 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
             }
             menuactive = 0;
             S_StartSound(ptr::null_mut(), Sfx::Swtchx as c_int);
-            return Boolean::TRUE;
+            return true;
         }
 
         // Screenshot
         if (devparm != 0 && key == key_menu_help) || (key != 0 && key == key_menu_screenshot) {
             G_ScreenShot();
-            return Boolean::TRUE;
+            return true;
         }
 
         // F-Keys (when menu not active)
         if menuactive == 0 {
             if key == key_menu_decscreen {
                 if automapactive != 0 || chat_on != 0 {
-                    return Boolean::FALSE;
+                    return false;
                 }
                 M_SizeDisplay(0);
                 S_StartSound(ptr::null_mut(), Sfx::Stnmov as c_int);
-                return Boolean::TRUE;
+                return true;
             } else if key == key_menu_incscreen {
                 if automapactive != 0 || chat_on != 0 {
-                    return Boolean::FALSE;
+                    return false;
                 }
                 M_SizeDisplay(1);
                 S_StartSound(ptr::null_mut(), Sfx::Stnmov as c_int);
-                return Boolean::TRUE;
+                return true;
             } else if key == key_menu_help {
                 M_StartControlPanel();
                 if gamemode == GameMode::Retail {
@@ -1656,47 +1654,47 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
                 }
                 itemOn = 0;
                 S_StartSound(ptr::null_mut(), Sfx::Swtchn as c_int);
-                return Boolean::TRUE;
+                return true;
             } else if key == key_menu_save {
                 M_StartControlPanel();
                 S_StartSound(ptr::null_mut(), Sfx::Swtchn as c_int);
                 M_SaveGame(0);
-                return Boolean::TRUE;
+                return true;
             } else if key == key_menu_load {
                 M_StartControlPanel();
                 S_StartSound(ptr::null_mut(), Sfx::Swtchn as c_int);
                 M_LoadGame(0);
-                return Boolean::TRUE;
+                return true;
             } else if key == key_menu_volume {
                 M_StartControlPanel();
                 currentMenu = &raw mut SoundDef;
                 itemOn = sfx_vol as i16;
                 S_StartSound(ptr::null_mut(), Sfx::Swtchn as c_int);
-                return Boolean::TRUE;
+                return true;
             } else if key == key_menu_detail {
                 M_ChangeDetail(0);
                 S_StartSound(ptr::null_mut(), Sfx::Swtchn as c_int);
-                return Boolean::TRUE;
+                return true;
             } else if key == key_menu_qsave {
                 S_StartSound(ptr::null_mut(), Sfx::Swtchn as c_int);
                 M_QuickSave();
-                return Boolean::TRUE;
+                return true;
             } else if key == key_menu_endgame {
                 S_StartSound(ptr::null_mut(), Sfx::Swtchn as c_int);
                 M_EndGame(0);
-                return Boolean::TRUE;
+                return true;
             } else if key == key_menu_messages {
                 M_ChangeMessages(0);
                 S_StartSound(ptr::null_mut(), Sfx::Swtchn as c_int);
-                return Boolean::TRUE;
+                return true;
             } else if key == key_menu_qload {
                 S_StartSound(ptr::null_mut(), Sfx::Swtchn as c_int);
                 M_QuickLoad();
-                return Boolean::TRUE;
+                return true;
             } else if key == key_menu_quit {
                 S_StartSound(ptr::null_mut(), Sfx::Swtchn as c_int);
                 M_QuitDOOM(0);
-                return Boolean::TRUE;
+                return true;
             } else if key == key_menu_gamma {
                 usegamma += 1;
                 if usegamma > 4 {
@@ -1704,7 +1702,7 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
                 }
                 M_Menu_SetPlayerMessage(gammamsg[usegamma as usize].as_ptr());
                 I_SetPalette(W_CacheLumpName(c"PLAYPAL".as_ptr(), 0) as *mut u8);
-                return Boolean::TRUE;
+                return true;
             }
         }
 
@@ -1713,9 +1711,9 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
             if key == key_menu_activate {
                 M_StartControlPanel();
                 S_StartSound(ptr::null_mut(), Sfx::Swtchn as c_int);
-                return Boolean::TRUE;
+                return true;
             }
-            return Boolean::FALSE;
+            return false;
         }
 
         // Keys usable within menu
@@ -1731,7 +1729,7 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
                     break;
                 }
             }
-            return Boolean::TRUE;
+            return true;
         } else if key == key_menu_up {
             loop {
                 if itemOn == 0 {
@@ -1744,7 +1742,7 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
                     break;
                 }
             }
-            return Boolean::TRUE;
+            return true;
         } else if key == key_menu_left {
             let item = &*(*currentMenu).menuitems.offset(itemOn as isize);
             if item.status == 2 {
@@ -1753,7 +1751,7 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
                     routine(0);
                 }
             }
-            return Boolean::TRUE;
+            return true;
         } else if key == key_menu_right {
             let item = &*(*currentMenu).menuitems.offset(itemOn as isize);
             if item.status == 2 {
@@ -1762,7 +1760,7 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
                     routine(1);
                 }
             }
-            return Boolean::TRUE;
+            return true;
         } else if key == key_menu_forward {
             let item = &*(*currentMenu).menuitems.offset(itemOn as isize);
             if let Some(routine) = item.routine {
@@ -1777,12 +1775,12 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
                     }
                 }
             }
-            return Boolean::TRUE;
+            return true;
         } else if key == key_menu_activate {
             (*currentMenu).lastOn = itemOn;
             M_ClearMenus();
             S_StartSound(ptr::null_mut(), Sfx::Swtchx as c_int);
-            return Boolean::TRUE;
+            return true;
         } else if key == key_menu_back {
             (*currentMenu).lastOn = itemOn;
             if !(*currentMenu).prevMenu.is_null() {
@@ -1790,7 +1788,7 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
                 itemOn = (*currentMenu).lastOn;
                 S_StartSound(ptr::null_mut(), Sfx::Swtchn as c_int);
             }
-            return Boolean::TRUE;
+            return true;
         }
 
         // Keyboard shortcut
@@ -1800,19 +1798,19 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
                 if (*(*currentMenu).menuitems.offset(i as isize)).alphaKey == ch_u {
                     itemOn = i;
                     S_StartSound(ptr::null_mut(), Sfx::Pstop as c_int);
-                    return Boolean::TRUE;
+                    return true;
                 }
             }
             for i in 0..=itemOn {
                 if (*(*currentMenu).menuitems.offset(i as isize)).alphaKey == ch_u {
                     itemOn = i;
                     S_StartSound(ptr::null_mut(), Sfx::Pstop as c_int);
-                    return Boolean::TRUE;
+                    return true;
                 }
             }
         }
 
-        Boolean::FALSE
+        false
     }
 }
 

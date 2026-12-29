@@ -580,7 +580,7 @@ pub extern "C" fn HU_Ticker() {
                             chat_dest[i] = c as c_char;
                         } else {
                             let rc = HUlib_keyInIText(&mut w_inputbuffer[i], c);
-                            if rc != 0 && c == KEY_ENTER {
+                            if rc && c == KEY_ENTER {
                                 if w_inputbuffer[i].l.len != 0
                                     && (chat_dest[i] == (consoleplayer + 1) as c_char
                                         || chat_dest[i] == HU_BROADCAST as c_char)
@@ -648,10 +648,10 @@ pub extern "C" fn HU_dequeueChatChar() -> c_char {
 
 /// Handle a keyboard event for the HUD system.
 ///
-/// Returns 1 if the event was consumed (and should not be passed to the game),
-/// 0 otherwise. Handles the following cases:
+/// Returns `true` if the event was consumed (and should not be passed to the game),
+/// `false` otherwise. Handles the following cases:
 /// * Shift, RAlt, LAlt: track modifier state; not consumed.
-/// * Non-keydown events: ignored (return 0).
+/// * Non-keydown events: ignored (return `false`).
 /// * When chat is off: message-refresh key, broadcast-chat key, and
 ///   player-targeted chat keys (multiplayer only).
 /// * When chat is on: Alt+digit sends a chat macro; other printable keys are
@@ -660,7 +660,7 @@ pub extern "C" fn HU_dequeueChatChar() -> c_char {
 ///
 /// Called from `G_Responder` in `g_game.c`.
 #[no_mangle]
-pub extern "C" fn HU_Responder(ev: *mut event_t) -> c_int {
+pub extern "C" fn HU_Responder(ev: *mut event_t) -> bool {
     unsafe {
         static mut lastmessage: [c_char; 81] = [0; 81];
         static mut altdown: bool = false;
@@ -676,14 +676,14 @@ pub extern "C" fn HU_Responder(ev: *mut event_t) -> c_int {
         }
 
         if ev.data1 == KEY_RSHIFT as c_int {
-            return 0;
+            return false;
         } else if ev.data1 == KEY_RALT as c_int || ev.data1 == KEY_LALT as c_int {
             altdown = ev.type_ == EventType::KeyDown;
-            return 0;
+            return false;
         }
 
         if ev.type_ != EventType::KeyDown {
-            return 0;
+            return false;
         }
 
         let mut eatkey = false;
@@ -725,7 +725,7 @@ pub extern "C" fn HU_Responder(ev: *mut event_t) -> c_int {
             if altdown {
                 let c = (ev.data1 - b'0' as c_int) as u8;
                 if c > 9 {
-                    return 0;
+                    return false;
                 }
                 let macromessage = chat_macros[c as usize];
                 HU_queueChatChar(KEY_ENTER as c_char);
@@ -741,7 +741,7 @@ pub extern "C" fn HU_Responder(ev: *mut event_t) -> c_int {
                 eatkey = true;
             } else {
                 let c = ev.data2 as u8;
-                eatkey = HUlib_keyInIText(&raw mut w_chat, c) != 0;
+                eatkey = HUlib_keyInIText(&raw mut w_chat, c);
                 if eatkey {
                     HU_queueChatChar(c as c_char);
                 }
@@ -762,9 +762,9 @@ pub extern "C" fn HU_Responder(ev: *mut event_t) -> c_int {
         }
 
         if eatkey {
-            1
+            true
         } else {
-            0
+            false
         }
     }
 }

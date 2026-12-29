@@ -18,7 +18,6 @@ use crate::doom::m_fixed::{angle_t, fixed_t, FixedDiv, FixedMul};
 use crate::doom::m_fixed::{FRACBITS, FRACUNIT};
 use crate::doom::tables::{self, SlopeDiv};
 use crate::doom::tables::{ANG180, ANG270, ANG90, ANGLETOFINESHIFT};
-use crate::types::Boolean;
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -305,7 +304,7 @@ pub static mut spanfunc: Option<unsafe extern "C" fn()> = None;
 /// applies the pending change if set. The deferred approach avoids changing
 /// viewport dimensions mid-frame.
 #[no_mangle]
-pub static mut setsizeneeded: Boolean = Boolean::FALSE;
+pub static mut setsizeneeded: bool = false;
 
 /// Pending viewport block size (1-11). Set by [`R_SetViewSize`] and
 /// consumed by [`R_ExecuteSetViewSize`]. Value 11 selects full-screen
@@ -814,7 +813,7 @@ pub unsafe extern "C" fn R_InitLightTables() {
 /// no other thread reads those globals concurrently (single-threaded engine).
 #[no_mangle]
 pub unsafe extern "C" fn R_SetViewSize(blocks: c_int, detail: c_int) {
-    setsizeneeded = Boolean::TRUE;
+    setsizeneeded = true;
     setblocks = blocks;
     setdetail = detail;
 }
@@ -842,7 +841,7 @@ pub unsafe extern "C" fn R_SetViewSize(blocks: c_int, detail: c_int) {
 /// helpers. Must not be called while a frame render is in progress.
 #[no_mangle]
 pub unsafe extern "C" fn R_ExecuteSetViewSize() {
-    setsizeneeded = Boolean::FALSE;
+    setsizeneeded = false;
 
     if setblocks == 11 {
         scaledviewwidth = SCREENWIDTH as c_int;

@@ -407,7 +407,7 @@ pub extern "C" fn D_ConnectNetGame() {
     unsafe {
         let mut connect_data: NetConnectDataT = std::mem::zeroed();
         InitConnectData(&mut connect_data);
-        netgame = D_InitNetGame(&mut connect_data);
+        netgame = c_int::from(D_InitNetGame(&mut connect_data));
 
         if has_arg("-solo-net") {
             netgame = 1;

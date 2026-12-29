@@ -345,16 +345,10 @@ fn P_CrossBSPNode(bspnum: c_int) -> bool {
 ///
 /// Performs a two-stage check:
 /// 1. REJECT table lookup: if the sector pair is flagged as mutually invisible,
-///    return 0 immediately (no BSP traversal needed).
+///    return `false` immediately (no BSP traversal needed).
 /// 2. Full BSP traversal via `P_CrossBSPNode`, narrowing `topslope` /
 ///    `bottomslope` at each two-sided portal until the ray is either confirmed
 ///    clear or blocked.
-///
-/// Returns a C `boolean` (`c_int`, non-zero = visible) rather than Rust `bool`
-/// because Doom's `typedef unsigned int boolean` makes the C caller read a
-/// 32-bit value. Returning `bool` (1 byte) would leave the upper 24 bits
-/// undefined and cause sight checks to randomly succeed or fail, desynchronising
-/// demos and RNG.
 ///
 /// Matches `P_CheckSight` in `p_sight.c`.
 ///
@@ -363,7 +357,7 @@ fn P_CrossBSPNode(bspnum: c_int) -> bool {
 /// `mobj_t` instances. Their `subsector` fields must point into the live
 /// subsector/sector arrays loaded by `p_setup`.
 #[no_mangle]
-pub extern "C" fn P_CheckSight(t1: *mut mobj_t, t2: *mut mobj_t) -> c_int {
+pub extern "C" fn P_CheckSight(t1: *mut mobj_t, t2: *mut mobj_t) -> bool {
     unsafe {
         // Cast both pointers through *const u8 to sidestep the fact that
         // mobj_t (from p_telept) references a different sector_t type than
@@ -382,7 +376,7 @@ pub extern "C" fn P_CheckSight(t1: *mut mobj_t, t2: *mut mobj_t) -> c_int {
         // Check in REJECT table.
         if *rejectmatrix.add(bytenum as usize) & bitnum != 0 {
             sightcounts[0] += 1;
-            return 0;
+            return false;
         }
 
         sightcounts[1] += 1;
@@ -399,7 +393,7 @@ pub extern "C" fn P_CheckSight(t1: *mut mobj_t, t2: *mut mobj_t) -> c_int {
         strace.dx = (*t2).x - (*t1).x;
         strace.dy = (*t2).y - (*t1).y;
 
-        P_CrossBSPNode(numnodes - 1) as c_int
+        P_CrossBSPNode(numnodes - 1)
     }
 }
 
