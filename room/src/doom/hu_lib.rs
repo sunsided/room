@@ -10,12 +10,15 @@
 //! * [`hu_itext_t`] - a text-input widget with a protected left-margin prefix
 //!   (used for chat entry and cheat codes).
 //!
-//! Rust differences from C: `boolean` is `c_int` (0/1); padding fields have
-//! been added to maintain identical ABI layout on 64-bit targets (verified by
+//! Rust differences from C: `boolean` is `bool`; padding fields have been
+//! added to maintain identical ABI layout on 64-bit targets (verified by
 //! compile-time `assert!` in `layout_checks`).
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::am_map::automapactive;
+use crate::doom::r_draw::{viewheight, viewwidth, viewwindowx, viewwindowy, R_VideoErase};
+use crate::doom::v_video::V_DrawPatchDirect;
 use std::ffi::{c_char, c_int, c_uint};
 
 use crate::doom::v_video::patch_t;
@@ -74,7 +77,7 @@ pub struct hu_textline_t {
 /// # Layout invariants
 /// * `h <= HU_MAXLINES`.
 /// * `cl` is always in `0..h`.
-/// * `on` is a non-null pointer to a `c_int` flag; 0 = hidden, non-zero = visible.
+/// * `on` is a non-null pointer to a `bool`; `true` = visible.
 /// * The four-byte `_pad` field exists solely to match the C ABI on 64-bit
 ///   platforms where `boolean` following a pointer leaves a gap.
 #[repr(C)]
@@ -86,11 +89,11 @@ pub struct hu_stext_t {
     pub h: c_int,
     /// Index of the current (most recently written) line in `l` (`s->cl` in C).
     pub cl: c_int,
-    /// Pointer to the visibility flag; widget is drawn only when `*on != 0`.
-    pub on: *mut c_int,
+    /// Pointer to the visibility flag; widget is drawn only when `*on` is true.
+    pub on: *mut bool,
     /// Cached value of `*on` from the previous frame, used to detect
     /// transitions from visible to hidden so dirty flags can be set.
-    pub laston: c_int,
+    pub laston: bool,
     _pad: [u8; 4],
 }
 
@@ -115,10 +118,10 @@ pub struct hu_itext_t {
     /// protected from deletion (`it->lm` in C).
     pub lm: c_int,
     _pad0: [u8; 4],
-    /// Pointer to the visibility flag; widget is drawn only when `*on != 0`.
-    pub on: *mut c_int,
+    /// Pointer to the visibility flag; widget is drawn only when `*on` is true.
+    pub on: *mut bool,
     /// Cached value of `*on` from the previous frame (see [`hu_stext_t::laston`]).
-    pub laston: c_int,
+    pub laston: bool,
     _pad1: [u8; 4],
 }
 
@@ -146,24 +149,6 @@ mod layout_checks {
     const _: () = assert!(std::mem::offset_of!(hu_itext_t, lm) == 112);
     const _: () = assert!(std::mem::offset_of!(hu_itext_t, on) == 120);
     const _: () = assert!(std::mem::offset_of!(hu_itext_t, laston) == 128);
-}
-
-extern "C" {
-    /// Draw a patch at (`x`, `y`) directly to the screen buffer (v_video.c).
-    fn V_DrawPatchDirect(x: c_int, y: c_int, patch: *mut patch_t);
-    /// Erase `count` bytes of the screen buffer starting at byte offset `ofs`
-    /// by copying from the background buffer (r_draw.c).
-    fn R_VideoErase(ofs: c_uint, count: c_int);
-    /// Non-zero while the automap overlay is active (am_map.c).
-    static mut automapactive: c_int;
-    /// X offset of the rendered view within the full screen (r_main.c).
-    static mut viewwindowx: c_int;
-    /// Y offset of the rendered view within the full screen (r_main.c).
-    static mut viewwindowy: c_int;
-    /// Width of the rendered view in pixels (r_main.c).
-    static mut viewwidth: c_int;
-    /// Height of the rendered view in pixels (r_main.c).
-    static mut viewheight: c_int;
 }
 
 /// Byte-swap for little-endian (SHORT macro from i_swap.h).
@@ -219,38 +204,38 @@ pub extern "C" fn HUlib_initTextLine(
 
 /// Append a character to a text line.
 ///
-/// Returns 1 (true) on success, 0 (false) if the line is already at
+/// Returns `true` on success, `false` if the line is already at
 /// `HU_MAXLINELENGTH` (80) characters. On success, sets `needsupdate` to 4.
 /// The buffer remains NUL-terminated after the call.
 #[no_mangle]
-pub extern "C" fn HUlib_addCharToTextLine(t: *mut hu_textline_t, ch: c_char) -> c_int {
+pub extern "C" fn HUlib_addCharToTextLine(t: *mut hu_textline_t, ch: c_char) -> bool {
     unsafe {
         if (*t).len == HU_MAXLINELENGTH as c_int {
-            0
+            false
         } else {
             (*t).l[(*t).len as usize] = ch;
             (*t).len += 1;
             (*t).l[(*t).len as usize] = 0;
             (*t).needsupdate = 4;
-            1
+            true
         }
     }
 }
 
 /// Delete the last character from a text line.
 ///
-/// Returns 1 (true) on success, 0 (false) if the line is already empty.
+/// Returns `true` on success, `false` if the line is already empty.
 /// On success, NUL-terminates the new end and sets `needsupdate` to 4.
 #[no_mangle]
-pub extern "C" fn HUlib_delCharFromTextLine(t: *mut hu_textline_t) -> c_int {
+pub extern "C" fn HUlib_delCharFromTextLine(t: *mut hu_textline_t) -> bool {
     unsafe {
         if (*t).len == 0 {
-            0
+            false
         } else {
             (*t).len -= 1;
             (*t).l[(*t).len as usize] = 0;
             (*t).needsupdate = 4;
-            1
+            true
         }
     }
 }
@@ -315,7 +300,7 @@ pub extern "C" fn HUlib_drawTextLine(l: *mut hu_textline_t, drawcursor: c_int) {
 #[no_mangle]
 pub extern "C" fn HUlib_eraseTextLine(l: *mut hu_textline_t) {
     unsafe {
-        if automapactive == 0 && viewwindowx != 0 && (*l).needsupdate != 0 {
+        if !automapactive && viewwindowx != 0 && (*l).needsupdate != 0 {
             let lh = short_swap((**(*l).f).height) as c_int + 1;
             for y in (*l).y..(*l).y + lh {
                 let yoffset = y * SCREENWIDTH;
@@ -352,12 +337,12 @@ pub extern "C" fn HUlib_initSText(
     h: c_int,
     font: *mut *mut patch_t,
     startchar: c_int,
-    on: *mut c_int,
+    on: *mut bool,
 ) {
     unsafe {
         (*s).h = h;
         (*s).on = on;
-        (*s).laston = 1;
+        (*s).laston = true;
         (*s).cl = 0;
         let font_h = short_swap((**font).height) as c_int + 1;
         for i in 0..h as usize {
@@ -425,12 +410,12 @@ pub extern "C" fn HUlib_addMessageToSText(
 
 /// Render all lines of a scrolling text widget.
 ///
-/// Skips drawing if `*s.on == 0`. Otherwise iterates `h` lines in ring order
+/// Skips drawing if `*s.on` is false. Otherwise iterates `h` lines in ring order
 /// (newest first) and calls [`HUlib_drawTextLine`] for each without a cursor.
 #[no_mangle]
 pub extern "C" fn HUlib_drawSText(s: *mut hu_stext_t) {
     unsafe {
-        if *(*s).on == 0 {
+        if !*(*s).on {
             return;
         }
         for i in 0..(*s).h as usize {
@@ -445,26 +430,26 @@ pub extern "C" fn HUlib_drawSText(s: *mut hu_stext_t) {
 
 /// Erase all lines of a scrolling text widget and update the visibility cache.
 ///
-/// If the widget just transitioned from visible to hidden (`laston != 0` and
-/// `*on == 0`), marks every line dirty so they are erased from the screen.
+/// If the widget just transitioned from visible to hidden (`laston` is true
+/// and `*on` is false), marks every line dirty so they are erased from the screen.
 /// Then calls [`HUlib_eraseTextLine`] on each line and updates `laston`.
 #[no_mangle]
 pub extern "C" fn HUlib_eraseSText(s: *mut hu_stext_t) {
     unsafe {
         for i in 0..(*s).h as usize {
-            if (*s).laston != 0 && *(*s).on == 0 {
+            if (*s).laston && !*(*s).on {
                 (*s).l[i].needsupdate = 4;
             }
             HUlib_eraseTextLine(&mut (*s).l[i]);
         }
-        (*s).laston = if *(*s).on != 0 { 1 } else { 0 };
+        (*s).laston = *(*s).on;
     }
 }
 
 /// Initialize a text-input widget.
 ///
 /// Zeroes the left margin (`lm = 0`), stores the visibility pointer, sets
-/// `laston = 1`, and initialises the underlying text line via
+/// `laston = true`, and initialises the underlying text line via
 /// [`HUlib_initTextLine`].
 ///
 /// # Preconditions
@@ -476,12 +461,12 @@ pub extern "C" fn HUlib_initIText(
     y: c_int,
     font: *mut *mut patch_t,
     startchar: c_int,
-    on: *mut c_int,
+    on: *mut bool,
 ) {
     unsafe {
         (*it).lm = 0;
         (*it).on = on;
-        (*it).laston = 1;
+        (*it).laston = true;
         HUlib_initTextLine(&mut (*it).l, x, y, font, startchar);
     }
 }
@@ -551,11 +536,11 @@ pub extern "C" fn HUlib_addPrefixToIText(it: *mut hu_itext_t, str: *mut c_char) 
 /// * Printable range `[' ', '_']`: appended via [`HUlib_addCharToTextLine`].
 /// * `KEY_BACKSPACE`: deletes via [`HUlib_delCharFromIText`] (honours margin).
 /// * `KEY_ENTER`: accepted as a terminator (no text change).
-/// * Any other value: returns 0 to signal the key was not consumed.
+/// * Any other value: returns `false` to signal the key was not consumed.
 ///
-/// Returns 1 if the key was consumed, 0 otherwise.
+/// Returns `true` if the key was consumed, `false` otherwise.
 #[no_mangle]
-pub extern "C" fn HUlib_keyInIText(it: *mut hu_itext_t, ch: u8) -> c_int {
+pub extern "C" fn HUlib_keyInIText(it: *mut hu_itext_t, ch: u8) -> bool {
     unsafe {
         let ch = ch.to_ascii_uppercase();
         if (b' '..=b'_').contains(&ch) {
@@ -563,20 +548,20 @@ pub extern "C" fn HUlib_keyInIText(it: *mut hu_itext_t, ch: u8) -> c_int {
         } else if ch == crate::doom::doomkeys::KEY_BACKSPACE {
             HUlib_delCharFromIText(it);
         } else if ch != crate::doom::doomkeys::KEY_ENTER {
-            return 0;
+            return false;
         }
-        1
+        true
     }
 }
 
 /// Render the input text widget, including the cursor glyph.
 ///
-/// Skips drawing if `*it.on == 0`. Otherwise delegates to
+/// Skips drawing if `*it.on` is false. Otherwise delegates to
 /// [`HUlib_drawTextLine`] with `drawcursor = 1`.
 #[no_mangle]
 pub extern "C" fn HUlib_drawIText(it: *mut hu_itext_t) {
     unsafe {
-        if *(*it).on == 0 {
+        if !*(*it).on {
             return;
         }
         HUlib_drawTextLine(&mut (*it).l, 1);
@@ -586,16 +571,16 @@ pub extern "C" fn HUlib_drawIText(it: *mut hu_itext_t) {
 /// Erase the input text widget from the screen and update the visibility cache.
 ///
 /// Marks the line dirty if the widget just became hidden (transition from
-/// `laston != 0` to `*on == 0`), then calls [`HUlib_eraseTextLine`] and
+/// `laston` true to `*on` false), then calls [`HUlib_eraseTextLine`] and
 /// updates `laston`.
 #[no_mangle]
 pub extern "C" fn HUlib_eraseIText(it: *mut hu_itext_t) {
     unsafe {
-        if (*it).laston != 0 && *(*it).on == 0 {
+        if (*it).laston && !*(*it).on {
             (*it).l.needsupdate = 4;
         }
         HUlib_eraseTextLine(&mut (*it).l);
-        (*it).laston = if *(*it).on != 0 { 1 } else { 0 };
+        (*it).laston = *(*it).on;
     }
 }
 
@@ -681,7 +666,7 @@ mod tests {
 
         let ret = HUlib_addCharToTextLine(&mut tl, b'A' as c_char);
 
-        assert_eq!(ret, 1, "successful add must return 1");
+        assert!(ret, "successful add must return true");
         assert_eq!(tl.len, 1);
         assert_eq!(tl.l[0], b'A' as c_char);
         assert_eq!(tl.l[1], 0, "character after the last must be nul");
@@ -717,7 +702,7 @@ mod tests {
 
         // One more must be rejected
         let ret = HUlib_addCharToTextLine(&mut tl, b'Y' as c_char);
-        assert_eq!(ret, 0, "add beyond max length must return 0");
+        assert!(!ret, "add beyond max length must return false");
         assert_eq!(tl.len, HU_MAXLINELENGTH as c_int, "len must not change");
     }
 
@@ -731,7 +716,7 @@ mod tests {
 
         let ret = HUlib_delCharFromTextLine(&mut tl);
 
-        assert_eq!(ret, 1, "successful delete must return 1");
+        assert!(ret, "successful delete must return true");
         assert_eq!(tl.len, 1);
         assert_eq!(tl.l[1], 0, "position after new end must be nul");
         assert_eq!(tl.needsupdate, 4);
@@ -744,7 +729,7 @@ mod tests {
         HUlib_clearTextLine(&mut tl);
 
         let ret = HUlib_delCharFromTextLine(&mut tl);
-        assert_eq!(ret, 0, "delete on empty line must return 0");
+        assert!(!ret, "delete on empty line must return false");
         assert_eq!(tl.len, 0, "len must stay 0");
     }
 
@@ -752,19 +737,19 @@ mod tests {
     #[test]
     fn key_in_itext_printable_adds_char() {
         let _g = LOCK.lock().unwrap();
-        let mut on: c_int = 1;
+        let mut on = true;
         let mut it = hu_itext_t {
             l: make_textline(),
             lm: 0,
             _pad0: [0; 4],
             on: &mut on,
-            laston: 0,
+            laston: false,
             _pad1: [0; 4],
         };
         HUlib_clearTextLine(&mut it.l);
 
         let ret = HUlib_keyInIText(&mut it, b'a'); // lowercase → uppercased to 'A'
-        assert_eq!(ret, 1);
+        assert!(ret);
         assert_eq!(it.l.len, 1);
         assert_eq!(it.l.l[0], b'A' as c_char);
     }
@@ -774,13 +759,13 @@ mod tests {
     fn key_in_itext_backspace_removes_char() {
         use crate::doom::doomkeys::KEY_BACKSPACE;
         let _g = LOCK.lock().unwrap();
-        let mut on: c_int = 1;
+        let mut on = true;
         let mut it = hu_itext_t {
             l: make_textline(),
             lm: 0,
             _pad0: [0; 4],
             on: &mut on,
-            laston: 0,
+            laston: false,
             _pad1: [0; 4],
         };
         HUlib_clearTextLine(&mut it.l);
@@ -788,7 +773,7 @@ mod tests {
         assert_eq!(it.l.len, 1);
 
         let ret = HUlib_keyInIText(&mut it, KEY_BACKSPACE);
-        assert_eq!(ret, 1);
+        assert!(ret);
         assert_eq!(it.l.len, 0);
     }
 
@@ -796,20 +781,20 @@ mod tests {
     #[test]
     fn key_in_itext_unknown_key_returns_zero() {
         let _g = LOCK.lock().unwrap();
-        let mut on: c_int = 1;
+        let mut on = true;
         let mut it = hu_itext_t {
             l: make_textline(),
             lm: 0,
             _pad0: [0; 4],
             on: &mut on,
-            laston: 0,
+            laston: false,
             _pad1: [0; 4],
         };
         HUlib_clearTextLine(&mut it.l);
 
         // 0x01 is below ' ' (0x20) and is not Enter or Backspace
         let ret = HUlib_keyInIText(&mut it, 0x01);
-        assert_eq!(ret, 0, "unknown control char must return 0");
+        assert!(!ret, "unknown control char must return false");
         assert_eq!(it.l.len, 0, "no char should be added");
     }
 }

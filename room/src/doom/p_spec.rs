@@ -304,13 +304,12 @@ pub static mut numlinespecials: c_short = 0;
 #[no_mangle]
 pub static mut linespeciallist: [*mut line_t; MAXLINEANIMS] = [ptr::null_mut(); MAXLINEANIMS];
 
-/// Non-zero when a deathmatch level timer is active.
+/// True when a deathmatch level timer is active.
 ///
-/// Set to 1 by `P_SpawnSpecials` when `timelimit > 0` and `deathmatch != 0`.
-/// Checked each tic by `P_UpdateSpecials`.  Stored as `c_int` boolean to
-/// match the C declaration `boolean levelTimer`.  Exported with C linkage.
+/// Set by `P_SpawnSpecials` when `timelimit > 0` and `deathmatch != 0`.
+/// Checked each tic by `P_UpdateSpecials`.
 #[no_mangle]
-pub static mut levelTimer: c_int = 0; // boolean
+pub static mut levelTimer: bool = false;
 
 /// Remaining tics before the deathmatch time limit expires.
 ///
@@ -438,20 +437,18 @@ pub unsafe extern "C" fn getSector(
     (*sides.offset(side_idx as isize)).sector
 }
 
-/// Returns non-zero if the given line on a sector's boundary is two-sided.
+/// Returns `true` if the given line on a sector's boundary is two-sided.
 ///
 /// - `sector`: index into the global `sectors` array.
 /// - `line`: index into `sector.lines[]`.
 ///
-/// Returns the `ML_TWOSIDED` flag value (non-zero) if the line has a back
-/// sector, or zero for one-sided lines.  Called from p_spec.c and the
-/// floor/ceiling/platform modules.
+/// Called from p_spec.c and the floor/ceiling/platform modules.
 #[no_mangle]
-pub unsafe extern "C" fn twoSided(sector: c_int, line: c_int) -> c_int {
+pub unsafe extern "C" fn twoSided(sector: c_int, line: c_int) -> bool {
     let line_ptr = *(*sectors.offset(sector as isize))
         .lines
         .offset(line as isize);
-    ((*line_ptr).flags as c_int) & (LinedefFlag::TWOSIDED as c_int)
+    (*line_ptr).flags as c_int & LinedefFlag::TWOSIDED as c_int != 0
 }
 
 /// Returns the sector on the opposite side of `line` from `sec`, or null.
@@ -1126,7 +1123,7 @@ pub unsafe extern "C" fn P_PlayerInSpecialSector(player: *mut PlayerT) {
 /// Called from p_tick.c `P_Ticker`.
 #[no_mangle]
 pub unsafe extern "C" fn P_UpdateSpecials() {
-    if levelTimer != 0 {
+    if levelTimer {
         levelTimeCount -= 1;
         if levelTimeCount == 0 {
             G_ExitLevel();
@@ -1269,13 +1266,13 @@ unsafe fn DonutOverrun(
 /// The transmute of `T_MoveFloor` is required because the thinker function
 /// pointer is typed as `unsafe extern "C" fn(*mut c_void)` at the FFI boundary.
 ///
-/// Returns 1 if at least one sector was acted upon, 0 otherwise.
+/// Returns `true` if at least one sector was acted upon, `false` otherwise.
 ///
 /// Called from p_spec.c via C when a donut-tagged line is activated.
 #[no_mangle]
-pub unsafe extern "C" fn EV_DoDonut(line: *mut line_t) -> c_int {
+pub unsafe extern "C" fn EV_DoDonut(line: *mut line_t) -> bool {
     let mut secnum = -1;
-    let mut rtn = 0;
+    let mut rtn = false;
 
     while {
         secnum = P_FindSectorFromLineTag(line, secnum);
@@ -1287,7 +1284,7 @@ pub unsafe extern "C" fn EV_DoDonut(line: *mut line_t) -> c_int {
             continue;
         }
 
-        rtn = 1;
+        rtn = true;
         let s2 = getNextSector(*(*s1).lines.offset(0), s1);
 
         if s2.is_null() {
@@ -1325,7 +1322,7 @@ pub unsafe extern "C" fn EV_DoDonut(line: *mut line_t) -> c_int {
                 unsafe extern "C" fn(*mut c_void),
             >(T_MoveFloor));
             (*floor).r#type = FloorKind::DonutRaise;
-            (*floor).crush = 0;
+            (*floor).crush = false;
             (*floor).direction = 1;
             (*floor).sector = s2 as *mut _;
             (*floor).speed = FLOORSPEED / 2;
@@ -1346,7 +1343,7 @@ pub unsafe extern "C" fn EV_DoDonut(line: *mut line_t) -> c_int {
                 unsafe extern "C" fn(*mut c_void),
             >(T_MoveFloor));
             (*floor).r#type = FloorKind::LowerFloor;
-            (*floor).crush = 0;
+            (*floor).crush = false;
             (*floor).direction = -1;
             (*floor).sector = s1 as *mut _;
             (*floor).speed = FLOORSPEED / 2;
@@ -1393,10 +1390,10 @@ pub unsafe extern "C" fn EV_DoDonut(line: *mut line_t) -> c_int {
 #[no_mangle]
 pub unsafe extern "C" fn P_SpawnSpecials() {
     if timelimit > 0 && deathmatch != 0 {
-        levelTimer = 1;
+        levelTimer = true;
         levelTimeCount = timelimit * 60 * TICRATE;
     } else {
-        levelTimer = 0;
+        levelTimer = false;
     }
 
     for i in 0..numsectors {
@@ -1477,7 +1474,7 @@ mod tests {
     fn globals_are_zero_initialized() {
         let _g = LOCK.lock().unwrap();
         unsafe {
-            assert_eq!(levelTimer, 0);
+            assert!(!levelTimer);
             assert_eq!(levelTimeCount, 0);
             assert_eq!(numlinespecials, 0);
             assert!(lastanim.is_null());

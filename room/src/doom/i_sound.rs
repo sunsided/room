@@ -23,8 +23,6 @@ use crate::doom::w_wad::{W_CacheLumpNum, W_CheckNumForName, W_LumpLength};
 use crate::doom::z_zone::PU_CACHE;
 use std::ffi::{c_char, c_int, c_uint, c_void};
 
-use crate::types::Boolean;
-
 /// Music device selector. C default is `SNDDEVICE_SB` (1); this port
 /// uses `3` (`SNDDEVICE_SB_PRO`) to match the original chocolate-doom
 /// behaviour observed at runtime. Configurable via `m_config`.
@@ -106,7 +104,7 @@ const fn c_bytes(s: &[u8]) -> &'static [c_char] {
 /// ignored: the bundled SFX module always uses the `DS` lump-name
 /// prefix encoded in `I_GetSfxLumpNum`.
 #[no_mangle]
-pub extern "C" fn I_InitSound(_use_sfx_prefix: Boolean) {
+pub extern "C" fn I_InitSound(_use_sfx_prefix: bool) {
     if has_arg("-nosound") || (has_arg("-nosfx") && has_arg("-nomusic")) {
         return;
     }
@@ -250,18 +248,18 @@ pub extern "C" fn I_StopSound(channel: c_int) {
     });
 }
 
-/// Return 1 if an SFX is currently audible on `channel`, 0 otherwise
+/// Return `true` if an SFX is currently audible on `channel`, `false` otherwise
 /// (including for out-of-range channels). Mirrors `I_SoundIsPlaying`
 /// from `i_sound.c`.
 #[no_mangle]
-pub extern "C" fn I_SoundIsPlaying(channel: c_int) -> c_int {
+pub extern "C" fn I_SoundIsPlaying(channel: c_int) -> bool {
     if !(0..8).contains(&channel) {
-        return 0;
+        return false;
     }
-    let mut playing = 0;
+    let mut playing = false;
     crate::audio::AUDIO.with_borrow(|audio| {
         if let Some(a) = audio.as_ref() {
-            playing = a.is_playing(channel as usize) as c_int;
+            playing = a.is_playing(channel as usize);
         }
     });
     playing
@@ -453,14 +451,14 @@ pub extern "C" fn I_StopSong() {
     });
 }
 
-/// Return 1 if a song is currently audible, 0 otherwise.
+/// Return `true` if a song is currently audible, `false` otherwise.
 /// Mirrors `I_MusicIsPlaying` from `i_sound.c`.
 #[no_mangle]
-pub extern "C" fn I_MusicIsPlaying() -> c_int {
-    let mut playing = 0;
+pub extern "C" fn I_MusicIsPlaying() -> bool {
+    let mut playing = false;
     crate::audio::AUDIO.with_borrow(|audio| {
         if let Some(a) = audio.as_ref() {
-            playing = a.music.is_playing() as c_int;
+            playing = a.music.is_playing();
         }
     });
     playing

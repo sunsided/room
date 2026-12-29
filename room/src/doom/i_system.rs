@@ -18,7 +18,6 @@ use std::ffi::{c_char, c_int, c_uint, c_void, CStr};
 use std::ptr;
 
 use crate::i_error;
-use crate::types::Boolean;
 
 /// Default size of the zone heap, in MiB, when `-mb` is not supplied.
 /// Mirrors the `DEFAULT_RAM` macro in `i_system.c`.
@@ -43,7 +42,7 @@ struct atexit_listentry_t {
     func: atexit_func_t,
     /// If truthy, the callback is invoked from `I_Error` too, not
     /// only from `I_Quit`.
-    run_on_error: Boolean,
+    run_on_error: bool,
     /// Next entry in the singly-linked list (most-recently registered
     /// first). Null terminates the list.
     next: *mut atexit_listentry_t,
@@ -93,7 +92,7 @@ unsafe fn AutoAllocMemory(size: *mut c_int, mut default_ram: c_int, min_ram: c_i
 /// runs first. Mirrors `I_AtExit` from `i_system.c`. Allocates the
 /// list node with `libc::malloc` to match the C lifetime convention.
 #[no_mangle]
-pub extern "C" fn I_AtExit(func: atexit_func_t, run_on_error: Boolean) {
+pub extern "C" fn I_AtExit(func: atexit_func_t, run_on_error: bool) {
     unsafe {
         let entry =
             libc::malloc(std::mem::size_of::<atexit_listentry_t>()) as *mut atexit_listentry_t;
@@ -185,15 +184,15 @@ pub extern "C" fn I_PrintStartupBanner(gamedescription: *mut c_char) {
     }
 }
 
-/// Return non-zero if stdout is a real interactive console.
+/// Return `true` if stdout is a real interactive console.
 ///
-/// The port always returns 0, matching the non-`ORIGCODE` branch in
-/// `i_system.c`: without that flag the C source also returns 0. The
+/// The port always returns `false`, matching the non-`ORIGCODE` branch in
+/// `i_system.c`: without that flag the C source also returns `false`. The
 /// result is used by `I_Error` to decide whether to pop up a GUI
 /// dialog when no console is available to display the message.
 #[no_mangle]
-pub extern "C" fn I_ConsoleStdout() -> c_int {
-    0
+pub extern "C" fn I_ConsoleStdout() -> bool {
+    false
 }
 
 /// Run every registered exit callback, then end the process with code 0.
@@ -291,14 +290,14 @@ pub extern "C" fn I_Error(msg: *const c_char) -> ! {
 
         let mut entry = exit_funcs;
         while !entry.is_null() {
-            if (*entry).run_on_error.is_truthy() {
+            if (*entry).run_on_error {
                 ((*entry).func)();
             }
             entry = (*entry).next;
         }
 
         let exit_gui_popup = !has_arg("-nogui");
-        if exit_gui_popup && I_ConsoleStdout() == 0 {
+        if exit_gui_popup && !I_ConsoleStdout() {
             ZenityErrorBox(msg);
         }
 
@@ -360,7 +359,7 @@ static mut dos_mem_dump: DosMemDump = DosMemDump::Dos622;
 
 /// PrBoom+ read-access-violation emulator: returns the byte/word/dword
 /// at `offset` in the currently selected DOS memory dump. Writes the
-/// value through `value` and returns 1 on success, 0 on out-of-range
+/// value through `value` and returns `true` on success, `false` on out-of-range
 /// access or unsupported `size`.
 ///
 /// On the first invocation the function parses `-setmem` from the
@@ -374,7 +373,7 @@ static mut dos_mem_dump: DosMemDump = DosMemDump::Dos622;
 /// branch lets it fall through to `dos71`). The custom-byte loop also
 /// uses a single index, fixing a double-increment bug in C.
 #[no_mangle]
-pub extern "C" fn I_GetMemoryValue(offset: c_uint, value: *mut c_void, size: c_int) -> c_int {
+pub extern "C" fn I_GetMemoryValue(offset: c_uint, value: *mut c_void, size: c_int) -> bool {
     unsafe {
         static mut firsttime: bool = true;
 
@@ -406,33 +405,33 @@ pub extern "C" fn I_GetMemoryValue(offset: c_uint, value: *mut c_void, size: c_i
 
         let offset = offset as usize;
         if offset >= DOS_MEM_DUMP_SIZE {
-            return 0;
+            return false;
         }
 
         match size {
             1 => {
                 *(value as *mut u8) = *dump.add(offset);
-                1
+                true
             }
             2 => {
                 if offset + 1 >= DOS_MEM_DUMP_SIZE {
-                    return 0;
+                    return false;
                 }
                 *(value as *mut u16) =
                     (*dump.add(offset) as u16) | ((*dump.add(offset + 1) as u16) << 8);
-                1
+                true
             }
             4 => {
                 if offset + 3 >= DOS_MEM_DUMP_SIZE {
-                    return 0;
+                    return false;
                 }
                 *(value as *mut u32) = (*dump.add(offset) as u32)
                     | ((*dump.add(offset + 1) as u32) << 8)
                     | ((*dump.add(offset + 2) as u32) << 16)
                     | ((*dump.add(offset + 3) as u32) << 24);
-                1
+                true
             }
-            _ => 0,
+            _ => false,
         }
     }
 }

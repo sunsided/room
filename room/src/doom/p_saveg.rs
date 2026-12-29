@@ -26,9 +26,13 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::d_main::savegamedir;
 use crate::doom::d_mode::Skill;
-use crate::doom::d_player::{PlayerState, Weapon};
+use crate::doom::d_player::{Armor, PlayerState, Weapon};
 use crate::doom::g_game::gameskill;
+use crate::doom::g_game::{gameepisode, gamemap, playeringame, G_VanillaVersionCode};
+use crate::doom::p_maputl::P_SetThingPosition;
+use crate::doom::p_mobj::{P_MobjThinker, P_RemoveMobj};
 use crate::i_error;
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr;
@@ -81,34 +85,12 @@ pub static mut save_stream: *mut libc::FILE = ptr::null_mut();
 #[no_mangle]
 pub static mut savegamelength: c_int = 0;
 
-/// Non-zero when a read or write error has occurred on `save_stream`.
+/// True when a read or write error has occurred on `save_stream`.
 /// Set to `1` on the first I/O failure; callers check this after
 /// archiving/unarchiving to decide whether to accept the save.
 /// C origin: `savegame_error` in `p_saveg.c`.
 #[no_mangle]
-pub static mut savegame_error: c_int = 0;
-
-// ---------------------------------------------------------------------------
-// External C declarations
-// ---------------------------------------------------------------------------
-
-extern "C" {
-    /// C-side mobj thinker; used for type dispatch when reading/writing the
-    /// thinker chain.
-    fn P_MobjThinker(mobj: *mut c_void);
-    /// Places a map object into the sector and blockmap spatial structures.
-    fn P_SetThingPosition(thing: *mut c_void);
-    /// Removes a mobj from the world without calling its death logic; used
-    /// when clearing the thinker list before loading.
-    fn P_RemoveMobj(th: *mut c_void);
-    /// Returns the vanilla Doom version code (e.g. 109) used in the save
-    /// header version string.
-    fn G_VanillaVersionCode() -> c_int;
-
-    /// Path to the save-game directory (NUL-terminated C string); assigned
-    /// from the command-line or platform default by `g_game.c`.
-    static mut savegamedir: *mut c_char;
-}
+pub static mut savegame_error: bool = false;
 
 // ---------------------------------------------------------------------------
 // Low-level I/O — uses the C FILE * managed by g_game.c.
@@ -123,8 +105,8 @@ use std::os::raw::c_long;
 unsafe fn saveg_read8() -> u8 {
     let mut result: u8 = 0;
     let n = libc::fread(&raw mut result as *mut c_void, 1, 1, save_stream);
-    if n < 1 && savegame_error == 0 {
-        savegame_error = 1;
+    if n < 1 && !savegame_error {
+        savegame_error = true;
     }
     result
 }
@@ -138,8 +120,8 @@ unsafe fn saveg_read8() -> u8 {
 /// C origin: `saveg_write8`.
 unsafe fn saveg_write8(value: u8) {
     let n = libc::fwrite(&value as *const u8 as *const c_void, 1, 1, save_stream);
-    if n < 1 && savegame_error == 0 {
-        savegame_error = 1;
+    if n < 1 && !savegame_error {
+        savegame_error = true;
     }
     savegamelength += 1;
 }
@@ -293,7 +275,7 @@ unsafe fn saveg_write_state_ptr(state: *const State) -> u32 {
 /// out-of-bounds).
 unsafe fn saveg_read_state_ptr(index: u32) -> *mut State {
     if index as usize >= NUMSTATES {
-        savegame_error = 1;
+        savegame_error = true;
         return std::ptr::addr_of_mut!(states[0]);
     }
     std::ptr::addr_of_mut!(states[0]).add(index as usize)
@@ -794,7 +776,7 @@ unsafe fn saveg_read_player_t(pl: *mut PlayerT) {
     // health, armorpoints, armortype
     s.health = saveg_read32() as c_int;
     s.armorpoints = saveg_read32() as c_int;
-    s.armortype = saveg_read32() as c_int;
+    s.armortype = saveg_read_checked(Armor::ALL);
 
     // powers[NUMPOWERS]
     for i in 0..NUMPOWERS {
@@ -950,7 +932,7 @@ unsafe fn saveg_read_ceiling_t(ceil: *mut ceiling_t) {
     s.bottomheight = saveg_read32() as c_int;
     s.topheight = saveg_read32() as c_int;
     s.speed = saveg_read32() as c_int;
-    s.crush = saveg_read32() as c_int;
+    s.crush = saveg_read32() != 0;
     s.direction = saveg_read32() as c_int;
     s.tag = saveg_read32() as c_int;
     s.olddirection = saveg_read32() as c_int;
@@ -1025,7 +1007,7 @@ unsafe fn saveg_read_floormove_t(floor: *mut floormove_t) {
     saveg_read_thinker_t(&mut s.thinker);
     // Older saves hold random numbers here for rising stairs.
     s.r#type = FloorKind::from_index(saveg_read_enum() as usize).unwrap_or(FloorKind::RaiseFloor);
-    s.crush = saveg_read32() as c_int;
+    s.crush = saveg_read32() != 0;
     let sector_idx = saveg_read32();
     s.sector = saveg_read_sector_ptr(sector_idx);
     s.direction = saveg_read32() as c_int;
@@ -1073,7 +1055,7 @@ unsafe fn saveg_read_plat_t(plat: *mut plat_t) {
     s.status = saveg_read_checked(PlatStatus::ALL);
     // Older saves hold random numbers here until the lift stops once.
     s.oldstatus = PlatStatus::from_index(saveg_read_enum() as usize).unwrap_or(PlatStatus::Up);
-    s.crush = saveg_read32() as c_int;
+    s.crush = saveg_read32() != 0;
     s.tag = saveg_read32() as c_int;
     s.r#type = saveg_read_checked(PlatKind::ALL);
 }
@@ -1363,7 +1345,7 @@ pub unsafe extern "C" fn P_WriteSaveGameHeader(description: *const c_char) {
 
 /// Reads and validates the save-game header from `save_stream`.
 ///
-/// Returns `1` (true) on success, `0` (false) if the version string does not
+/// Returns `true` on success, `false` if the version string does not
 /// match `G_VanillaVersionCode()`. On success, `gameskill`, `gameepisode`,
 /// `gamemap`, `playeringame`, and `leveltime` are updated from the stream.
 ///
@@ -1376,7 +1358,7 @@ pub unsafe extern "C" fn P_WriteSaveGameHeader(description: *const c_char) {
 /// `gameepisode`, `gamemap`, `playeringame`, and `leveltime` are overwritten
 /// with values from the stream.
 #[no_mangle]
-pub unsafe extern "C" fn P_ReadSaveGameHeader() -> c_int {
+pub unsafe extern "C" fn P_ReadSaveGameHeader() -> bool {
     // Skip description (SAVESTRINGSIZE bytes)
     for _ in 0..SAVESTRINGSIZE {
         saveg_read8();
@@ -1400,7 +1382,7 @@ pub unsafe extern "C" fn P_ReadSaveGameHeader() -> c_int {
     }
 
     if read_vcheck != expected_padded {
-        return 0; // bad version
+        return false; // bad version
     }
 
     // Read skill, episode, map
@@ -1410,7 +1392,7 @@ pub unsafe extern "C" fn P_ReadSaveGameHeader() -> c_int {
 
     // Read playeringame
     for i in 0..MAXPLAYERS {
-        playeringame[i] = saveg_read8() as c_int;
+        playeringame[i] = saveg_read8() != 0;
     }
 
     // Read leveltime (3 bytes, big-endian)
@@ -1419,12 +1401,12 @@ pub unsafe extern "C" fn P_ReadSaveGameHeader() -> c_int {
     let c = saveg_read8() as u32;
     leveltime = ((a << 16) | (b << 8) | c) as c_int;
 
-    1 // success
+    true
 }
 
 /// Reads the end-of-file marker byte from `save_stream`.
 ///
-/// Returns `1` if the byte equals `SAVEGAME_EOF` (`0x1d`), otherwise `0`.
+/// Returns `true` if the byte equals `SAVEGAME_EOF` (`0x1d`), otherwise `false`.
 /// A mismatch indicates a truncated or corrupt save file.
 /// Called by `g_game.c` after all game state has been unarchived.
 ///
@@ -1434,13 +1416,8 @@ pub unsafe extern "C" fn P_ReadSaveGameHeader() -> c_int {
 /// after the last unarchived byte, i.e. where `P_WriteSaveGameEOF` wrote its
 /// marker. Reading from an invalid or exhausted stream is undefined behaviour.
 #[no_mangle]
-pub unsafe extern "C" fn P_ReadSaveGameEOF() -> c_int {
-    let value = saveg_read8();
-    if value == SAVEGAME_EOF {
-        1
-    } else {
-        0
-    }
+pub unsafe extern "C" fn P_ReadSaveGameEOF() -> bool {
+    saveg_read8() == SAVEGAME_EOF
 }
 
 /// Writes the end-of-file marker byte (`SAVEGAME_EOF` = `0x1d`) to
@@ -1460,17 +1437,6 @@ pub unsafe extern "C" fn P_WriteSaveGameEOF() {
     saveg_write8(SAVEGAME_EOF);
 }
 
-extern "C" {
-    /// Current episode number (1-based); serialized into the save header.
-    static mut gameepisode: c_int;
-    /// Current map number within the episode (1-based); serialized into the
-    /// save header.
-    static mut gamemap: c_int;
-    /// Per-player in-game flags; non-zero means the corresponding player slot
-    /// is active. Array of `MAXPLAYERS` elements.
-    static mut playeringame: [c_int; MAXPLAYERS];
-}
-
 // ---------------------------------------------------------------------------
 // P_ArchivePlayers / P_UnArchivePlayers
 // ---------------------------------------------------------------------------
@@ -1478,7 +1444,7 @@ extern "C" {
 /// Serializes all active players to `save_stream`.
 ///
 /// Iterates over `players[0..MAXPLAYERS]`; skips slots where
-/// `playeringame[i] == 0`. Each active player record is 4-byte aligned
+/// `!playeringame[i]`. Each active player record is 4-byte aligned
 /// (`saveg_write_pad`) then written by `saveg_write_player_t`.
 /// Called by `g_game.c` (`G_DoSaveGame`).
 ///
@@ -1491,7 +1457,7 @@ extern "C" {
 #[no_mangle]
 pub unsafe extern "C" fn P_ArchivePlayers() {
     for i in 0..MAXPLAYERS {
-        if playeringame[i] == 0 {
+        if !playeringame[i] {
             continue;
         }
         saveg_write_pad();
@@ -1517,7 +1483,7 @@ pub unsafe extern "C" fn P_ArchivePlayers() {
 #[no_mangle]
 pub unsafe extern "C" fn P_UnArchivePlayers() {
     for i in 0..MAXPLAYERS {
-        if playeringame[i] == 0 {
+        if !playeringame[i] {
             continue;
         }
         saveg_read_pad();
@@ -1743,7 +1709,7 @@ pub unsafe extern "C" fn P_UnArchiveThinkers() {
         let func = (*currentthinker).function.acp1;
         if let Some(fn_ptr) = func {
             if fn_ptr as usize == P_MobjThinker as *const () as usize {
-                P_RemoveMobj(currentthinker as *mut c_void);
+                P_RemoveMobj(currentthinker.cast());
             } else {
                 Z_Free(currentthinker as *mut c_void);
             }
@@ -1759,7 +1725,7 @@ pub unsafe extern "C" fn P_UnArchiveThinkers() {
     // read saved thinkers
     loop {
         let tclass = saveg_read8();
-        if savegame_error != 0 {
+        if savegame_error {
             i_error!("Bad savegame: file is damaged or cut off");
         }
         match tclass {
@@ -1779,7 +1745,7 @@ pub unsafe extern "C" fn P_UnArchiveThinkers() {
                 (*mo).target = std::ptr::null_mut();
                 (*mo).tracer = std::ptr::null_mut();
 
-                P_SetThingPosition(mobj);
+                P_SetThingPosition(mo);
 
                 // rebuild info from mobjinfo
                 (*mo).info = &mut mobjinfo[(*mo).type_ as usize] as *mut MobjInfo;
@@ -1797,7 +1763,10 @@ pub unsafe extern "C" fn P_UnArchiveThinkers() {
                 // set thinker function
                 let thinker_ptr = &raw mut (*mo).thinker;
                 (*thinker_ptr).function = actionf_t {
-                    acp1: Some(P_MobjThinker),
+                    acp1: Some(core::mem::transmute::<
+                        unsafe extern "C" fn(*mut crate::doom::c_ffi::mobj_t),
+                        unsafe extern "C" fn(*mut c_void),
+                    >(P_MobjThinker)),
                 };
 
                 P_AddThinker(&mut (*thinker_ptr));
@@ -1989,7 +1958,7 @@ pub unsafe extern "C" fn P_ArchiveSpecials() {
 pub unsafe extern "C" fn P_UnArchiveSpecials() {
     loop {
         let tclass = saveg_read8();
-        if savegame_error != 0 {
+        if savegame_error {
             i_error!("Bad savegame: file is damaged or cut off");
         }
         match tclass {
@@ -2166,7 +2135,7 @@ mod tests {
             data.len(),
             c"r+".as_ptr() as *const libc::c_char,
         );
-        savegame_error = 0;
+        savegame_error = false;
         savegamelength = 0;
         f();
         libc::fclose(save_stream);

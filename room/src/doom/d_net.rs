@@ -29,13 +29,24 @@
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
 use crate::doom::d_loop::D_StartNetGame;
+use crate::doom::d_loop::{D_InitNetGame, D_RegisterLoopCallbacks};
 use crate::doom::d_main::startskill;
+use crate::doom::d_main::{
+    advancedemo, autostart, fastparm, nomonsters, respawnparm, startepisode, startloadgame,
+    startmap, D_DoAdvanceDemo, D_ProcessEvents,
+};
 use crate::doom::d_mode::{GameMission, GameMode, GameVersion, Skill};
 use crate::doom::doomstat::{gamemission, gamemode, gameversion};
+use crate::doom::g_game::{
+    deathmatch, demoplayback, demorecording, lowres_turn, netgame, playeringame, timelimit,
+    G_BuildTiccmd, G_CheckDemoStatus, G_Ticker,
+};
+use crate::doom::m_menu::M_Ticker;
+use crate::doom::m_misc::M_StringCopy;
+use crate::doom::r_main::viewangleoffset;
+use crate::doom::w_wad::W_CheckNumForName;
 use std::ffi::c_char;
 use std::os::raw::c_int;
-
-use crate::types::Boolean;
 
 use crate::doom::d_player::{consoleplayer, players, TiccmdT, MAXPLAYERS};
 use crate::doom::m_argv::has_arg;
@@ -166,83 +177,6 @@ pub struct LoopInterfaceT {
 #[no_mangle]
 pub static mut netcmds: *mut TiccmdT = std::ptr::null_mut();
 
-extern "C" {
-    /// Safe bounded string copy. Copies at most `dst_size - 1` bytes from `src`
-    /// to `dst`, always NUL-terminates, and returns non-zero on success.
-    /// From `vendor/doomgeneric/m_misc.c`.
-    fn M_StringCopy(dst: *mut c_char, src: *const c_char, dst_size: usize) -> Boolean;
-    /// Checks whether the current demo recording or playback has finished; stops
-    /// it if so. From `vendor/doomgeneric/g_game.c`.
-    fn G_CheckDemoStatus() -> c_int;
-    /// Advances the game simulation by one tic, processing all player commands.
-    /// From `vendor/doomgeneric/g_game.c`.
-    fn G_Ticker();
-    /// Advances the attract-mode demo loop (title screen, demo playback, etc.).
-    /// From `vendor/doomgeneric/d_main.c`.
-    fn D_DoAdvanceDemo();
-    /// Drains the engine event queue for the current tic, dispatching input
-    /// events to the appropriate subsystem. From `vendor/doomgeneric/d_main.c`.
-    fn D_ProcessEvents();
-    /// Builds the player's tic command for tic `maketic` from the current input
-    /// state. From `vendor/doomgeneric/g_game.c`.
-    fn G_BuildTiccmd(cmd: *mut TiccmdT, maketic: c_int);
-    /// Advances menu animation and input handling by one tic.
-    /// From `vendor/doomgeneric/m_menu.c`.
-    fn M_Ticker();
-    /// Registers the loop interface callback table with the game loop layer so
-    /// that `d_loop.c` can invoke per-tic callbacks. From `vendor/doomgeneric/d_loop.c`.
-    fn D_RegisterLoopCallbacks(i: *mut LoopInterfaceT);
-    /// Initialises the network/demo subsystem and returns non-zero if a network
-    /// game is active. From the C side of `vendor/doomgeneric/d_net.c`.
-    fn D_InitNetGame(connect_data: *mut NetConnectDataT) -> c_int;
-    /// Returns the lump number for the given name, or -1 if not found.
-    /// From `vendor/doomgeneric/w_wad.c`.
-    fn W_CheckNumForName(name: *const c_char) -> c_int;
-
-    /// Deathmatch mode: 0 = cooperative, 1 = deathmatch, 2 = altdeath.
-    /// Defined in `doomstat.h`, set during net-game startup.
-    static mut deathmatch: c_int;
-    /// Starting episode number override (episode-based games only).
-    /// Defined in `doomstat.h`.
-    static mut startepisode: c_int;
-    /// Starting map number override within the episode.
-    /// Defined in `doomstat.h`.
-    static mut startmap: c_int;
-    /// Save-game slot to load at startup; -1 means no load.
-    /// Defined in `doomstat.h`.
-    static mut startloadgame: c_int;
-    /// Non-zero when the player is using low-resolution (8-bit) turning, for
-    /// Vanilla demo compatibility. Defined in `doomstat.h`.
-    static mut lowres_turn: c_int;
-    /// Non-zero when monsters are disabled (`-nomonsters`).
-    /// Defined in `doomstat.h`.
-    static mut nomonsters: c_int;
-    /// Non-zero when fast monsters are enabled (`-fast`).
-    /// Defined in `doomstat.h`.
-    static mut fastparm: c_int;
-    /// Non-zero when monsters respawn after death (`-respawn`).
-    /// Defined in `doomstat.h`.
-    static mut respawnparm: c_int;
-    /// Net-game time limit in minutes; 0 means no limit.
-    /// Defined in `doomstat.h`.
-    static mut timelimit: c_int;
-    /// Player view-angle offset in fixed-point angle units; non-zero in
-    /// three-screen (spy) mode (`-left`/`-right`). Defined in `doomstat.h`.
-    static mut viewangleoffset: c_int;
-    /// Non-zero when the game should start automatically without waiting for a
-    /// title-screen keypress. Defined in `doomstat.h`.
-    static mut autostart: c_int;
-    /// Non-zero when running as a network game. Defined in `doomstat.h`.
-    static mut netgame: c_int;
-    /// Non-zero while a demo is being played back. Defined in `doomstat.h`.
-    static mut demoplayback: c_int;
-    /// Non-zero while a demo is being recorded. Defined in `doomstat.h`.
-    static mut demorecording: c_int;
-    /// Per-slot array indicating which player slots are occupied; non-zero
-    /// means that player is in-game. Defined in `doomstat.h`.
-    static mut playeringame: [c_int; MAXPLAYERS];
-}
-
 /// Notify the game that a player has disconnected.
 ///
 /// Formats a "Player N left the game" message into a static 80-byte buffer,
@@ -277,11 +211,11 @@ unsafe fn PlayerQuitGame(player_idx: usize) {
 
     EXITMSG[7] += player_idx as c_char;
 
-    playeringame[player_idx] = 0;
+    playeringame[player_idx] = false;
     (*std::ptr::addr_of_mut!(players[0]).offset(consoleplayer as isize)).message =
         std::ptr::addr_of_mut!(EXITMSG[0]);
 
-    if demorecording != 0 {
+    if demorecording {
         G_CheckDemoStatus();
     }
 }
@@ -305,20 +239,14 @@ unsafe fn PlayerQuitGame(player_idx: usize) {
 /// `c_int` values. All global game state must be consistently initialised.
 unsafe extern "C" fn RunTic(cmds: *mut TiccmdT, ingame: *mut c_int) {
     for i in 0..MAXPLAYERS {
-        if demoplayback == 0 && playeringame[i] != 0 && *ingame.add(i) == 0 {
+        if !demoplayback && playeringame[i] && *ingame.add(i) == 0 {
             PlayerQuitGame(i);
         }
     }
 
     netcmds = cmds;
 
-    extern "C" {
-        /// Flag set by the attract-mode sequencer when the demo loop should
-        /// advance to the next entry (next demo, intermission screen, etc.).
-        /// Defined in `d_main.c`; consumed here to call `D_DoAdvanceDemo`.
-        static mut advancedemo: c_int;
-    }
-    if advancedemo != 0 {
+    if advancedemo {
         D_DoAdvanceDemo();
     }
 
@@ -348,19 +276,15 @@ unsafe fn LoadGameSettings(settings: *mut NetGameSettingsT) {
     startmap = (*settings).map;
     startskill = (*settings).skill;
     startloadgame = (*settings).loadgame;
-    lowres_turn = (*settings).lowres_turn;
-    nomonsters = (*settings).nomonsters;
-    fastparm = (*settings).fast_monsters;
-    respawnparm = (*settings).respawn_monsters;
+    lowres_turn = (*settings).lowres_turn != 0;
+    nomonsters = (*settings).nomonsters != 0;
+    fastparm = (*settings).fast_monsters != 0;
+    respawnparm = (*settings).respawn_monsters != 0;
     timelimit = (*settings).timelimit;
     consoleplayer = (*settings).consoleplayer;
 
     for i in 0..MAXPLAYERS {
-        playeringame[i] = if i < (*settings).num_players as usize {
-            1
-        } else {
-            0
-        };
+        playeringame[i] = i < (*settings).num_players as usize;
     }
 }
 
@@ -385,9 +309,9 @@ unsafe fn SaveGameSettings(settings: *mut NetGameSettingsT) {
     (*settings).skill = startskill;
     (*settings).loadgame = startloadgame;
     (*settings).gameversion = gameversion;
-    (*settings).nomonsters = nomonsters;
-    (*settings).fast_monsters = fastparm;
-    (*settings).respawn_monsters = respawnparm;
+    (*settings).nomonsters = nomonsters.into();
+    (*settings).fast_monsters = fastparm.into();
+    (*settings).respawn_monsters = respawnparm.into();
     (*settings).timelimit = timelimit;
     (*settings).lowres_turn = if has_arg("-record") && !has_arg("-longtics") {
         1
@@ -482,7 +406,7 @@ pub extern "C" fn D_ConnectNetGame() {
         netgame = D_InitNetGame(&mut connect_data);
 
         if has_arg("-solo-net") {
-            netgame = 1;
+            netgame = true;
         }
     }
 }
@@ -504,8 +428,8 @@ pub extern "C" fn D_ConnectNetGame() {
 #[no_mangle]
 pub extern "C" fn D_CheckNetGame() {
     unsafe {
-        if netgame != 0 {
-            autostart = 1;
+        if netgame {
+            autostart = true;
         }
 
         D_RegisterLoopCallbacks(&raw mut DOOM_LOOP_INTERFACE);

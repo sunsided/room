@@ -8,7 +8,7 @@
 //! - [`doom`] - Rust ports of the files in `vendor/doomgeneric/`, one per `.c`
 //!   file.
 //! - [`types`] - cross-cutting FFI-safe type aliases (currently just the
-//!   tri-state [`types::Boolean`] mirroring Doom's `unsigned int boolean`).
+//!   tri-state [`types::bool`] mirroring Doom's `unsigned int boolean`).
 //!
 //! The binary front-ends (the GPU/winit player in `src/main.rs`, the
 //! struct-size dumper in `src/bin/struct_sizes.rs`) and the test harness in

@@ -6,6 +6,8 @@
 
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
 
+pub use crate::doom::p_enemy::{xspeed, yspeed};
+pub use crate::doom::r_draw::R_InitBuffer;
 use std::ffi::{c_int, c_short, c_uint, c_ushort, c_void};
 
 use super::d_player::PlayerT;
@@ -209,16 +211,6 @@ pub struct mobj_t {
     pub lastlook: c_int,
     pub spawnpoint: mapthing_t,
     pub tracer: *mut mobj_t,
-}
-
-// ---------------------------------------------------------------------------
-// r_draw.c
-// ---------------------------------------------------------------------------
-
-extern "C" {
-    /// Initialise the view-window buffer for the given dimensions
-    /// (`R_InitBuffer` in `r_draw.c`).
-    pub fn R_InitBuffer(width: c_int, height: c_int);
 }
 
 // ---------------------------------------------------------------------------
@@ -514,19 +506,6 @@ pub const SAVEGAME_EOF: u8 = 0x1d;
 /// Length of the version string embedded in save-game headers
 /// (VERSIONSIZE in p_saveg.c = 16).
 pub const VERSIONSIZE: usize = 16;
-
-// ---------------------------------------------------------------------------
-// p_enemy.c — monster movement tables
-// ---------------------------------------------------------------------------
-
-extern "C" {
-    /// Per-direction X velocity multipliers for 8-directional monster movement.
-    /// Values: {FRACUNIT, 47000, 0, -47000, -FRACUNIT, -47000, 0, 47000}.
-    pub static mut xspeed: [c_int; 8];
-    /// Per-direction Y velocity multipliers for 8-directional monster movement.
-    /// Values: {0, 47000, FRACUNIT, 47000, 0, -47000, -FRACUNIT, -47000}.
-    pub static mut yspeed: [c_int; 8];
-}
 
 // ---------------------------------------------------------------------------
 // Re-exports of ported globals so C tests and remaining FFI consumers can

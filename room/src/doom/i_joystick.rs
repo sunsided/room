@@ -12,6 +12,7 @@
 
 #![allow(non_upper_case_globals, non_snake_case)]
 
+use crate::doom::m_config::M_BindVariable;
 use std::ffi::{c_char, c_int, c_void};
 
 /// Number of virtual joystick buttons exposed to the config system. Must
@@ -41,13 +42,6 @@ static mut joystick_strafe_invert: c_int = 0;
 /// `joystick_physical_button0` .. `joystick_physical_button9`. Default is
 /// the identity mapping.
 static mut joystick_physical_buttons: [c_int; NUM_VIRTUAL_BUTTONS] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
-
-extern "C" {
-    /// Bind a config variable name to its backing storage. Defined in
-    /// `m_config.c`; called below to expose the joystick statics to the
-    /// `default.cfg` parser.
-    fn M_BindVariable(name: *mut c_char, variable: *mut c_void);
-}
 
 use crate::c_write;
 

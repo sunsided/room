@@ -6,7 +6,12 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
-use std::ffi::{c_char, c_int, c_void};
+use crate::doom::i_video::I_VideoBuffer;
+use crate::doom::r_data::colormaps;
+use crate::doom::r_main::centery;
+use crate::doom::w_wad::W_CacheLumpName;
+use crate::doom::z_zone::{Z_Free, Z_Malloc};
+use std::ffi::{c_int, c_void};
 use std::ptr;
 
 use crate::doom::c_ffi::{FUZZOFF, FUZZTABLE, SBARHEIGHT};
@@ -24,28 +29,6 @@ use crate::doom::v_video::{patch_t, V_DrawPatch, V_MarkRect, V_RestoreBuffer, V_
 const MAXWIDTH: usize = 1120;
 /// Maximum framebuffer height supported by the lookup tables.
 const MAXHEIGHT: usize = 832;
-
-// ---------------------------------------------------------------------------
-// External symbols
-// ---------------------------------------------------------------------------
-
-extern "C" {
-    /// Prints a formatted error message and terminates the program.
-    fn I_Error(format: *const c_char, ...);
-    /// Returns a pointer to the cached lump with the given name, using the given zone tag.
-    fn W_CacheLumpName(name: *const c_char, tag: c_int) -> *mut c_void;
-    /// Allocates `size` bytes from the zone heap with the given tag; returns a pointer to the block.
-    fn Z_Malloc(size: c_int, tag: c_int, user: *mut c_void) -> *mut c_void;
-    /// Frees a block previously allocated from the zone heap.
-    fn Z_Free(ptr: *mut c_void);
-
-    /// Raw linear framebuffer written to the display; `screens[0]` in C terms.
-    static mut I_VideoBuffer: *mut u8;
-    /// Flat array of all 32 light-level colormaps (32 * 256 bytes); index 0 is fullbright.
-    static mut colormaps: *mut u8;
-    /// Screen-space Y coordinate of the view center, used to compute texture fractions.
-    static mut centery: c_int;
-}
 
 // ---------------------------------------------------------------------------
 // View-buffer globals

@@ -5,7 +5,7 @@
 
 #![allow(non_snake_case)]
 
-use std::ffi::{c_int, c_short, c_uint};
+use std::ffi::{c_int, c_short};
 use std::sync::Mutex;
 
 use crate::doom::c_ffi;
@@ -838,7 +838,7 @@ fn line_opening_negative_range() {
 /// fractions it was invoked with, in invocation order.
 static TRAVERSED_FRACS: Mutex<Vec<c_int>> = Mutex::new(Vec::new());
 
-/// Test callback: records the intercept fraction and returns 1 to ask
+/// Test callback: records the intercept fraction and returns `true` to ask
 /// `P_TraverseIntercepts` to continue iterating.
 ///
 /// # Safety
@@ -846,12 +846,12 @@ static TRAVERSED_FRACS: Mutex<Vec<c_int>> = Mutex::new(Vec::new());
 /// `intr` must be a valid, non-null, properly aligned pointer to an
 /// `intercept_t` whose `frac` field is initialised. Only called from
 /// within `P_TraverseIntercepts`, which satisfies these requirements.
-unsafe extern "C" fn record_and_continue(intr: *mut c_ffi::intercept_t) -> c_uint {
+unsafe extern "C" fn record_and_continue(intr: *mut c_ffi::intercept_t) -> bool {
     TRAVERSED_FRACS.lock().unwrap().push((*intr).frac);
-    1 // continue
+    true // continue
 }
 
-/// Test callback: records the intercept fraction and returns 0 to make
+/// Test callback: records the intercept fraction and returns `false` to make
 /// `P_TraverseIntercepts` stop after this single intercept.
 ///
 /// # Safety
@@ -859,9 +859,9 @@ unsafe extern "C" fn record_and_continue(intr: *mut c_ffi::intercept_t) -> c_uin
 /// `intr` must be a valid, non-null, properly aligned pointer to an
 /// `intercept_t` whose `frac` field is initialised. Only called from
 /// within `P_TraverseIntercepts`, which satisfies these requirements.
-unsafe extern "C" fn record_and_stop(intr: *mut c_ffi::intercept_t) -> c_uint {
+unsafe extern "C" fn record_and_stop(intr: *mut c_ffi::intercept_t) -> bool {
     TRAVERSED_FRACS.lock().unwrap().push((*intr).frac);
-    0 // stop
+    false // stop
 }
 
 /// Empty intercept list → traversal returns `true` immediately without
@@ -873,7 +873,7 @@ fn traverse_intercepts_empty() {
         TRAVERSED_FRACS.lock().unwrap().clear();
         p_maputl::intercept_p = p_maputl::intercepts.as_mut_ptr();
         let result = p_maputl::P_TraverseIntercepts(Some(record_and_continue), FRACUNIT);
-        assert_eq!(result, 1); // true = all traversed
+        assert!(result); // true = all traversed
         assert!(TRAVERSED_FRACS.lock().unwrap().is_empty());
     }
 }
@@ -892,7 +892,7 @@ fn traverse_intercepts_single() {
         p_maputl::intercept_p = p_maputl::intercepts.as_mut_ptr().add(1);
 
         let result = p_maputl::P_TraverseIntercepts(Some(record_and_continue), FRACUNIT);
-        assert_eq!(result, 1);
+        assert!(result);
         let fracs = TRAVERSED_FRACS.lock().unwrap();
         assert_eq!(fracs.len(), 1);
         assert_eq!(fracs[0], FRACUNIT / 2);
@@ -927,7 +927,7 @@ fn traverse_intercepts_sorted_order() {
         p_maputl::intercept_p = p_maputl::intercepts.as_mut_ptr().add(3);
 
         let result = p_maputl::P_TraverseIntercepts(Some(record_and_continue), FRACUNIT);
-        assert_eq!(result, 1);
+        assert!(result);
         let fracs = TRAVERSED_FRACS.lock().unwrap();
         assert_eq!(fracs.len(), 3);
         assert_eq!(fracs[0], FRACUNIT / 4);
@@ -958,7 +958,7 @@ fn traverse_intercepts_respects_maxfrac() {
 
         // maxfrac = FRACUNIT/2 → only the first intercept (FRACUNIT/4) is in range.
         let result = p_maputl::P_TraverseIntercepts(Some(record_and_continue), FRACUNIT / 2);
-        assert_eq!(result, 1);
+        assert!(result);
         let fracs = TRAVERSED_FRACS.lock().unwrap();
         assert_eq!(fracs.len(), 1);
         assert_eq!(fracs[0], FRACUNIT / 4);
@@ -986,7 +986,7 @@ fn traverse_intercepts_stop_early() {
         p_maputl::intercept_p = p_maputl::intercepts.as_mut_ptr().add(2);
 
         let result = p_maputl::P_TraverseIntercepts(Some(record_and_stop), FRACUNIT);
-        assert_eq!(result, 0); // false = stopped early
+        assert!(!result); // false = stopped early
         let fracs = TRAVERSED_FRACS.lock().unwrap();
         assert_eq!(fracs.len(), 1);
         assert_eq!(fracs[0], FRACUNIT / 4);

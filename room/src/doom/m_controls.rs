@@ -13,6 +13,7 @@
 
 #![allow(non_upper_case_globals, non_snake_case)]
 
+use crate::doom::m_config::M_BindVariable;
 use std::ffi::{c_char, c_int, c_void};
 use std::os::raw::c_uint;
 
@@ -410,12 +411,6 @@ pub static mut joybmenu: c_int = -1;
 #[no_mangle]
 pub static mut dclick_use: c_int = 1;
 
-extern "C" {
-    /// `m_config` callback that registers a named variable against a
-    /// memory location. Wired through the `M_Bind*` functions below.
-    fn M_BindVariable(name: *mut c_char, variable: *mut c_void);
-}
-
 use crate::c_write;
 
 //
@@ -431,221 +426,215 @@ use crate::c_write;
 /// updates the live binding.
 #[no_mangle]
 pub extern "C" fn M_BindBaseControls() {
-    unsafe {
-        M_BindVariable(
-            cstr(b"key_right\0"),
-            &raw mut key_right as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_left\0"),
-            &raw mut key_left as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_up\0"),
-            &raw mut key_up as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_down\0"),
-            &raw mut key_down as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_strafeleft\0"),
-            &raw mut key_strafeleft as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_straferight\0"),
-            &raw mut key_straferight as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_fire\0"),
-            &raw mut key_fire as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_use\0"),
-            &raw mut key_use as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_strafe\0"),
-            &raw mut key_strafe as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_speed\0"),
-            &raw mut key_speed as *mut c_int as *mut c_void,
-        );
+    M_BindVariable(
+        cstr(b"key_right\0"),
+        &raw mut key_right as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_left\0"),
+        &raw mut key_left as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_up\0"),
+        &raw mut key_up as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_down\0"),
+        &raw mut key_down as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_strafeleft\0"),
+        &raw mut key_strafeleft as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_straferight\0"),
+        &raw mut key_straferight as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_fire\0"),
+        &raw mut key_fire as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_use\0"),
+        &raw mut key_use as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_strafe\0"),
+        &raw mut key_strafe as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_speed\0"),
+        &raw mut key_speed as *mut c_int as *mut c_void,
+    );
 
-        M_BindVariable(
-            cstr(b"mouseb_fire\0"),
-            &raw mut mousebfire as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"mouseb_strafe\0"),
-            &raw mut mousebstrafe as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"mouseb_forward\0"),
-            &raw mut mousebforward as *mut c_int as *mut c_void,
-        );
+    M_BindVariable(
+        cstr(b"mouseb_fire\0"),
+        &raw mut mousebfire as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"mouseb_strafe\0"),
+        &raw mut mousebstrafe as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"mouseb_forward\0"),
+        &raw mut mousebforward as *mut c_int as *mut c_void,
+    );
 
-        M_BindVariable(
-            cstr(b"joyb_fire\0"),
-            &raw mut joybfire as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"joyb_strafe\0"),
-            &raw mut joybstrafe as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"joyb_use\0"),
-            &raw mut joybuse as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"joyb_speed\0"),
-            &raw mut joybspeed as *mut c_int as *mut c_void,
-        );
+    M_BindVariable(
+        cstr(b"joyb_fire\0"),
+        &raw mut joybfire as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"joyb_strafe\0"),
+        &raw mut joybstrafe as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"joyb_use\0"),
+        &raw mut joybuse as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"joyb_speed\0"),
+        &raw mut joybspeed as *mut c_int as *mut c_void,
+    );
 
-        M_BindVariable(
-            cstr(b"joyb_menu_activate\0"),
-            &raw mut joybmenu as *mut c_int as *mut c_void,
-        );
+    M_BindVariable(
+        cstr(b"joyb_menu_activate\0"),
+        &raw mut joybmenu as *mut c_int as *mut c_void,
+    );
 
-        // Extra controls that are not in the Vanilla versions:
+    // Extra controls that are not in the Vanilla versions:
 
-        M_BindVariable(
-            cstr(b"joyb_strafeleft\0"),
-            &raw mut joybstrafeleft as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"joyb_straferight\0"),
-            &raw mut joybstraferight as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"mouseb_strafeleft\0"),
-            &raw mut mousebstrafeleft as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"mouseb_straferight\0"),
-            &raw mut mousebstraferight as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"mouseb_use\0"),
-            &raw mut mousebuse as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"mouseb_backward\0"),
-            &raw mut mousebbackward as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"dclick_use\0"),
-            &raw mut dclick_use as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_pause\0"),
-            &raw mut key_pause as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_message_refresh\0"),
-            &raw mut key_message_refresh as *mut c_int as *mut c_void,
-        );
-    }
+    M_BindVariable(
+        cstr(b"joyb_strafeleft\0"),
+        &raw mut joybstrafeleft as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"joyb_straferight\0"),
+        &raw mut joybstraferight as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"mouseb_strafeleft\0"),
+        &raw mut mousebstrafeleft as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"mouseb_straferight\0"),
+        &raw mut mousebstraferight as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"mouseb_use\0"),
+        &raw mut mousebuse as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"mouseb_backward\0"),
+        &raw mut mousebbackward as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"dclick_use\0"),
+        &raw mut dclick_use as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_pause\0"),
+        &raw mut key_pause as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_message_refresh\0"),
+        &raw mut key_message_refresh as *mut c_int as *mut c_void,
+    );
 }
 
 /// Register the Heretic-specific keyboard bindings (fly / look / inventory
 /// keys).
 #[no_mangle]
 pub extern "C" fn M_BindHereticControls() {
-    unsafe {
-        M_BindVariable(
-            cstr(b"key_flyup\0"),
-            &raw mut key_flyup as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_flydown\0"),
-            &raw mut key_flydown as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_flycenter\0"),
-            &raw mut key_flycenter as *mut c_int as *mut c_void,
-        );
+    M_BindVariable(
+        cstr(b"key_flyup\0"),
+        &raw mut key_flyup as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_flydown\0"),
+        &raw mut key_flydown as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_flycenter\0"),
+        &raw mut key_flycenter as *mut c_int as *mut c_void,
+    );
 
-        M_BindVariable(
-            cstr(b"key_lookup\0"),
-            &raw mut key_lookup as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_lookdown\0"),
-            &raw mut key_lookdown as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_lookcenter\0"),
-            &raw mut key_lookcenter as *mut c_int as *mut c_void,
-        );
+    M_BindVariable(
+        cstr(b"key_lookup\0"),
+        &raw mut key_lookup as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_lookdown\0"),
+        &raw mut key_lookdown as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_lookcenter\0"),
+        &raw mut key_lookcenter as *mut c_int as *mut c_void,
+    );
 
-        M_BindVariable(
-            cstr(b"key_invleft\0"),
-            &raw mut key_invleft as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_invright\0"),
-            &raw mut key_invright as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_useartifact\0"),
-            &raw mut key_useartifact as *mut c_int as *mut c_void,
-        );
-    }
+    M_BindVariable(
+        cstr(b"key_invleft\0"),
+        &raw mut key_invleft as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_invright\0"),
+        &raw mut key_invright as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_useartifact\0"),
+        &raw mut key_useartifact as *mut c_int as *mut c_void,
+    );
 }
 
 /// Register the Hexen-specific bindings: jump on key / mouse / joystick
 /// plus the eight artifact hotkeys.
 #[no_mangle]
 pub extern "C" fn M_BindHexenControls() {
-    unsafe {
-        M_BindVariable(
-            cstr(b"key_jump\0"),
-            &raw mut key_jump as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"mouseb_jump\0"),
-            &raw mut mousebjump as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"joyb_jump\0"),
-            &raw mut joybjump as *mut c_int as *mut c_void,
-        );
+    M_BindVariable(
+        cstr(b"key_jump\0"),
+        &raw mut key_jump as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"mouseb_jump\0"),
+        &raw mut mousebjump as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"joyb_jump\0"),
+        &raw mut joybjump as *mut c_int as *mut c_void,
+    );
 
-        M_BindVariable(
-            cstr(b"key_arti_all\0"),
-            &raw mut key_arti_all as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_arti_health\0"),
-            &raw mut key_arti_health as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_arti_poisonbag\0"),
-            &raw mut key_arti_poisonbag as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_arti_blastradius\0"),
-            &raw mut key_arti_blastradius as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_arti_teleport\0"),
-            &raw mut key_arti_teleport as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_arti_teleportother\0"),
-            &raw mut key_arti_teleportother as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_arti_egg\0"),
-            &raw mut key_arti_egg as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_arti_invulnerability\0"),
-            &raw mut key_arti_invulnerability as *mut c_int as *mut c_void,
-        );
-    }
+    M_BindVariable(
+        cstr(b"key_arti_all\0"),
+        &raw mut key_arti_all as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_arti_health\0"),
+        &raw mut key_arti_health as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_arti_poisonbag\0"),
+        &raw mut key_arti_poisonbag as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_arti_blastradius\0"),
+        &raw mut key_arti_blastradius as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_arti_teleport\0"),
+        &raw mut key_arti_teleport as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_arti_teleportother\0"),
+        &raw mut key_arti_teleportother as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_arti_egg\0"),
+        &raw mut key_arti_egg as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_arti_invulnerability\0"),
+        &raw mut key_arti_invulnerability as *mut c_int as *mut c_void,
+    );
 }
 
 /// Register the Strife-specific bindings.
@@ -744,122 +733,118 @@ pub extern "C" fn M_BindStrifeControls() {
 /// joystick prev/next bindings.
 #[no_mangle]
 pub extern "C" fn M_BindWeaponControls() {
-    unsafe {
-        M_BindVariable(
-            cstr(b"key_weapon1\0"),
-            &raw mut key_weapon1 as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_weapon2\0"),
-            &raw mut key_weapon2 as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_weapon3\0"),
-            &raw mut key_weapon3 as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_weapon4\0"),
-            &raw mut key_weapon4 as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_weapon5\0"),
-            &raw mut key_weapon5 as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_weapon6\0"),
-            &raw mut key_weapon6 as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_weapon7\0"),
-            &raw mut key_weapon7 as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_weapon8\0"),
-            &raw mut key_weapon8 as *mut c_int as *mut c_void,
-        );
+    M_BindVariable(
+        cstr(b"key_weapon1\0"),
+        &raw mut key_weapon1 as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_weapon2\0"),
+        &raw mut key_weapon2 as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_weapon3\0"),
+        &raw mut key_weapon3 as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_weapon4\0"),
+        &raw mut key_weapon4 as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_weapon5\0"),
+        &raw mut key_weapon5 as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_weapon6\0"),
+        &raw mut key_weapon6 as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_weapon7\0"),
+        &raw mut key_weapon7 as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_weapon8\0"),
+        &raw mut key_weapon8 as *mut c_int as *mut c_void,
+    );
 
-        M_BindVariable(
-            cstr(b"key_prevweapon\0"),
-            &raw mut key_prevweapon as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_nextweapon\0"),
-            &raw mut key_nextweapon as *mut c_int as *mut c_void,
-        );
+    M_BindVariable(
+        cstr(b"key_prevweapon\0"),
+        &raw mut key_prevweapon as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_nextweapon\0"),
+        &raw mut key_nextweapon as *mut c_int as *mut c_void,
+    );
 
-        M_BindVariable(
-            cstr(b"joyb_prevweapon\0"),
-            &raw mut joybprevweapon as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"joyb_nextweapon\0"),
-            &raw mut joybnextweapon as *mut c_int as *mut c_void,
-        );
+    M_BindVariable(
+        cstr(b"joyb_prevweapon\0"),
+        &raw mut joybprevweapon as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"joyb_nextweapon\0"),
+        &raw mut joybnextweapon as *mut c_int as *mut c_void,
+    );
 
-        M_BindVariable(
-            cstr(b"mouseb_prevweapon\0"),
-            &raw mut mousebprevweapon as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"mouseb_nextweapon\0"),
-            &raw mut mousebnextweapon as *mut c_int as *mut c_void,
-        );
-    }
+    M_BindVariable(
+        cstr(b"mouseb_prevweapon\0"),
+        &raw mut mousebprevweapon as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"mouseb_nextweapon\0"),
+        &raw mut mousebnextweapon as *mut c_int as *mut c_void,
+    );
 }
 
 /// Register the automap movement / zoom / overlay bindings.
 #[no_mangle]
 pub extern "C" fn M_BindMapControls() {
-    unsafe {
-        M_BindVariable(
-            cstr(b"key_map_north\0"),
-            &raw mut key_map_north as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_map_south\0"),
-            &raw mut key_map_south as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_map_east\0"),
-            &raw mut key_map_east as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_map_west\0"),
-            &raw mut key_map_west as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_map_zoomin\0"),
-            &raw mut key_map_zoomin as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_map_zoomout\0"),
-            &raw mut key_map_zoomout as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_map_toggle\0"),
-            &raw mut key_map_toggle as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_map_maxzoom\0"),
-            &raw mut key_map_maxzoom as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_map_follow\0"),
-            &raw mut key_map_follow as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_map_grid\0"),
-            &raw mut key_map_grid as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_map_mark\0"),
-            &raw mut key_map_mark as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_map_clearmark\0"),
-            &raw mut key_map_clearmark as *mut c_int as *mut c_void,
-        );
-    }
+    M_BindVariable(
+        cstr(b"key_map_north\0"),
+        &raw mut key_map_north as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_map_south\0"),
+        &raw mut key_map_south as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_map_east\0"),
+        &raw mut key_map_east as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_map_west\0"),
+        &raw mut key_map_west as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_map_zoomin\0"),
+        &raw mut key_map_zoomin as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_map_zoomout\0"),
+        &raw mut key_map_zoomout as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_map_toggle\0"),
+        &raw mut key_map_toggle as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_map_maxzoom\0"),
+        &raw mut key_map_maxzoom as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_map_follow\0"),
+        &raw mut key_map_follow as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_map_grid\0"),
+        &raw mut key_map_grid as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_map_mark\0"),
+        &raw mut key_map_mark as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_map_clearmark\0"),
+        &raw mut key_map_clearmark as *mut c_int as *mut c_void,
+    );
 }
 
 /// Register the in-game menu navigation keys plus the F1..F12 function
@@ -868,110 +853,108 @@ pub extern "C" fn M_BindMapControls() {
 /// size and screenshot bindings.
 #[no_mangle]
 pub extern "C" fn M_BindMenuControls() {
-    unsafe {
-        M_BindVariable(
-            cstr(b"key_menu_activate\0"),
-            &raw mut key_menu_activate as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_menu_up\0"),
-            &raw mut key_menu_up as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_menu_down\0"),
-            &raw mut key_menu_down as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_menu_left\0"),
-            &raw mut key_menu_left as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_menu_right\0"),
-            &raw mut key_menu_right as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_menu_back\0"),
-            &raw mut key_menu_back as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_menu_forward\0"),
-            &raw mut key_menu_forward as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_menu_confirm\0"),
-            &raw mut key_menu_confirm as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_menu_abort\0"),
-            &raw mut key_menu_abort as *mut c_int as *mut c_void,
-        );
+    M_BindVariable(
+        cstr(b"key_menu_activate\0"),
+        &raw mut key_menu_activate as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_menu_up\0"),
+        &raw mut key_menu_up as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_menu_down\0"),
+        &raw mut key_menu_down as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_menu_left\0"),
+        &raw mut key_menu_left as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_menu_right\0"),
+        &raw mut key_menu_right as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_menu_back\0"),
+        &raw mut key_menu_back as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_menu_forward\0"),
+        &raw mut key_menu_forward as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_menu_confirm\0"),
+        &raw mut key_menu_confirm as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_menu_abort\0"),
+        &raw mut key_menu_abort as *mut c_int as *mut c_void,
+    );
 
-        M_BindVariable(
-            cstr(b"key_menu_help\0"),
-            &raw mut key_menu_help as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_menu_save\0"),
-            &raw mut key_menu_save as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_menu_load\0"),
-            &raw mut key_menu_load as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_menu_volume\0"),
-            &raw mut key_menu_volume as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_menu_detail\0"),
-            &raw mut key_menu_detail as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_menu_qsave\0"),
-            &raw mut key_menu_qsave as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_menu_endgame\0"),
-            &raw mut key_menu_endgame as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_menu_messages\0"),
-            &raw mut key_menu_messages as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_menu_qload\0"),
-            &raw mut key_menu_qload as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_menu_quit\0"),
-            &raw mut key_menu_quit as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_menu_gamma\0"),
-            &raw mut key_menu_gamma as *mut c_int as *mut c_void,
-        );
+    M_BindVariable(
+        cstr(b"key_menu_help\0"),
+        &raw mut key_menu_help as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_menu_save\0"),
+        &raw mut key_menu_save as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_menu_load\0"),
+        &raw mut key_menu_load as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_menu_volume\0"),
+        &raw mut key_menu_volume as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_menu_detail\0"),
+        &raw mut key_menu_detail as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_menu_qsave\0"),
+        &raw mut key_menu_qsave as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_menu_endgame\0"),
+        &raw mut key_menu_endgame as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_menu_messages\0"),
+        &raw mut key_menu_messages as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_menu_qload\0"),
+        &raw mut key_menu_qload as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_menu_quit\0"),
+        &raw mut key_menu_quit as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_menu_gamma\0"),
+        &raw mut key_menu_gamma as *mut c_int as *mut c_void,
+    );
 
-        M_BindVariable(
-            cstr(b"key_menu_incscreen\0"),
-            &raw mut key_menu_incscreen as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_menu_decscreen\0"),
-            &raw mut key_menu_decscreen as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_menu_screenshot\0"),
-            &raw mut key_menu_screenshot as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_demo_quit\0"),
-            &raw mut key_demo_quit as *mut c_int as *mut c_void,
-        );
-        M_BindVariable(
-            cstr(b"key_spy\0"),
-            &raw mut key_spy as *mut c_int as *mut c_void,
-        );
-    }
+    M_BindVariable(
+        cstr(b"key_menu_incscreen\0"),
+        &raw mut key_menu_incscreen as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_menu_decscreen\0"),
+        &raw mut key_menu_decscreen as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_menu_screenshot\0"),
+        &raw mut key_menu_screenshot as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_demo_quit\0"),
+        &raw mut key_demo_quit as *mut c_int as *mut c_void,
+    );
+    M_BindVariable(
+        cstr(b"key_spy\0"),
+        &raw mut key_spy as *mut c_int as *mut c_void,
+    );
 }
 
 /// Register multiplayer chat bindings: the broadcast `key_multi_msg`

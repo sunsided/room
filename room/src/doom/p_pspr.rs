@@ -155,7 +155,7 @@ pub unsafe extern "C" fn P_BringUpWeapon(player: *mut PlayerT) {
     P_SetPsprite(player, 0, newstate);
 }
 
-/// Return `1` if the player has enough ammo to fire the ready weapon, `0`
+/// Return `true` if the player has enough ammo to fire the ready weapon, `false`
 /// otherwise.  When out of ammo, selects the next best weapon and begins
 /// lowering the current one.
 ///
@@ -163,7 +163,7 @@ pub unsafe extern "C" fn P_BringUpWeapon(player: *mut PlayerT) {
 ///
 /// `player` must be a valid, non-null pointer to an initialised `PlayerT`.
 #[no_mangle]
-pub unsafe extern "C" fn P_CheckAmmo(player: *mut PlayerT) -> c_int {
+pub unsafe extern "C" fn P_CheckAmmo(player: *mut PlayerT) -> bool {
     let ammo = weaponinfo[(*player).readyweapon as usize].ammo;
 
     let count: c_int;
@@ -176,7 +176,7 @@ pub unsafe extern "C" fn P_CheckAmmo(player: *mut PlayerT) -> c_int {
     }
 
     if ammo.is_none_or(|ammo| (*player).ammo[ammo as usize] >= count) {
-        return 1;
+        return true;
     }
 
     // Out of ammo, pick a weapon to change to.
@@ -227,7 +227,7 @@ pub unsafe extern "C" fn P_CheckAmmo(player: *mut PlayerT) -> c_int {
         weaponinfo[(*player).readyweapon as usize].downstate,
     );
 
-    0
+    false
 }
 
 /// Check ammo and, if sufficient, put the player mobj into the attack state
@@ -240,7 +240,7 @@ pub unsafe extern "C" fn P_CheckAmmo(player: *mut PlayerT) -> c_int {
 /// whose `mo` field points to a valid `mobj_t`.
 #[no_mangle]
 pub unsafe extern "C" fn P_FireWeapon(player: *mut PlayerT) {
-    if P_CheckAmmo(player) == 0 {
+    if !P_CheckAmmo(player) {
         return;
     }
 

@@ -9,8 +9,6 @@
 
 use std::ffi::{c_char, c_int, CStr};
 
-use crate::types::Boolean;
-
 /// Reads `text` as a hexadecimal (`0x`), octal (leading `0`) or decimal
 /// number. Corresponds to `M_StrToInt` in `m_misc.c`.
 pub fn str_to_int(text: &CStr) -> Option<c_int> {
@@ -51,16 +49,16 @@ pub fn extract_file_base(path: &CStr) -> [c_char; 8] {
 /// Returns `TRUE` if the entire source string fit, `FALSE` if it was
 /// truncated (or if `dest_size == 0`). Mirrors OpenBSD `strlcpy` semantics.
 #[no_mangle]
-pub extern "C" fn M_StringCopy(dest: *mut c_char, src: *const c_char, dest_size: usize) -> Boolean {
+pub extern "C" fn M_StringCopy(dest: *mut c_char, src: *const c_char, dest_size: usize) -> bool {
     unsafe {
         if dest_size >= 1 {
             *dest.add(dest_size - 1) = 0;
             libc::strncpy(dest, src, dest_size - 1);
         } else {
-            return Boolean::FALSE;
+            return false;
         }
         let len = libc::strlen(dest);
-        Boolean::from(*src.add(len) == 0)
+        *src.add(len) == 0
     }
 }
 
@@ -147,7 +145,7 @@ mod tests {
         let src = CString::new("Hello").unwrap();
         let mut dest: Vec<c_char> = vec![0; 10];
         let result = M_StringCopy(dest.as_mut_ptr(), src.as_ptr(), dest.len());
-        assert_eq!(result, Boolean::TRUE);
+        assert!(result);
         let cstr = unsafe { CStr::from_ptr(dest.as_ptr()) };
         assert_eq!(cstr.to_str().unwrap(), "Hello");
     }
@@ -159,7 +157,7 @@ mod tests {
         let src = CString::new("Hello, World!").unwrap();
         let mut dest: Vec<c_char> = vec![0; 6];
         let result = M_StringCopy(dest.as_mut_ptr(), src.as_ptr(), dest.len());
-        assert_eq!(result, Boolean::FALSE);
+        assert!(!result);
         let cstr = unsafe { CStr::from_ptr(dest.as_ptr()) };
         assert_eq!(cstr.to_str().unwrap(), "Hello");
     }

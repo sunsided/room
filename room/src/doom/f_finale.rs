@@ -536,12 +536,12 @@ pub static mut castnum: c_int = 0;
 #[no_mangle]
 pub static mut casttics: c_int = 0;
 
-/// Non-zero while the current cast enemy is playing its death animation.
+/// True while the current cast enemy is playing its death animation.
 ///
 /// Set by [`F_CastResponder`] when the player presses a key; cleared when the
 /// next enemy begins.  C origin: `castdeath` in f_finale.c.
 #[no_mangle]
-pub static mut castdeath: c_int = 0;
+pub static mut castdeath: bool = false;
 
 /// Number of animation frames the current cast enemy has displayed so far.
 ///
@@ -555,13 +555,13 @@ pub static mut castframes: c_int = 0;
 ///
 /// C origin: `castonmelee` in f_finale.c.
 #[no_mangle]
-pub static mut castonmelee: c_int = 0;
+pub static mut castonmelee: bool = false;
 
-/// Non-zero while a cast enemy is in an attack animation.
+/// True while a cast enemy is in an attack animation.
 ///
 /// C origin: `castattacking` in f_finale.c.
 #[no_mangle]
-pub static mut castattacking: c_int = 0;
+pub static mut castattacking: bool = false;
 
 /// Current stage of the finale sequence.
 ///
@@ -598,8 +598,8 @@ pub extern "C" fn F_StartFinale() {
     unsafe {
         gameaction = GameAction::Nothing;
         gamestate = GameState::Finale;
-        viewactive = 0;
-        automapactive = 0;
+        viewactive = false;
+        automapactive = false;
 
         if gamemission.logical() == GameMission::Doom {
             S_ChangeMusic(Mus::Victor as c_int, 1);
@@ -645,18 +645,18 @@ pub extern "C" fn F_StartFinale() {
 
 /// Forward input events to the cast responder while in the Cast stage.
 ///
-/// Returns 1 if the event was consumed, 0 otherwise.  All non-Cast stage
+/// Returns `true` if the event was consumed, `false` otherwise.  All non-Cast stage
 /// events are ignored at this level.
 ///
 /// Called from C code in `g_game.c`.  C origin: `F_Responder` in f_finale.c.
 #[no_mangle]
-pub extern "C" fn F_Responder(event: *mut event_t) -> c_int {
+pub extern "C" fn F_Responder(event: *mut event_t) -> bool {
     unsafe {
         let _ev = &*event;
         if let FinaleStage::Cast = FINALE_STAGE {
             return F_CastResponder(event);
         }
-        0
+        false
     }
 }
 
@@ -803,11 +803,11 @@ pub extern "C" fn F_StartCast() {
         .seestate;
         caststate = &mut crate::doom::info::states[*st as usize];
         casttics = (*caststate).tics;
-        castdeath = 0;
+        castdeath = false;
         FINALE_STAGE = FinaleStage::Cast;
         castframes = 0;
-        castonmelee = 0;
-        castattacking = 0;
+        castonmelee = false;
+        castattacking = false;
         S_ChangeMusic(Mus::Evil as c_int, 1);
     }
 }
@@ -843,7 +843,7 @@ pub extern "C" fn F_CastTicker() {
         if (*caststate).tics == -1 || (*caststate).nextstate == S_NULL {
             // switch from deathstate to next monster
             castnum += 1;
-            castdeath = 0;
+            castdeath = false;
             if CASTORDER[castnum as usize].name.is_null() {
                 castnum = 0;
             }
@@ -893,18 +893,18 @@ pub extern "C" fn F_CastTicker() {
         }
 
         if castframes == 12 {
-            castattacking = 1;
+            castattacking = true;
             let info = &*std::ptr::addr_of!(crate::doom::info::mobjinfo[0])
                 .add(CASTORDER[castnum as usize].type_ as usize);
-            let st = if castonmelee != 0 {
+            let st = if castonmelee {
                 info.meleestate
             } else {
                 info.missilestate
             };
-            castonmelee ^= 1;
+            castonmelee = !castonmelee;
             caststate = &mut crate::doom::info::states[st as usize];
             if caststate == &mut crate::doom::info::states[S_NULL as usize] {
-                let st2 = if castonmelee != 0 {
+                let st2 = if castonmelee {
                     info.meleestate
                 } else {
                     info.missilestate
@@ -913,7 +913,7 @@ pub extern "C" fn F_CastTicker() {
             }
         }
 
-        if castattacking != 0
+        if castattacking
             && (castframes == 24
                 || caststate
                     == &mut crate::doom::info::states[(*std::ptr::addr_of!(
@@ -922,7 +922,7 @@ pub extern "C" fn F_CastTicker() {
                     .add(CASTORDER[castnum as usize].type_ as usize))
                     .seestate as usize])
         {
-            castattacking = 0;
+            castattacking = false;
             castframes = 0;
             let st = (*std::ptr::addr_of!(crate::doom::info::mobjinfo[0])
                 .add(CASTORDER[castnum as usize].type_ as usize))
@@ -951,7 +951,7 @@ pub extern "C" fn F_CastTicker() {
 /// All cast globals (`caststate`, `castnum`, etc.) must be in a consistent
 /// state, as established by [`F_StartCast`].
 unsafe fn goto_stopattack() {
-    castattacking = 0;
+    castattacking = false;
     castframes = 0;
     let st = (*std::ptr::addr_of!(crate::doom::info::mobjinfo[0])
         .add(CASTORDER[castnum as usize].type_ as usize))
@@ -966,32 +966,32 @@ unsafe fn goto_stopattack() {
 /// Handle a key-down event during the cast roll.
 ///
 /// On the first key press, triggers the current enemy's death animation and
-/// plays its death sound.  Subsequent key presses while `castdeath != 0` are
-/// consumed but ignored.  Returns 1 if the event was consumed, 0 otherwise.
+/// plays its death sound.  Subsequent key presses while `castdeath` are
+/// consumed but ignored.  Returns `true` if the event was consumed, `false` otherwise.
 ///
 /// Called by [`F_Responder`] while in the Cast stage.
 /// C origin: `F_CastResponder` in f_finale.c.
 #[no_mangle]
-pub extern "C" fn F_CastResponder(ev: *mut event_t) -> c_int {
+pub extern "C" fn F_CastResponder(ev: *mut event_t) -> bool {
     unsafe {
         let event = &*ev;
         if event.type_ != EventType::KeyDown {
-            return 0;
+            return false;
         }
-        if castdeath != 0 {
-            return 1;
+        if castdeath {
+            return true;
         }
-        castdeath = 1;
+        castdeath = true;
         let info = &*std::ptr::addr_of!(crate::doom::info::mobjinfo[0])
             .add(CASTORDER[castnum as usize].type_ as usize);
         caststate = &mut crate::doom::info::states[info.deathstate as usize];
         casttics = (*caststate).tics;
         castframes = 0;
-        castattacking = 0;
+        castattacking = false;
         if info.deathsound != Sfx::None {
             S_StartSound(ptr::null_mut(), info.deathsound as c_int);
         }
-        1
+        true
     }
 }
 
@@ -1279,10 +1279,10 @@ mod tests {
         unsafe {
             assert_eq!(castnum, 0);
             assert_eq!(casttics, 0);
-            assert_eq!(castdeath, 0);
+            assert!(!castdeath);
             assert_eq!(castframes, 0);
-            assert_eq!(castonmelee, 0);
-            assert_eq!(castattacking, 0);
+            assert!(!castonmelee);
+            assert!(!castattacking);
         }
     }
 
@@ -1293,10 +1293,10 @@ mod tests {
         unsafe {
             let _: c_int = castnum;
             let _: c_int = casttics;
-            let _: c_int = castdeath;
+            let _: bool = castdeath;
             let _: c_int = castframes;
-            let _: c_int = castonmelee;
-            let _: c_int = castattacking;
+            let _: bool = castonmelee;
+            let _: bool = castattacking;
         }
     }
 

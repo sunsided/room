@@ -1,6 +1,5 @@
 /target/
 /c2rust-intermediate/
-.gitnexus
 *.log
 *.savegame
 *.json

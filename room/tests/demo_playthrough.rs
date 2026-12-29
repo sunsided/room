@@ -15,9 +15,13 @@
 static ALLOC: room::dhat::Alloc = room::dhat::Alloc;
 
 use std::cell::Cell;
-use std::ffi::{c_char, c_int, c_uint, CString};
+use std::ffi::{c_char, c_int, CString};
 use std::mem::offset_of;
 use std::path::PathBuf;
+
+use room::doom::d_loop::{gametic, singletics};
+use room::doom::g_game::{gamestate, longtics};
+use room::doom::m_random::prndindex;
 
 // ---------------------------------------------------------------------------
 // headless:: TLS re-exports
@@ -78,18 +82,6 @@ pub extern "C" fn DG_GetMouse(_buttons: *mut i32, _dx: *mut i32, _dy: *mut i32) 
 
 #[no_mangle]
 pub extern "C" fn DG_SetWindowTitle(_title: *const c_char) {}
-
-// ---------------------------------------------------------------------------
-// C global declarations
-// ---------------------------------------------------------------------------
-
-extern "C" {
-    static gametic: c_int;
-    static gamestate: c_int;
-    static mut prndindex: c_int;
-    static mut singletics: c_uint;
-    static mut longtics: c_uint;
-}
 
 // ---------------------------------------------------------------------------
 // MobjPrefix – repr-C mirror of the first fields of mobj_s
@@ -708,7 +700,7 @@ fn capture_snapshot(tic: usize) -> Snapshot {
         virtual_ms: virtual_ms(),
         frames: frame_count(),
         gametic: unsafe { gametic },
-        gamestate: unsafe { gamestate },
+        gamestate: unsafe { gamestate as c_int },
         rndindex: unsafe { rndindex },
         prndindex: unsafe { prndindex },
         health: p.health,
@@ -778,7 +770,7 @@ fn demo_playthrough() {
     // Enable singletics mode: one game tic per TryRunTics() call,
     // bypassing the real-time waiting loop.
     unsafe {
-        singletics = 1;
+        singletics = true;
     }
 
     // Initialize the Doom engine.
@@ -793,9 +785,8 @@ fn demo_playthrough() {
         unsafe { doomgeneric_sys::room_test_get_doom_191_version() },
         "Rust DOOM_191_VERSION must match the C #define"
     );
-    assert_eq!(
-        unsafe { longtics },
-        0,
+    assert!(
+        !unsafe { longtics },
         "longtics should be false when neither -longtics nor a v1.91 demo is loaded"
     );
 

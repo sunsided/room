@@ -37,11 +37,8 @@ const ANG5: u32 = ANG90 / 18;
 const INVERSECOLORMAP: c_int = 32;
 
 /// Whether the player is standing on the floor (`mo->z == mo->floorz`).
-///
-/// Stored as a `c_int` (0 or 1) for ABI compatibility with not-yet-ported C
-/// modules such as `p_pspr.c`. The `#[no_mangle]` export keeps the C name.
 #[no_mangle]
-pub static mut onground: c_int = 0;
+pub static mut onground: bool = false;
 
 use crate::doom::p_map::P_UseLines;
 use crate::doom::p_mobj::P_SetMobjState;
@@ -94,7 +91,7 @@ pub extern "C" fn P_CalcHeight(player: *mut PlayerT) {
             (*player).bob = MAXBOB;
         }
 
-        if ((*player).cheats & CF_NOMOMENTUM) != 0 || onground == 0 {
+        if ((*player).cheats & CF_NOMOMENTUM) != 0 || !onground {
             (*player).viewz = (*mo).z + VIEWHEIGHT;
 
             if (*player).viewz > (*mo).ceilingz - 4 * FRACUNIT {
@@ -162,13 +159,13 @@ pub extern "C" fn P_MovePlayer(player: *mut PlayerT) {
             .wrapping_add(((cmd.angleturn) as u32).wrapping_shl(16));
 
         // Do not let the player control movement if not onground.
-        onground = ((*mo).z <= (*mo).floorz) as c_int;
+        onground = (*mo).z <= (*mo).floorz;
 
-        if cmd.forwardmove != 0 && onground != 0 {
+        if cmd.forwardmove != 0 && onground {
             P_Thrust(player, (*mo).angle, cmd.forwardmove as fixed_t * 2048);
         }
 
-        if cmd.sidemove != 0 && onground != 0 {
+        if cmd.sidemove != 0 && onground {
             P_Thrust(
                 player,
                 (*mo).angle.wrapping_sub(ANG90),
@@ -214,7 +211,7 @@ pub extern "C" fn P_DeathThink(player: *mut PlayerT) {
         }
 
         (*player).deltaviewheight = 0;
-        onground = ((*mo).z <= (*mo).floorz) as c_int;
+        onground = (*mo).z <= (*mo).floorz;
         P_CalcHeight(player);
 
         if !(*player).attacker.is_null() && (*player).attacker != (*player).mo {
@@ -446,7 +443,7 @@ mod tests {
     fn onground_defaults_to_zero() {
         let _g = LOCK.lock().unwrap();
         unsafe {
-            assert_eq!(onground, 0);
+            assert!(!onground);
         }
     }
 

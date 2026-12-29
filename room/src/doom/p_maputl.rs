@@ -8,7 +8,7 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
-use std::ffi::{c_int, c_uint};
+use std::ffi::c_int;
 use std::ptr;
 
 use crate::doom::c_ffi::slopetype_t;
@@ -103,7 +103,7 @@ pub static mut trace: divline_t = divline_t {
 
 /// Whether `P_PathTraverse` should exit immediately upon hitting a solid
 /// one-sided line. Set from the `PT_EARLYOUT` flag passed to `P_PathTraverse`.
-static mut earlyout: c_int = 0;
+static mut earlyout: bool = false;
 
 // ---------------------------------------------------------------------------
 // P_AproxDistance
@@ -513,12 +513,12 @@ pub extern "C" fn P_SetThingPosition(thing: *mut mobj_t) {
 
 /// Iterate all linedefs in blockmap cell `(x, y)`, calling `func` for each.
 ///
-/// Returns 1 (true) if `func` returned non-zero for every line, 0 (false) if
+/// Returns `true` if `func` returned `true` for every line, `false` if
 /// `func` returned 0 for any line (early-out). Lines marked with the current
 /// `validcount` are skipped to avoid processing the same line twice when it
 /// spans multiple blockmap cells.
 ///
-/// Out-of-bounds cell coordinates return 1 without calling `func`.
+/// Out-of-bounds cell coordinates return `true` without calling `func`.
 ///
 /// Matches `P_BlockLinesIterator` in `p_maputl.c`.
 ///
@@ -530,15 +530,15 @@ pub extern "C" fn P_SetThingPosition(thing: *mut mobj_t) {
 pub extern "C" fn P_BlockLinesIterator(
     x: c_int,
     y: c_int,
-    func: Option<unsafe extern "C" fn(*mut line_t) -> c_uint>,
-) -> c_uint {
+    func: Option<unsafe extern "C" fn(*mut line_t) -> bool>,
+) -> bool {
     unsafe {
         if x < 0
             || y < 0
             || x >= crate::doom::p_setup::bmapwidth
             || y >= crate::doom::p_setup::bmapheight
         {
-            return 1;
+            return true;
         }
         let offset = (y * crate::doom::p_setup::bmapwidth + x) as isize;
         let offset = *crate::doom::p_setup::blockmap.offset(offset) as isize;
@@ -550,12 +550,12 @@ pub extern "C" fn P_BlockLinesIterator(
                 continue;
             }
             (*ld).validcount = crate::doom::r_main::validcount;
-            if func.unwrap()(ld) == 0 {
-                return 0;
+            if !func.unwrap()(ld) {
+                return false;
             }
             list = list.offset(1);
         }
-        1
+        true
     }
 }
 
@@ -565,9 +565,9 @@ pub extern "C" fn P_BlockLinesIterator(
 
 /// Iterate all map objects in blockmap cell `(x, y)`, calling `func` for each.
 ///
-/// Returns 1 (true) if `func` returned non-zero for every thing, 0 (false)
+/// Returns `true` if `func` returned `true` for every thing, `false`
 /// if `func` returned 0 for any thing (early-out). Out-of-bounds cell
-/// coordinates return 1 without calling `func`.
+/// coordinates return `true` without calling `func`.
 ///
 /// Matches `P_BlockThingsIterator` in `p_maputl.c`.
 ///
@@ -579,25 +579,25 @@ pub extern "C" fn P_BlockLinesIterator(
 pub extern "C" fn P_BlockThingsIterator(
     x: c_int,
     y: c_int,
-    func: Option<unsafe extern "C" fn(*mut mobj_t) -> c_uint>,
-) -> c_uint {
+    func: Option<unsafe extern "C" fn(*mut mobj_t) -> bool>,
+) -> bool {
     unsafe {
         if x < 0
             || y < 0
             || x >= crate::doom::p_setup::bmapwidth
             || y >= crate::doom::p_setup::bmapheight
         {
-            return 1;
+            return true;
         }
         let idx = (y * crate::doom::p_setup::bmapwidth + x) as isize;
         let mut mobj = *crate::doom::p_setup::blocklinks.offset(idx);
         while !mobj.is_null() {
-            if func.unwrap()(mobj) == 0 {
-                return 0;
+            if !func.unwrap()(mobj) {
+                return false;
             }
             mobj = (*mobj).bnext;
         }
-        1
+        true
     }
 }
 
@@ -714,10 +714,10 @@ unsafe fn InterceptsOverrun(num_intercepts: c_int, intercept: *mut intercept_t) 
 /// `intercept_p`. Uses `P_PointOnDivlineSide` for long traces and
 /// `P_PointOnLineSide` for short ones to avoid fixed-point precision issues.
 ///
-/// If `PT_EARLYOUT` is set and the line has no back sector, returns 0 to halt
+/// If `PT_EARLYOUT` is set and the line has no back sector, returns `false` to halt
 /// traversal immediately.
 ///
-/// Returns 1 (continue) or 0 (stop).
+/// Returns `true` (continue) or `false` (stop).
 ///
 /// Matches `PIT_AddLineIntercepts` in `p_maputl.c`.
 ///
@@ -726,7 +726,7 @@ unsafe fn InterceptsOverrun(num_intercepts: c_int, intercept: *mut intercept_t) 
 /// global `trace`, `intercepts`, and `intercept_p` must be set up by a
 /// preceding `P_PathTraverse` call.
 #[no_mangle]
-pub extern "C" fn PIT_AddLineIntercepts(ld: *mut line_t) -> c_uint {
+pub extern "C" fn PIT_AddLineIntercepts(ld: *mut line_t) -> bool {
     unsafe {
         let ld = &*ld;
         let (s1, s2) = if trace.dx > FRACUNIT * 16
@@ -757,7 +757,7 @@ pub extern "C" fn PIT_AddLineIntercepts(ld: *mut line_t) -> c_uint {
             )
         };
         if s1 == s2 {
-            return 1;
+            return true;
         }
         let mut dl = divline_t {
             x: 0,
@@ -768,10 +768,10 @@ pub extern "C" fn PIT_AddLineIntercepts(ld: *mut line_t) -> c_uint {
         P_MakeDivline(ld as *const _ as *mut _, &mut dl);
         let frac = P_InterceptVector(&raw const trace as *const _ as *mut _, &mut dl);
         if frac < 0 {
-            return 1;
+            return true;
         }
-        if earlyout != 0 && frac < FRACUNIT && ld.backsector.is_null() {
-            return 0;
+        if earlyout && frac < FRACUNIT && ld.backsector.is_null() {
+            return false;
         }
         (*intercept_p).frac = frac;
         (*intercept_p).isaline = 1;
@@ -781,7 +781,7 @@ pub extern "C" fn PIT_AddLineIntercepts(ld: *mut line_t) -> c_uint {
             intercept_p,
         );
         intercept_p = intercept_p.offset(1);
-        1
+        true
     }
 }
 
@@ -797,7 +797,7 @@ pub extern "C" fn PIT_AddLineIntercepts(ld: *mut line_t) -> c_uint {
 /// crosses the segment and `t >= 0`, appends an `intercept_t` (with
 /// `isaline = 0`) and advances `intercept_p`.
 ///
-/// Returns 1 (continue) always.
+/// Returns `true` (continue) always.
 ///
 /// Matches `PIT_AddThingIntercepts` in `p_maputl.c`.
 ///
@@ -806,7 +806,7 @@ pub extern "C" fn PIT_AddLineIntercepts(ld: *mut line_t) -> c_uint {
 /// global `trace`, `intercepts`, and `intercept_p` must be set up by a
 /// preceding `P_PathTraverse` call.
 #[no_mangle]
-pub extern "C" fn PIT_AddThingIntercepts(thing: *mut mobj_t) -> c_uint {
+pub extern "C" fn PIT_AddThingIntercepts(thing: *mut mobj_t) -> bool {
     unsafe {
         let thing = &*thing;
         // C: tracepositive = (trace.dx ^ trace.dy)>0;
@@ -829,7 +829,7 @@ pub extern "C" fn PIT_AddThingIntercepts(thing: *mut mobj_t) -> c_uint {
         let s1 = P_PointOnDivlineSide(x1, y1, &raw const trace as *const _ as *mut _);
         let s2 = P_PointOnDivlineSide(x2, y2, &raw const trace as *const _ as *mut _);
         if s1 == s2 {
-            return 1;
+            return true;
         }
         let mut dl = divline_t {
             x: x1,
@@ -839,7 +839,7 @@ pub extern "C" fn PIT_AddThingIntercepts(thing: *mut mobj_t) -> c_uint {
         };
         let frac = P_InterceptVector(&raw const trace as *const _ as *mut _, &mut dl);
         if frac < 0 {
-            return 1;
+            return true;
         }
         (*intercept_p).frac = frac;
         (*intercept_p).isaline = 0;
@@ -849,7 +849,7 @@ pub extern "C" fn PIT_AddThingIntercepts(thing: *mut mobj_t) -> c_uint {
             intercept_p,
         );
         intercept_p = intercept_p.offset(1);
-        1
+        true
     }
 }
 
@@ -864,7 +864,7 @@ pub extern "C" fn PIT_AddThingIntercepts(thing: *mut mobj_t) -> c_uint {
 /// minimum each pass, marks it with `c_int::MAX` after processing). Stops
 /// when the nearest remaining intercept has `frac > maxfrac`.
 ///
-/// Returns 1 (true) if `func` accepted every intercept, 0 (false) if `func`
+/// Returns `true` if `func` accepted every intercept, `false` if `func`
 /// returned 0 for any intercept.
 ///
 /// Matches `P_TraverseIntercepts` in `p_maputl.c`.
@@ -875,9 +875,9 @@ pub extern "C" fn PIT_AddThingIntercepts(thing: *mut mobj_t) -> c_uint {
 /// callbacks.
 #[no_mangle]
 pub extern "C" fn P_TraverseIntercepts(
-    func: Option<unsafe extern "C" fn(*mut intercept_t) -> c_uint>,
+    func: Option<unsafe extern "C" fn(*mut intercept_t) -> bool>,
     maxfrac: fixed_t,
-) -> c_uint {
+) -> bool {
     unsafe {
         let count = if intercept_p.is_null() {
             0
@@ -896,14 +896,14 @@ pub extern "C" fn P_TraverseIntercepts(
                 scan = scan.offset(1);
             }
             if dist > maxfrac {
-                return 1;
+                return true;
             }
-            if func.unwrap()(in_ptr) == 0 {
-                return 0;
+            if !func.unwrap()(in_ptr) {
+                return false;
             }
             (*in_ptr).frac = c_int::MAX;
         }
-        1
+        true
     }
 }
 
@@ -922,7 +922,7 @@ pub extern "C" fn P_TraverseIntercepts(
 /// The origin is nudged by `FRACUNIT` if it falls exactly on a blockmap grid
 /// line to avoid ambiguous cell assignments.
 ///
-/// Returns 1 if the traverser accepted all intercepts, 0 if it rejected one
+/// Returns `true` if the traverser accepted all intercepts, `false` if it rejected one
 /// (signalling a hit / early stop).
 ///
 /// Matches `P_PathTraverse` in `p_maputl.c`.
@@ -937,10 +937,10 @@ pub extern "C" fn P_PathTraverse(
     x2: fixed_t,
     y2: fixed_t,
     flags: c_int,
-    trav: Option<unsafe extern "C" fn(*mut intercept_t) -> c_uint>,
-) -> c_uint {
+    trav: Option<unsafe extern "C" fn(*mut intercept_t) -> bool>,
+) -> bool {
     unsafe {
-        earlyout = flags & PT_EARLYOUT;
+        earlyout = flags & PT_EARLYOUT != 0;
         crate::doom::r_main::validcount = crate::doom::r_main::validcount.wrapping_add(1);
         intercept_p = std::ptr::addr_of_mut!(intercepts[0]);
         let mut x1 = x1;
@@ -999,22 +999,22 @@ pub extern "C" fn P_PathTraverse(
         let mut mapy = yt1;
         for _ in 0..64 {
             if flags & PT_ADDLINES != 0
-                && P_BlockLinesIterator(
+                && !P_BlockLinesIterator(
                     mapx,
                     mapy,
-                    Some(PIT_AddLineIntercepts as unsafe extern "C" fn(*mut line_t) -> c_uint),
-                ) == 0
+                    Some(PIT_AddLineIntercepts as unsafe extern "C" fn(*mut line_t) -> bool),
+                )
             {
-                return 0;
+                return false;
             }
             if flags & PT_ADDTHINGS != 0
-                && P_BlockThingsIterator(
+                && !P_BlockThingsIterator(
                     mapx,
                     mapy,
-                    Some(PIT_AddThingIntercepts as unsafe extern "C" fn(*mut mobj_t) -> c_uint),
-                ) == 0
+                    Some(PIT_AddThingIntercepts as unsafe extern "C" fn(*mut mobj_t) -> bool),
+                )
             {
-                return 0;
+                return false;
             }
             if mapx == xt2 && mapy == yt2 {
                 break;

@@ -8,32 +8,28 @@
 //! unconditionally provides `net_client_connected = false`, `drone = false`,
 //! and (when `FEATURE_SOUND` is not defined) an empty
 //! `I_InitTimidityConfig`.  This Rust port mirrors those three definitions
-//! directly, using `c_uint` for the two booleans because `doomtype.h` defines
-//! `boolean` as `unsigned int`.
+//! directly.  The two flags are Rust `bool`s, not four-byte C `boolean`s: only
+//! Rust code uses them.
 
 #![allow(non_upper_case_globals, non_snake_case)]
-
-use std::ffi::c_uint;
 
 /// Whether the client is connected to a network game session.
 ///
 /// Corresponds to `boolean net_client_connected` in `dummy.c`.
-/// Initialised to `false` (0).  The networking subsystem sets this to a
-/// non-zero value when a connection is established; because the real network
+/// Initialised to `false`.  The networking subsystem sets this to
+/// `true` when a connection is established; because the real network
 /// module is not yet ported, this stub keeps it permanently `false`.
-/// Referenced from C as `net_client_connected`.
-// `boolean` in doomtype.h is `typedef unsigned int boolean;` — use c_uint.
 #[no_mangle]
-pub static mut net_client_connected: c_uint = 0; // false
+pub static mut net_client_connected: bool = false;
 
 /// Whether this instance is running as a "drone" (observer) client.
 ///
 /// Corresponds to `boolean drone` in `dummy.c`.  A drone connects to a
 /// network game but does not control a player; it is used for recording or
-/// observation purposes.  Initialised to `false` (0) and never set while the
-/// networking subsystem is stubbed out.  Referenced from C as `drone`.
+/// observation purposes.  Initialised to `false` and never set while the
+/// networking subsystem is stubbed out.
 #[no_mangle]
-pub static mut drone: c_uint = 0; // false
+pub static mut drone: bool = false;
 
 /// No-op stub for Timidity MIDI configuration initialisation.
 ///
@@ -59,8 +55,8 @@ mod tests {
     fn globals_default_to_zero() {
         let _g = LOCK.lock().unwrap();
         unsafe {
-            assert_eq!(net_client_connected, 0);
-            assert_eq!(drone, 0);
+            assert!(!net_client_connected);
+            assert!(!drone);
         }
     }
 
@@ -68,12 +64,12 @@ mod tests {
     fn globals_store_unsigned_values() {
         let _g = LOCK.lock().unwrap();
         unsafe {
-            net_client_connected = c_uint::MAX;
-            drone = c_uint::MAX;
-            assert_eq!(net_client_connected, c_uint::MAX);
-            assert_eq!(drone, c_uint::MAX);
-            net_client_connected = 0;
-            drone = 0;
+            net_client_connected = true;
+            drone = true;
+            assert!(net_client_connected);
+            assert!(drone);
+            net_client_connected = false;
+            drone = false;
         }
     }
 

@@ -24,7 +24,6 @@ use crate::doom::z_zone::{Z_Free, Z_Malloc};
 use crate::i_error;
 use std::ffi::{c_char, c_float, c_int, c_void};
 
-use crate::types::Boolean;
 use std::mem;
 use std::ptr;
 
@@ -92,10 +91,10 @@ struct FB_ScreenInfo {
 #[no_mangle]
 pub static mut I_VideoBuffer: *mut u8 = ptr::null_mut();
 
-/// Non-zero when the screen is visible; the C source sets this to
+/// True when the screen is visible; the C source sets this to
 /// `true` after init and never clears it. Mirrors `screenvisible`.
 #[no_mangle]
-pub static mut screenvisible: c_int = 0;
+pub static mut screenvisible: bool = false;
 
 /// Non-zero if the engine is running as a screensaver. Always 0 in
 /// this port. Mirrors `screensaver_mode`.
@@ -317,7 +316,7 @@ pub unsafe extern "C" fn I_InitGraphics() {
     // Allocate video buffer
     I_VideoBuffer = Z_Malloc(SCREENWIDTH * SCREENHEIGHT, PU_STATIC, ptr::null_mut()) as *mut u8;
 
-    screenvisible = 1;
+    screenvisible = true;
 
     I_InitInput();
 }
@@ -547,7 +546,7 @@ pub unsafe extern "C" fn I_GraphicsCheckCommandLine() {}
 ///
 /// Trivially safe; the callback argument is stored nowhere.
 #[no_mangle]
-pub unsafe extern "C" fn I_SetGrabMouseCallback(_func: extern "C" fn() -> Boolean) {}
+pub unsafe extern "C" fn I_SetGrabMouseCallback(_func: extern "C" fn() -> bool) {}
 
 /// Enable the disk-activity icon overlay. No-op in this port.
 ///
@@ -573,7 +572,7 @@ pub unsafe extern "C" fn I_BindVideoVariables() {}
 ///
 /// Trivially safe.
 #[no_mangle]
-pub unsafe extern "C" fn I_DisplayFPSDots(_dots_on: Boolean) {}
+pub unsafe extern "C" fn I_DisplayFPSDots(_dots_on: bool) {}
 
 /// Detect whether the engine was launched as a screensaver. No-op
 /// in this port; `screensaver_mode` stays 0.

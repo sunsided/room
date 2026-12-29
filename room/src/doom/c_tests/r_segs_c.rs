@@ -15,7 +15,7 @@
 use crate::doom::r_segs;
 
 // ---------------------------------------------------------------------------
-// Boolean flags – default zero (false)
+// bool flags – default zero (false)
 // ---------------------------------------------------------------------------
 
 /// `segtextured` is set true when the current seg has at least one visible
@@ -23,7 +23,7 @@ use crate::doom::r_segs;
 #[test]
 fn segtextured_default_zero() {
     unsafe {
-        assert_eq!(r_segs::segtextured, 0);
+        assert!(!r_segs::segtextured);
     }
 }
 
@@ -32,7 +32,7 @@ fn segtextured_default_zero() {
 #[test]
 fn markfloor_default_zero() {
     unsafe {
-        assert_eq!(r_segs::markfloor, 0);
+        assert!(!r_segs::markfloor);
     }
 }
 
@@ -41,7 +41,7 @@ fn markfloor_default_zero() {
 #[test]
 fn markceiling_default_zero() {
     unsafe {
-        assert_eq!(r_segs::markceiling, 0);
+        assert!(!r_segs::markceiling);
     }
 }
 
@@ -50,7 +50,7 @@ fn markceiling_default_zero() {
 #[test]
 fn maskedtexture_default_zero() {
     unsafe {
-        assert_eq!(r_segs::maskedtexture, 0);
+        assert!(!r_segs::maskedtexture);
     }
 }
 

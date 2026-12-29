@@ -200,9 +200,8 @@ fn vanilla_demo_limit_is_one() {
 #[test]
 fn precache_is_true_by_default() {
     unsafe {
-        assert_ne!(
+        assert!(
             g_game::precache,
-            0,
             "precache should be true (non-zero) by default"
         );
     }
@@ -212,7 +211,7 @@ fn precache_is_true_by_default() {
 #[test]
 fn testcontrols_is_false_by_default() {
     unsafe {
-        assert_eq!(g_game::testcontrols, 0);
+        assert!(!g_game::testcontrols);
     }
 }
 

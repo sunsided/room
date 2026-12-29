@@ -12,8 +12,6 @@
 
 use libc::printf;
 
-use crate::types::Boolean;
-
 use crate::doom::m_argv::args_after;
 use crate::doom::w_wad::W_AddFile;
 
@@ -23,21 +21,21 @@ use crate::doom::w_wad::W_AddFile;
 /// Takes the arguments after `-file` up to the next flag and passes each to `W_AddFile`. Logs
 /// `" adding <filename>\n"` via `printf` for each WAD loaded.
 ///
-/// Returns `Boolean::TRUE` if at least one WAD was added (the original
+/// Returns `true` if at least one WAD was added (the original
 /// "homebrew levels" / `modifiedgame` flag, used downstream to disable
-/// network play and demo recording), otherwise `Boolean::FALSE`.
+/// network play and demo recording), otherwise `false`.
 ///
 /// Called from `D_DoomMain` during startup. Unlike the C original this
 /// port does not implement the `FEATURE_WAD_MERGE` parameters
 /// (`-merge`, `-nwtmerge`, `-af`, `-as`, `-aa`) because doomgeneric
 /// `#undef`s that feature.
 #[no_mangle]
-pub extern "C" fn W_ParseCommandLine() -> Boolean {
-    let mut modifiedgame: Boolean = Boolean::FALSE;
+pub extern "C" fn W_ParseCommandLine() -> bool {
+    let mut modifiedgame: bool = false;
 
     unsafe {
         if let Some(args) = args_after("-file", 1) {
-            modifiedgame = Boolean::TRUE;
+            modifiedgame = true;
             for name in args.iter().take_while(|a| !a.to_bytes().starts_with(b"-")) {
                 let filename = name.as_ptr().cast_mut();
                 printf(c" adding %s\n".as_ptr(), filename);

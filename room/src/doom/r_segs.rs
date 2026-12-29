@@ -89,36 +89,36 @@ use crate::doom::r_things::{negonearray, screenheightarray, R_DrawMaskedColumn};
 // Globals defined by this module
 // ---------------------------------------------------------------------------
 
-/// Non-zero when the current seg has at least one visible texture.
+/// True when the current seg has at least one visible texture.
 ///
 /// Exported as `#[no_mangle]` for C callers.  Set by [`R_StoreWallRange`]
 /// as the OR of `midtexture | toptexture | bottomtexture | maskedtexture`.
 /// Controls whether `R_RenderSegLoop` computes texture-U and lighting.
 #[no_mangle]
-pub static mut segtextured: c_int = 0;
+pub static mut segtextured: bool = false;
 
-/// Non-zero when the floor plane must be extended for this seg.
+/// True when the floor plane must be extended for this seg.
 ///
 /// Exported as `#[no_mangle]` for C callers.  Set by [`R_StoreWallRange`].
 /// A floor mark is needed when the back sector has a different floor flat,
 /// height, or light level, or when the seg is single-sided.
 #[no_mangle]
-pub static mut markfloor: c_int = 0;
+pub static mut markfloor: bool = false;
 
-/// Non-zero when the ceiling plane must be extended for this seg.
+/// True when the ceiling plane must be extended for this seg.
 ///
 /// Exported as `#[no_mangle]` for C callers.  Set by [`R_StoreWallRange`].
 /// Analogous to [`markfloor`] for the ceiling.
 #[no_mangle]
-pub static mut markceiling: c_int = 0;
+pub static mut markceiling: bool = false;
 
-/// Non-zero when the seg has a transparent mid-texture on a two-sided line.
+/// True when the seg has a transparent mid-texture on a two-sided line.
 ///
 /// Exported as `#[no_mangle]` for C callers.  When set, [`R_StoreWallRange`]
 /// reserves a column slice in the `openings` scratch buffer and
 /// [`R_RenderMaskedSegRange`] later draws it after all opaque geometry.
 #[no_mangle]
-pub static mut maskedtexture: c_int = 0;
+pub static mut maskedtexture: bool = false;
 
 /// Translated texture number for the upper wall texture (0 = none).
 ///
@@ -468,7 +468,7 @@ unsafe fn R_RenderSegLoop() {
             yl = clip_ceil + 1;
         }
 
-        if markceiling != 0 {
+        if markceiling {
             let top = clip_ceil + 1;
             let mut bottom = yl - 1;
             if bottom >= clip_floor {
@@ -485,7 +485,7 @@ unsafe fn R_RenderSegLoop() {
             yh = clip_floor - 1;
         }
 
-        if markfloor != 0 {
+        if markfloor {
             let mut top = yh + 1;
             let bottom = clip_floor - 1;
             if top <= clip_ceil {
@@ -498,7 +498,7 @@ unsafe fn R_RenderSegLoop() {
         }
 
         let texturecolumn: fixed_t;
-        if segtextured != 0 {
+        if segtextured {
             let angle =
                 (rw_centerangle.wrapping_add(xtoviewangle[rw_x as usize])) >> ANGLETOFINESHIFT;
             texturecolumn = rw_offset - FixedMul(vanilla_tangent(angle as usize), rw_distance);
@@ -547,7 +547,7 @@ unsafe fn R_RenderSegLoop() {
                     ceilingclip[rw_x as usize] = (yl - 1) as c_short;
                 }
             } else {
-                if markceiling != 0 {
+                if markceiling {
                     ceilingclip[rw_x as usize] = (yl - 1) as c_short;
                 }
             }
@@ -574,12 +574,12 @@ unsafe fn R_RenderSegLoop() {
                     floorclip[rw_x as usize] = (yh + 1) as c_short;
                 }
             } else {
-                if markfloor != 0 {
+                if markfloor {
                     floorclip[rw_x as usize] = (yh + 1) as c_short;
                 }
             }
 
-            if maskedtexture != 0 {
+            if maskedtexture {
                 *maskedtexturecol.add(rw_x as usize) = (texturecolumn >> FRACBITS) as c_short;
             }
         }
@@ -674,14 +674,14 @@ pub unsafe extern "C" fn R_StoreWallRange(start: c_int, stop: c_int) {
     midtexture = 0;
     toptexture = 0;
     bottomtexture = 0;
-    maskedtexture = 0;
+    maskedtexture = false;
     (*ds_p).maskedtexturecol = ptr::null_mut();
 
     if backsector.is_null() {
         // single sided line
         midtexture = *texturetranslation.add((*sidedef).midtexture as usize);
-        markfloor = 1;
-        markceiling = 1;
+        markfloor = true;
+        markceiling = true;
 
         if (*linedef).flags & (super::c_ffi::LinedefFlag::DONTPEGBOTTOM as c_short) != 0 {
             let vtop =
@@ -740,29 +740,19 @@ pub unsafe extern "C" fn R_StoreWallRange(start: c_int, stop: c_int) {
             worldtop = worldhigh;
         }
 
-        if worldlow != worldbottom
+        markfloor = worldlow != worldbottom
             || (*backsector).floorpic != (*frontsector).floorpic
-            || (*backsector).lightlevel != (*frontsector).lightlevel
-        {
-            markfloor = 1;
-        } else {
-            markfloor = 0;
-        }
+            || (*backsector).lightlevel != (*frontsector).lightlevel;
 
-        if worldhigh != worldtop
+        markceiling = worldhigh != worldtop
             || (*backsector).ceilingpic != (*frontsector).ceilingpic
-            || (*backsector).lightlevel != (*frontsector).lightlevel
-        {
-            markceiling = 1;
-        } else {
-            markceiling = 0;
-        }
+            || (*backsector).lightlevel != (*frontsector).lightlevel;
 
         if (*backsector).ceilingheight <= (*frontsector).floorheight
             || (*backsector).floorheight >= (*frontsector).ceilingheight
         {
-            markceiling = 1;
-            markfloor = 1;
+            markceiling = true;
+            markfloor = true;
         }
 
         if worldhigh < worldtop {
@@ -789,16 +779,16 @@ pub unsafe extern "C" fn R_StoreWallRange(start: c_int, stop: c_int) {
         rw_bottomtexturemid += (*sidedef).rowoffset;
 
         if (*sidedef).midtexture != 0 {
-            maskedtexture = 1;
+            maskedtexture = true;
             (*ds_p).maskedtexturecol = lastopening.sub(rw_x as usize);
             maskedtexturecol = (*ds_p).maskedtexturecol;
             lastopening = lastopening.add((rw_stopx - rw_x) as usize);
         }
     }
 
-    segtextured = midtexture | toptexture | bottomtexture | maskedtexture;
+    segtextured = midtexture | toptexture | bottomtexture != 0 || maskedtexture;
 
-    if segtextured != 0 {
+    if segtextured {
         let mut offsetangle = rw_normalangle.wrapping_sub(rw_angle1);
         if offsetangle > ANG180 {
             offsetangle = offsetangle.wrapping_neg();
@@ -838,11 +828,11 @@ pub unsafe extern "C" fn R_StoreWallRange(start: c_int, stop: c_int) {
     }
 
     if (*frontsector).floorheight >= viewz {
-        markfloor = 0;
+        markfloor = false;
     }
 
     if (*frontsector).ceilingheight <= viewz && (*frontsector).ceilingpic as c_int != skyflatnum {
-        markceiling = 0;
+        markceiling = false;
     }
 
     worldtop >>= 4;
@@ -869,16 +859,16 @@ pub unsafe extern "C" fn R_StoreWallRange(start: c_int, stop: c_int) {
         }
     }
 
-    if markceiling != 0 {
+    if markceiling {
         ceilingplane = R_CheckPlane(ceilingplane, rw_x, rw_stopx - 1);
     }
-    if markfloor != 0 {
+    if markfloor {
         floorplane = R_CheckPlane(floorplane, rw_x, rw_stopx - 1);
     }
 
     R_RenderSegLoop();
 
-    if (((*ds_p).silhouette & SIL_TOP) != 0 || maskedtexture != 0) && (*ds_p).sprtopclip.is_null() {
+    if (((*ds_p).silhouette & SIL_TOP) != 0 || maskedtexture) && (*ds_p).sprtopclip.is_null() {
         for i in 0..(rw_stopx - start) {
             *lastopening.add(i as usize) = ceilingclip[(start + i) as usize];
         }
@@ -886,8 +876,7 @@ pub unsafe extern "C" fn R_StoreWallRange(start: c_int, stop: c_int) {
         lastopening = lastopening.add((rw_stopx - start) as usize);
     }
 
-    if (((*ds_p).silhouette & SIL_BOTTOM) != 0 || maskedtexture != 0)
-        && (*ds_p).sprbottomclip.is_null()
+    if (((*ds_p).silhouette & SIL_BOTTOM) != 0 || maskedtexture) && (*ds_p).sprbottomclip.is_null()
     {
         for i in 0..(rw_stopx - start) {
             *lastopening.add(i as usize) = floorclip[(start + i) as usize];
@@ -896,11 +885,11 @@ pub unsafe extern "C" fn R_StoreWallRange(start: c_int, stop: c_int) {
         lastopening = lastopening.add((rw_stopx - start) as usize);
     }
 
-    if maskedtexture != 0 && ((*ds_p).silhouette & SIL_TOP) == 0 {
+    if maskedtexture && ((*ds_p).silhouette & SIL_TOP) == 0 {
         (*ds_p).silhouette |= SIL_TOP;
         (*ds_p).tsilheight = c_int::MIN;
     }
-    if maskedtexture != 0 && ((*ds_p).silhouette & SIL_BOTTOM) == 0 {
+    if maskedtexture && ((*ds_p).silhouette & SIL_BOTTOM) == 0 {
         (*ds_p).silhouette |= SIL_BOTTOM;
         (*ds_p).bsilheight = c_int::MAX;
     }

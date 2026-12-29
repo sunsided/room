@@ -15,10 +15,13 @@
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
 use crate::doom::d_net::NET_MAXPLAYERS;
+use crate::doom::dummy::{drone, net_client_connected};
+use crate::doom::i_system::I_AtExit;
+use crate::doom::i_timer::{I_GetTime, I_GetTimeMS, I_Sleep};
+use crate::doom::i_video::I_StartTic;
 use std::os::raw::c_int;
 
 use crate::i_error;
-use crate::types::Boolean;
 
 use crate::doom::d_net::{LoopInterfaceT, NetConnectDataT, NetGameSettingsT};
 use crate::doom::d_player::TiccmdT;
@@ -71,11 +74,11 @@ static mut RECVTIC: c_int = 0;
 #[no_mangle]
 pub static mut gametic: c_int = 0;
 
-/// When non-zero, exactly one tic is built and run per [`TryRunTics`] call.
+/// When true, exactly one tic is built and run per [`TryRunTics`] call.
 /// Set by `-timedemo` mode. Exported as `#[no_mangle]` for C access.
 /// Corresponds to `singletics` in `d_loop.c` (type `boolean`).
 #[no_mangle]
-pub static mut singletics: c_int = 0; // boolean
+pub static mut singletics: bool = false;
 
 /// Index of the local player in the `NET_MAXPLAYERS` arrays.
 ///
@@ -108,11 +111,11 @@ pub static mut offsetms: c_int = 0; // fixed_t
 
 /// Whether to use the new client synchronisation algorithm.
 ///
-/// When non-zero, [`TryRunTics`] runs exactly `availabletics` tics per frame
+/// When true, [`TryRunTics`] runs exactly `availabletics` tics per frame
 /// and `build_new_tic` applies tighter buffering limits.
 /// Always `0` in this single-player build (hardcoded in [`D_StartNetGame`]).
 /// Corresponds to `new_sync` in `d_loop.c` (type `boolean`).
-static mut NEW_SYNC: c_int = 0; // boolean
+static mut NEW_SYNC: bool = false;
 
 /// Pointer to the registered loop callback table.
 ///
@@ -156,32 +159,6 @@ static mut FRAMESKIP: [c_int; 4] = [0; 4];
 /// of the network. Corresponds to `oldnettics` in `d_loop.c`.
 static mut OLDNETTICS: c_int = 0;
 
-extern "C" {
-    /// Non-zero when running as a network drone (spectator only, no input).
-    static mut drone: c_int; // boolean
-    /// Non-zero when a network client connection is active.
-    static mut net_client_connected: c_int; // boolean
-
-    /// Returns the current time in milliseconds since startup.
-    fn I_GetTimeMS() -> c_int;
-    /// Returns the current time in tics (1/35 second units) since startup.
-    fn I_GetTime() -> c_int;
-    /// Polls the OS for new input events and queues them.
-    fn I_StartTic();
-    /// Sleeps for approximately `ms` milliseconds.
-    fn I_Sleep(ms: c_int);
-    /// Registers `func` to be called at clean exit; `run_on_error` controls
-    /// whether it also runs when `I_Error` is invoked.
-    fn I_AtExit(func: extern "C" fn(), run_on_error: Boolean);
-
-    /// Drains the event queue and dispatches events to handlers.
-    fn D_ProcessEvents();
-    /// Fills `cmd` with input state for the local player at tic `maketic`.
-    fn G_BuildTiccmd(cmd: *mut TiccmdT, maketic: c_int);
-    /// Advances the menu state by one tic.
-    fn M_Ticker();
-}
-
 /// Returns the current game time in tics, optionally adjusted by [`offsetms`].
 ///
 /// When `NEW_SYNC` is active, the raw millisecond clock is nudged by
@@ -194,7 +171,7 @@ extern "C" {
 /// calls the C FFI function `I_GetTimeMS`.
 unsafe fn get_adjusted_time() -> c_int {
     let mut time_ms = i64::from(I_GetTimeMS());
-    if NEW_SYNC != 0 {
+    if NEW_SYNC {
         time_ms += i64::from(offsetms / FRACUNIT);
     }
     tics_from_ms(time_ms)
@@ -229,12 +206,12 @@ unsafe fn build_new_tic() -> bool {
     // Always run the menu
     iface.RunMenu.unwrap()();
 
-    if drone != 0 {
+    if drone {
         return false;
     }
 
-    if NEW_SYNC != 0 {
-        if net_client_connected == 0 && MAKETIC - gameticdiv > 2 {
+    if NEW_SYNC {
+        if !net_client_connected && MAKETIC - gameticdiv > 2 {
             return false;
         }
         if MAKETIC - gameticdiv > 8 {
@@ -269,7 +246,7 @@ unsafe fn build_new_tic() -> bool {
 #[no_mangle]
 pub extern "C" fn NetUpdate() {
     unsafe {
-        if singletics != 0 {
+        if singletics {
             return;
         }
 
@@ -304,7 +281,7 @@ pub extern "C" fn NetUpdate() {
 /// Must be called from the single-threaded game loop only. The function reads
 /// the mutable global `drone` without synchronisation.
 unsafe fn d_disconnected() {
-    if drone != 0 {
+    if drone {
         i_error!("Disconnected from server in drone mode.");
     }
 }
@@ -332,7 +309,7 @@ pub extern "C" fn D_ReceiveTic(ticcmds: *mut TiccmdT, players_mask: *mut c_int) 
         }
 
         for i in 0..NET_MAXPLAYERS {
-            if drone == 0 && i == LOCALPLAYER as usize {
+            if !drone && i == LOCALPLAYER as usize {
                 // This is us.  Don't overwrite it.
             } else {
                 TICDATA[(RECVTIC as usize) % BACKUPTICS].cmds[i] = *ticcmds.add(i);
@@ -379,7 +356,7 @@ pub extern "C" fn D_StartNetGame(settings: *mut NetGameSettingsT, _callback: *co
         (*settings).ticdup = 1;
 
         ticdup = (*settings).ticdup;
-        NEW_SYNC = (*settings).new_sync;
+        NEW_SYNC = (*settings).new_sync != 0;
     }
 }
 
@@ -390,18 +367,18 @@ pub extern "C" fn D_StartNetGame(settings: *mut NetGameSettingsT, _callback: *co
 /// server when `-connect` / `-server` / `-autojoin` flags are present. In
 /// this single-player port, all multiplayer logic is compiled out; the
 /// function only reads the player class from `connect_data` and registers the
-/// exit handler. Always returns `0` (false = not connected to a server).
+/// exit handler. Always returns `false` (false = not connected to a server).
 /// Called from `d_net.c`.
 ///
 /// # Safety
 /// `connect_data` must be a valid, non-null pointer to a `NetConnectDataT`.
 #[no_mangle]
-pub extern "C" fn D_InitNetGame(connect_data: *mut NetConnectDataT) -> c_int {
+pub extern "C" fn D_InitNetGame(connect_data: *mut NetConnectDataT) -> bool {
     unsafe {
-        I_AtExit(D_QuitNetGame, Boolean::TRUE);
+        I_AtExit(D_QuitNetGame, true);
         PLAYER_CLASS = (*connect_data).player_class;
     }
-    0 // false
+    false
 }
 
 /// Shuts down networking before the process exits.
@@ -427,7 +404,7 @@ pub extern "C" fn D_QuitNetGame() {
 /// `drone` without synchronisation.
 unsafe fn get_low_tic() -> c_int {
     let mut lowtic = MAKETIC;
-    if net_client_connected != 0 && (drone != 0 || RECVTIC < lowtic) {
+    if net_client_connected && (drone || RECVTIC < lowtic) {
         lowtic = RECVTIC;
     }
     lowtic
@@ -481,7 +458,7 @@ unsafe fn old_net_sync() {
 /// game forward.
 ///
 /// In networked mode, checks `LOCAL_PLAYERINGAME`. In single-player mode
-/// (drone == 0 and not net-connected) always returns `true`. Corresponds to
+/// (!drone and not net-connected) always returns `true`. Corresponds to
 /// `PlayersInGame` in `d_loop.c`.
 ///
 /// # Safety
@@ -490,12 +467,12 @@ unsafe fn old_net_sync() {
 /// `LOCAL_PLAYERINGAME` without synchronisation.
 unsafe fn players_in_game() -> bool {
     let mut result = false;
-    if net_client_connected != 0 {
+    if net_client_connected {
         for i in 0..NET_MAXPLAYERS {
             result = result || LOCAL_PLAYERINGAME[i] != 0;
         }
     }
-    if drone == 0 {
+    if !drone {
         result = true;
     }
     result
@@ -560,7 +537,7 @@ pub extern "C" fn TryRunTics() {
         let realtics = entertic - OLDENTERTICS;
         OLDENTERTICS = entertic;
 
-        if singletics != 0 {
+        if singletics {
             build_new_tic();
         } else {
             NetUpdate();
@@ -570,7 +547,7 @@ pub extern "C" fn TryRunTics() {
         let availabletics = lowtic - gametic / ticdup;
 
         let counts: c_int;
-        if NEW_SYNC != 0 {
+        if NEW_SYNC {
             counts = availabletics;
         } else {
             let mut c: c_int;
@@ -586,7 +563,7 @@ pub extern "C" fn TryRunTics() {
                 c = 1;
             }
 
-            if net_client_connected != 0 {
+            if net_client_connected {
                 old_net_sync();
             }
 
@@ -619,7 +596,7 @@ pub extern "C" fn TryRunTics() {
 
             let set = &mut TICDATA[((gametic / ticdup) as usize) % BACKUPTICS] as *mut TiccmdSetT;
 
-            if net_client_connected == 0 {
+            if !net_client_connected {
                 single_player_clear(set);
             }
 

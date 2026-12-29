@@ -19,8 +19,6 @@ use crate::doom::c_ffi::{degenmobj_t, mobj_t};
 use crate::doom::d_mode::GameMode;
 use std::ffi::{c_char, c_int, c_uint, c_void};
 
-use crate::types::Boolean;
-
 use crate::doom::m_fixed::{FRACBITS, FRACUNIT};
 use crate::doom::sounds::{
     Mus, MusicInfo, S_InitSfxLinks, S_music, S_sfx, SfxInfo, NUMMUSIC, NUMSFX,
@@ -129,9 +127,9 @@ pub static mut snd_SfxVolume: c_int = 8;
 #[no_mangle]
 pub static mut snd_MusicVolume: c_int = 8;
 
-/// Non-zero while music is paused, used by `S_PauseSound`/`S_ResumeSound`.
+/// True while music is paused, used by `S_PauseSound`/`S_ResumeSound`.
 #[no_mangle]
-pub static mut mus_paused: c_int = 0;
+pub static mut mus_paused: bool = false;
 
 /// Currently playing music entry, or null if no song is active.
 static mut mus_playing: *mut MusicInfo = std::ptr::null_mut();
@@ -169,14 +167,14 @@ pub extern "C" fn S_Init(sfx_volume: c_int, music_volume: c_int) {
             (*channels.offset(i as isize)).sfxinfo = std::ptr::null_mut();
         }
 
-        mus_paused = 0;
+        mus_paused = false;
 
         for i in 1..NUMSFX {
             (*std::ptr::addr_of_mut!(S_sfx[0]).add(i)).lumpnum = -1;
             (*std::ptr::addr_of_mut!(S_sfx[0]).add(i)).usefulness = -1;
         }
 
-        I_AtExit(S_Shutdown, Boolean::TRUE);
+        I_AtExit(S_Shutdown, true);
     }
 }
 
@@ -201,7 +199,7 @@ unsafe fn S_StopChannel(cnum: c_int) {
     let c = &mut *channels.offset(cnum as isize);
 
     if !c.sfxinfo.is_null() {
-        if I_SoundIsPlaying(c.handle) != 0 {
+        if I_SoundIsPlaying(c.handle) {
             I_StopSound(c.handle);
         }
 
@@ -234,7 +232,7 @@ pub extern "C" fn S_Start() {
             }
         }
 
-        mus_paused = 0;
+        mus_paused = false;
 
         let mnum: c_int;
 
@@ -466,9 +464,9 @@ pub extern "C" fn S_StartSound(origin_p: *mut c_void, sfx_id: c_int) {
 #[no_mangle]
 pub extern "C" fn S_PauseSound() {
     unsafe {
-        if !mus_playing.is_null() && mus_paused == 0 {
+        if !mus_playing.is_null() && !mus_paused {
             I_PauseSong();
-            mus_paused = 1;
+            mus_paused = true;
         }
     }
 }
@@ -478,9 +476,9 @@ pub extern "C" fn S_PauseSound() {
 #[no_mangle]
 pub extern "C" fn S_ResumeSound() {
     unsafe {
-        if !mus_playing.is_null() && mus_paused != 0 {
+        if !mus_playing.is_null() && mus_paused {
             I_ResumeSong();
-            mus_paused = 0;
+            mus_paused = false;
         }
     }
 }
@@ -500,7 +498,7 @@ pub extern "C" fn S_UpdateSounds(listener: *mut mobj_t) {
             let sfx = c.sfxinfo;
 
             if !sfx.is_null() {
-                if I_SoundIsPlaying(c.handle) != 0 {
+                if I_SoundIsPlaying(c.handle) {
                     let mut volume = snd_SfxVolume;
                     let mut sep = NORM_SEP;
 
@@ -614,10 +612,10 @@ pub extern "C" fn S_ChangeMusic(musicnum: c_int, looping: c_int) {
     }
 }
 
-/// Return non-zero if the music driver reports an active song. Thin wrapper
+/// Return `true` if the music driver reports an active song. Thin wrapper
 /// around `I_MusicIsPlaying`. C origin: `S_MusicPlaying` in `s_sound.c`.
 #[no_mangle]
-pub extern "C" fn S_MusicPlaying() -> c_int {
+pub extern "C" fn S_MusicPlaying() -> bool {
     I_MusicIsPlaying()
 }
 
@@ -630,7 +628,7 @@ pub extern "C" fn S_StopMusic() {
         if !mus_playing.is_null() {
             let m = &mut *mus_playing;
 
-            if mus_paused != 0 {
+            if mus_paused {
                 I_ResumeSong();
             }
 

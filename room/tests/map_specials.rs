@@ -93,7 +93,7 @@ unsafe fn stairs_raise_every_step() {
             .map(|i| lines.add(i))
             .find(|&l| matches!((*l).special, 7 | 8))
             .expect("no stairs line");
-        assert_eq!(EV_BuildStairs(line.cast(), StairKind::Build8), 1);
+        assert!(EV_BuildStairs(line.cast(), StairKind::Build8));
         let moving = all_sectors()
             .filter(|&s| !(*s).specialdata.is_null())
             .count();
@@ -113,7 +113,7 @@ unsafe fn crushers_keep_moving() {
             (*sector).ceilingheight,
             (*sector).floorheight + 8 * FRACUNIT,
         );
-        assert_eq!(EV_DoCeiling((&raw mut line).cast(), kind), 1);
+        assert!(EV_DoCeiling((&raw mut line).cast(), kind));
         let ceiling = (*sector).specialdata as *mut ceiling_t;
         assert_eq!((*ceiling).speed, speed * FRACUNIT, "{kind:?} speed");
         for _ in 0..2 {
@@ -134,7 +134,7 @@ unsafe fn lowered_ceilings_finish() {
     ] {
         load(1);
         let (sector, mut line) = tagged_sector();
-        assert_eq!(EV_DoCeiling((&raw mut line).cast(), kind), 1);
+        assert!(EV_DoCeiling((&raw mut line).cast(), kind));
         run_until(500, "ceiling removed", || (*sector).specialdata.is_null());
         assert_eq!(
             (*sector).ceilingheight,
@@ -151,12 +151,12 @@ unsafe fn crushing_floor_moves() {
     load(1);
     let (sector, mut line) = tagged_sector();
     let start = (*sector).floorheight;
-    assert_eq!(
-        EV_DoFloor((&raw mut line).cast(), FloorKind::RaiseFloorCrush),
-        1
-    );
+    assert!(EV_DoFloor(
+        (&raw mut line).cast(),
+        FloorKind::RaiseFloorCrush
+    ));
     let floor = (*sector).specialdata as *mut floormove_t;
-    assert_eq!((*floor).crush, 1);
+    assert!((*floor).crush);
     let target = (*floor).floordestheight;
     assert!(target > start);
     run_until(500, "crushing floor", || (*sector).specialdata.is_null());
@@ -355,10 +355,10 @@ unsafe fn saves_restore_the_game(dir: &Path) {
     load(1);
     let (sector, mut line) = tagged_sector();
     let index = sector.offset_from(sectors) as usize;
-    assert_eq!(
-        EV_DoFloor((&raw mut line).cast(), FloorKind::RaiseFloorCrush),
-        1
-    );
+    assert!(EV_DoFloor(
+        (&raw mut line).cast(),
+        FloorKind::RaiseFloorCrush
+    ));
     let target = (*((*sector).specialdata as *mut floormove_t)).floordestheight;
     p_tick::P_Ticker();
     save_and_load(dir);
@@ -378,13 +378,13 @@ unsafe fn old_saves_with_rising_stairs_load(dir: &Path) {
         .map(|i| lines.add(i))
         .find(|&l| matches!((*l).special, 7 | 8))
         .expect("no stairs line");
-    assert_eq!(EV_BuildStairs(line.cast(), StairKind::Build8), 1);
+    assert!(EV_BuildStairs(line.cast(), StairKind::Build8));
     let steps: Vec<_> = (0..numsectors as usize)
         .filter(|&i| !(*sectors.add(i)).specialdata.is_null())
         .map(|i| {
             let floor = (*sectors.add(i)).specialdata as *mut floormove_t;
             assert_eq!((*floor).r#type, FloorKind::RaiseFloor);
-            assert_eq!((*floor).crush, 0);
+            assert!(!(*floor).crush);
             (*floor).newspecial = MARK;
             (i, (*floor).floordestheight)
         })
@@ -469,7 +469,7 @@ unsafe fn players_respawn_facing_any_direction() {
     for angle in (-45..=360).step_by(45) {
         start.angle = angle;
         let before = mobjs();
-        assert_eq!(g_game::G_CheckSpot(0, (&raw mut start).cast()), 1);
+        assert!(g_game::G_CheckSpot(0, (&raw mut start).cast()));
         let new: Vec<_> = mobjs()
             .into_iter()
             .filter(|m| !before.contains(m))
@@ -490,7 +490,7 @@ unsafe fn players_can_leave_except_in_demos() {
     /// picks up the message.
     unsafe fn title_tics() {
         g_game::gamestate = GameState::DemoScreen;
-        d_main::advancedemo = 0;
+        d_main::advancedemo = false;
         d_loop::TryRunTics();
         assert_eq!(g_game::gamestate, GameState::DemoScreen);
     }
@@ -498,15 +498,15 @@ unsafe fn players_can_leave_except_in_demos() {
     // The slots belong to the recorded game while a demo plays.
     let mut demo = [0u8; 64];
     g_game::demo_p = demo.as_mut_ptr();
-    g_game::demoplayback = 1;
-    g_game::playeringame[1] = 1;
+    g_game::demoplayback = true;
+    g_game::playeringame[1] = true;
     g_game::players[1].playerstate = PlayerState::Live; // or the level would restart
     title_tics();
-    assert_eq!(g_game::playeringame[1], 1);
+    assert!(g_game::playeringame[1]);
 
-    g_game::demoplayback = 0;
+    g_game::demoplayback = false;
     title_tics();
-    assert_eq!(g_game::playeringame[1], 0);
+    assert!(!g_game::playeringame[1]);
     assert_eq!(message(), "Player 2 left the game");
 }
 
@@ -571,7 +571,7 @@ unsafe fn automap_shows_the_level() {
     (0..numlines as usize).for_each(|i| (*lines.add(i)).flags |= ML_MAPPED);
 
     key(m_controls::key_map_toggle, true);
-    assert_ne!(am_map::automapactive, 0);
+    assert!(am_map::automapactive);
     am_map::AM_Ticker();
     let start = automap_picture();
     let arrow = arrow_columns(&start);
@@ -613,7 +613,7 @@ unsafe fn automap_shows_the_level() {
 
     key(m_controls::key_map_follow, true);
     key(m_controls::key_map_toggle, true);
-    assert_eq!(am_map::automapactive, 0);
+    assert!(!am_map::automapactive);
 }
 
 /// The next/previous weapon keys go through all owned weapons in order.
@@ -664,16 +664,16 @@ unsafe fn turning_starts_slowly() {
 unsafe fn turbo_is_reported() {
     load(1);
     let (netcmds, gametic) = (d_net::netcmds, d_loop::gametic);
-    for (speed, reported) in [(0x32, 0), (0x33, 1)] {
+    for (speed, reported) in [(0x32, false), (0x33, true)] {
         let mut cmds: [TiccmdT; 4] = std::mem::zeroed();
         cmds[0].forwardmove = speed;
         d_net::netcmds = cmds.as_mut_ptr();
         d_loop::gametic = 1; // not a tic that shows the message
-        g_game::turbodetected[0] = 0;
+        g_game::turbodetected[0] = false;
         g_game::G_Ticker();
         assert_eq!(g_game::turbodetected[0], reported, "speed {speed}");
     }
-    g_game::turbodetected[0] = 0;
+    g_game::turbodetected[0] = false;
     (d_net::netcmds, d_loop::gametic) = (netcmds, gametic);
 }
 
@@ -688,7 +688,7 @@ unsafe fn old_bodies_disappear() {
         let body = room::doom::p_mobj::P_SpawnMobj(0, 0, 0, MobjType::Misc0); // armor, which does nothing
         g_game::players[0].mo = body.cast();
         bodies.push(body as usize);
-        assert_eq!(g_game::G_CheckSpot(0, (&raw mut start).cast()), 1);
+        assert!(g_game::G_CheckSpot(0, (&raw mut start).cast()));
     }
     let present: Vec<_> = mobjs().into_iter().map(|m| m as usize).collect();
     let kept: Vec<_> = bodies.iter().map(|b| present.contains(b)).collect();
@@ -726,7 +726,7 @@ fn map_specials() {
     argv.push(std::ptr::null_mut());
 
     unsafe {
-        d_loop::singletics = 1;
+        d_loop::singletics = true;
         room::doom::doomgeneric::doomgeneric_Create(args.len() as c_int, argv.as_mut_ptr());
 
         // Every shareware map must pass the map checks.

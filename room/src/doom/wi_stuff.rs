@@ -107,8 +107,8 @@ pub(crate) const SHOWNEXTLOCDELAY: c_int = 4;
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct wbplayerstruct_t {
-    /// Non-zero if this player slot is in use.
-    pub in_: c_int,
+    /// True if this player slot is in use.
+    pub in_: bool,
     /// Number of kills this player scored on the level.
     pub skills: c_int,
     /// Number of items this player collected.
@@ -579,8 +579,8 @@ static NUMANIMS: [c_int; NUMEPISODES] = [
 // Internal globals
 // ---------------------------------------------------------------------------
 
-/// Non-zero when the player pressed fire/use to skip the current count-up animation.
-static mut acceleratestage: c_int = 0;
+/// True when the player pressed fire/use to skip the current count-up animation.
+static mut acceleratestage: bool = false;
 /// Console player index (0-based); set from `wbs.pnum` by `WI_initVariables`.
 static mut me: c_int = 0;
 /// Current intermission state machine state.
@@ -593,8 +593,8 @@ static mut plrs: *mut wbplayerstruct_t = ptr::null_mut();
 static mut cnt: c_int = 0;
 /// Background animation beat counter; incremented every tic by `WI_Ticker`.
 static mut bcnt: c_int = 0;
-/// Non-zero on the first draw call after `WI_Start`, triggers a full background blit.
-static mut firstrefresh: c_int = 0;
+/// True on the first draw call after `WI_Start`, triggers a full background blit.
+static mut firstrefresh: bool = false;
 
 /// Running kill-percentage display values (count up toward actual percentage).
 static mut cnt_kills: [c_int; MAXPLAYERS] = [0; MAXPLAYERS];
@@ -683,7 +683,7 @@ static mut ng_state: c_int = 0;
 
 /// Single-player count-up sub-state index.
 static mut sp_state: c_int = 0;
-/// Non-zero when the "you are here" pointer should be drawn in `ShowNextLoc` state.
+/// True when the "you are here" pointer should be drawn in `ShowNextLoc` state.
 static mut snl_pointeron: bool = false;
 
 // ---------------------------------------------------------------------------
@@ -719,7 +719,7 @@ pub unsafe extern "C" fn WI_slamBackground() {
 // WI_Responder
 // ---------------------------------------------------------------------------
 
-/// Intermission event responder - always returns 0 (all input goes through `WI_checkForAccelerate`).
+/// Intermission event responder - always returns `false` (all input goes through `WI_checkForAccelerate`).
 ///
 /// Called by `G_Responder` in `g_game.c`.
 ///
@@ -729,8 +729,8 @@ pub unsafe extern "C" fn WI_slamBackground() {
 /// The function is `unsafe extern "C"` for ABI compatibility with the C
 /// responder signature only.
 #[no_mangle]
-pub unsafe extern "C" fn WI_Responder(_ev: *mut event_t) -> c_int {
-    0
+pub unsafe extern "C" fn WI_Responder(_ev: *mut event_t) -> bool {
+    false
 }
 
 // ---------------------------------------------------------------------------
@@ -1114,7 +1114,7 @@ pub unsafe extern "C" fn WI_End() {
 /// `cnt`. Caller must ensure `WI_Start` has been invoked.
 unsafe fn WI_initNoState() {
     state = stateenum_t::NoState;
-    acceleratestage = 0;
+    acceleratestage = false;
     cnt = 10;
 }
 
@@ -1145,7 +1145,7 @@ unsafe fn WI_updateNoState() {
 /// must ensure `WI_Start` has been invoked.
 unsafe fn WI_initShowNextLoc() {
     state = stateenum_t::ShowNextLoc;
-    acceleratestage = 0;
+    acceleratestage = false;
     cnt = SHOWNEXTLOCDELAY * TICRATE;
     WI_initAnimatedBack();
 }
@@ -1159,7 +1159,7 @@ unsafe fn WI_initShowNextLoc() {
 unsafe fn WI_updateShowNextLoc() {
     WI_updateAnimatedBack();
     cnt -= 1;
-    if cnt == 0 || acceleratestage != 0 {
+    if cnt == 0 || acceleratestage {
         WI_initNoState();
     } else {
         snl_pointeron = (cnt & 31) < 20;
@@ -1237,7 +1237,7 @@ unsafe fn WI_drawNoState() {
 unsafe fn WI_fragSum(playernum: c_int) -> c_int {
     let mut sum = 0;
     for i in 0..MAXPLAYERS {
-        if playeringame[i] != 0 && i as c_int != playernum {
+        if playeringame[i] && i as c_int != playernum {
             sum += (*plrs.offset(playernum as isize)).frags[i];
         }
     }
@@ -1258,14 +1258,14 @@ unsafe fn WI_fragSum(playernum: c_int) -> c_int {
 /// `playeringame`. Caller must ensure `WI_initVariables` has been invoked.
 unsafe fn WI_initDeathmatchStats() {
     state = stateenum_t::StatCount;
-    acceleratestage = 0;
+    acceleratestage = false;
     dm_state = 1;
     cnt_pause = TICRATE;
 
     for i in 0..MAXPLAYERS {
-        if playeringame[i] != 0 {
+        if playeringame[i] {
             for j in 0..MAXPLAYERS {
-                if playeringame[j] != 0 {
+                if playeringame[j] {
                     dm_frags[i][j] = 0;
                 }
             }
@@ -1290,12 +1290,12 @@ unsafe fn WI_initDeathmatchStats() {
 unsafe fn WI_updateDeathmatchStats() {
     WI_updateAnimatedBack();
 
-    if acceleratestage != 0 && dm_state != 4 {
-        acceleratestage = 0;
+    if acceleratestage && dm_state != 4 {
+        acceleratestage = false;
         for i in 0..MAXPLAYERS {
-            if playeringame[i] != 0 {
+            if playeringame[i] {
                 for j in 0..MAXPLAYERS {
-                    if playeringame[j] != 0 {
+                    if playeringame[j] {
                         dm_frags[i][j] = (*plrs.offset(i as isize)).frags[j];
                     }
                 }
@@ -1312,10 +1312,9 @@ unsafe fn WI_updateDeathmatchStats() {
         }
         let mut stillticking = false;
         for i in 0..MAXPLAYERS {
-            if playeringame[i] != 0 {
+            if playeringame[i] {
                 for j in 0..MAXPLAYERS {
-                    if playeringame[j] != 0 && dm_frags[i][j] != (*plrs.offset(i as isize)).frags[j]
-                    {
+                    if playeringame[j] && dm_frags[i][j] != (*plrs.offset(i as isize)).frags[j] {
                         if (*plrs.offset(i as isize)).frags[j] < 0 {
                             dm_frags[i][j] -= 1;
                         } else {
@@ -1344,7 +1343,7 @@ unsafe fn WI_updateDeathmatchStats() {
             dm_state += 1;
         }
     } else if dm_state == 4 {
-        if acceleratestage != 0 {
+        if acceleratestage {
             S_StartSound(ptr::null_mut(), Sfx::Slop as c_int);
             if gamemode == GameMode::Commercial {
                 WI_initNoState();
@@ -1386,7 +1385,7 @@ unsafe fn WI_drawDeathmatchStats() {
     let mut y = DM_MATRIXY;
 
     for i in 0..MAXPLAYERS {
-        if playeringame[i] != 0 {
+        if playeringame[i] {
             V_DrawPatch(
                 x - SHORT((*p[i]).width) as c_int / 2,
                 DM_MATRIXY - WI_SPACINGY,
@@ -1411,9 +1410,9 @@ unsafe fn WI_drawDeathmatchStats() {
 
     for i in 0..MAXPLAYERS {
         let mut x = DM_MATRIXX + DM_SPACINGX;
-        if playeringame[i] != 0 {
+        if playeringame[i] {
             for j in 0..MAXPLAYERS {
-                if playeringame[j] != 0 {
+                if playeringame[j] {
                     WI_drawNum(x + w, y, dm_frags[i][j], 2);
                 }
                 x += DM_SPACINGX;
@@ -1437,12 +1436,12 @@ unsafe fn WI_drawDeathmatchStats() {
 /// reads `playeringame`. Caller must ensure `WI_initVariables` has run.
 unsafe fn WI_initNetgameStats() {
     state = stateenum_t::StatCount;
-    acceleratestage = 0;
+    acceleratestage = false;
     ng_state = 1;
     cnt_pause = TICRATE;
 
     for i in 0..MAXPLAYERS {
-        if playeringame[i] == 0 {
+        if !playeringame[i] {
             continue;
         }
         cnt_kills[i] = 0;
@@ -1470,10 +1469,10 @@ unsafe fn WI_initNetgameStats() {
 unsafe fn WI_updateNetgameStats() {
     WI_updateAnimatedBack();
 
-    if acceleratestage != 0 && ng_state != 10 {
-        acceleratestage = 0;
+    if acceleratestage && ng_state != 10 {
+        acceleratestage = false;
         for i in 0..MAXPLAYERS {
-            if playeringame[i] == 0 {
+            if !playeringame[i] {
                 continue;
             }
             cnt_kills[i] = ((*plrs.offset(i as isize)).skills * 100) / (*wbs).maxkills;
@@ -1493,7 +1492,7 @@ unsafe fn WI_updateNetgameStats() {
         }
         let mut stillticking = false;
         for i in 0..MAXPLAYERS {
-            if playeringame[i] == 0 {
+            if !playeringame[i] {
                 continue;
             }
             cnt_kills[i] += 2;
@@ -1514,7 +1513,7 @@ unsafe fn WI_updateNetgameStats() {
         }
         let mut stillticking = false;
         for i in 0..MAXPLAYERS {
-            if playeringame[i] == 0 {
+            if !playeringame[i] {
                 continue;
             }
             cnt_items[i] += 2;
@@ -1535,7 +1534,7 @@ unsafe fn WI_updateNetgameStats() {
         }
         let mut stillticking = false;
         for i in 0..MAXPLAYERS {
-            if playeringame[i] == 0 {
+            if !playeringame[i] {
                 continue;
             }
             cnt_secret[i] += 2;
@@ -1556,7 +1555,7 @@ unsafe fn WI_updateNetgameStats() {
         }
         let mut stillticking = false;
         for i in 0..MAXPLAYERS {
-            if playeringame[i] == 0 {
+            if !playeringame[i] {
                 continue;
             }
             cnt_frags[i] += 1;
@@ -1572,7 +1571,7 @@ unsafe fn WI_updateNetgameStats() {
             ng_state += 1;
         }
     } else if ng_state == 10 {
-        if acceleratestage != 0 {
+        if acceleratestage {
             S_StartSound(ptr::null_mut(), Sfx::Sgcock as c_int);
             if gamemode == GameMode::Commercial {
                 WI_initNoState();
@@ -1632,7 +1631,7 @@ unsafe fn WI_drawNetgameStats() {
     let mut y = NG_STATSY + SHORT((*kills).height) as c_int;
 
     for i in 0..MAXPLAYERS {
-        if playeringame[i] == 0 {
+        if !playeringame[i] {
             continue;
         }
         let mut x = ng_statsx;
@@ -1668,7 +1667,7 @@ unsafe fn WI_drawNetgameStats() {
 /// Caller must ensure `WI_initVariables` has run.
 unsafe fn WI_initStats() {
     state = stateenum_t::StatCount;
-    acceleratestage = 0;
+    acceleratestage = false;
     sp_state = 1;
     cnt_kills[0] = -1;
     cnt_items[0] = -1;
@@ -1694,8 +1693,8 @@ unsafe fn WI_initStats() {
 unsafe fn WI_updateStats() {
     WI_updateAnimatedBack();
 
-    if acceleratestage != 0 && sp_state != 10 {
-        acceleratestage = 0;
+    if acceleratestage && sp_state != 10 {
+        acceleratestage = false;
         cnt_kills[0] = ((*plrs.offset(me as isize)).skills * 100) / (*wbs).maxkills;
         cnt_items[0] = ((*plrs.offset(me as isize)).sitems * 100) / (*wbs).maxitems;
         cnt_secret[0] = ((*plrs.offset(me as isize)).ssecret * 100) / (*wbs).maxsecret;
@@ -1757,7 +1756,7 @@ unsafe fn WI_updateStats() {
             }
         }
     } else if sp_state == 10 {
-        if acceleratestage != 0 {
+        if acceleratestage {
             S_StartSound(ptr::null_mut(), Sfx::Sgcock as c_int);
             if gamemode == GameMode::Commercial {
                 WI_initNoState();
@@ -1823,12 +1822,12 @@ unsafe fn WI_drawStats() {
 /// `acceleratestage`. Caller must ensure the player array is initialised.
 unsafe fn WI_checkForAccelerate() {
     for i in 0..MAXPLAYERS {
-        if playeringame[i] != 0 {
+        if playeringame[i] {
             let player = players.as_mut_ptr().add(i);
             if (*player).cmd.buttons & 1 != 0 {
                 // BT_ATTACK
                 if (*player).attackdown == 0 {
-                    acceleratestage = 1;
+                    acceleratestage = true;
                 }
                 (*player).attackdown = 1;
             } else {
@@ -1837,7 +1836,7 @@ unsafe fn WI_checkForAccelerate() {
             if (*player).cmd.buttons & 2 != 0 {
                 // BT_USE
                 if (*player).usedown == 0 {
-                    acceleratestage = 1;
+                    acceleratestage = true;
                 }
                 (*player).usedown = 1;
             } else {
@@ -1882,7 +1881,7 @@ pub unsafe extern "C" fn WI_Ticker() {
         stateenum_t::StatCount => {
             if deathmatch != 0 {
                 WI_updateDeathmatchStats();
-            } else if netgame != 0 {
+            } else if netgame {
                 WI_updateNetgameStats();
             } else {
                 WI_updateStats();
@@ -1970,7 +1969,7 @@ unsafe fn WI_loadUnloadData(callback: LoadCallback) {
     callback(c"WISCRT2".as_ptr().cast_mut(), &mut sp_secret);
 
     if W_CheckNumForName(c"WIOBJ".as_ptr().cast_mut()) >= 0 {
-        if netgame != 0 && deathmatch == 0 {
+        if netgame && deathmatch == 0 {
             callback(c"WIOBJ".as_ptr().cast_mut(), &mut items);
         } else {
             callback(c"WIOSTI".as_ptr().cast_mut(), &mut items);
@@ -2103,7 +2102,7 @@ pub unsafe extern "C" fn WI_Drawer() {
         stateenum_t::StatCount => {
             if deathmatch != 0 {
                 WI_drawDeathmatchStats();
-            } else if netgame != 0 {
+            } else if netgame {
                 WI_drawNetgameStats();
             } else {
                 WI_drawStats();
@@ -2139,10 +2138,10 @@ unsafe fn WI_initVariables(wbstartstruct: *mut wbstartstruct_t) {
     wbs = wbstartstruct;
     plrs = (*wbs).plyr.as_mut_ptr();
 
-    acceleratestage = 0;
+    acceleratestage = false;
     cnt = 0;
     bcnt = 0;
-    firstrefresh = 1;
+    firstrefresh = true;
     me = (*wbs).pnum;
 
     if (*wbs).maxkills == 0 {
@@ -2180,7 +2179,7 @@ pub unsafe extern "C" fn WI_Start(wbstartstruct: *mut wbstartstruct_t) {
 
     if deathmatch != 0 {
         WI_initDeathmatchStats();
-    } else if netgame != 0 {
+    } else if netgame {
         WI_initNetgameStats();
     } else {
         WI_initStats();

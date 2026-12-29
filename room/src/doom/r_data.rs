@@ -806,7 +806,7 @@ pub unsafe extern "C" fn R_InitTextures() {
     let temp2 = W_GetNumForName(c"S_END".as_ptr()) - 1;
     let temp3 = ((temp2 - temp1 + 63) / 64) + ((numtextures + 63) / 64);
 
-    if I_ConsoleStdout() != 0 {
+    if I_ConsoleStdout() {
         libc::printf(c"[".as_ptr());
         for _ in 0..temp3 + 9 {
             libc::printf(c" ".as_ptr());
@@ -1171,7 +1171,7 @@ pub unsafe extern "C" fn R_TextureNumForName(name: *mut c_char) -> c_int {
 
 /// Warm the WAD lump cache with all graphics used by the current level.
 ///
-/// Skipped entirely during demo playback (`demoplayback != 0`).
+/// Skipped entirely during demo playback (`demoplayback`).
 ///
 /// Iterates over sectors, sidedef texture slots, and the thinker list to
 /// build presence bitmaps for flats, textures, and sprites, then calls
@@ -1190,7 +1190,7 @@ pub unsafe extern "C" fn R_TextureNumForName(name: *mut c_char) -> c_int {
 /// - Must be called from the game-loop thread; touches global mutable state.
 #[no_mangle]
 pub unsafe extern "C" fn R_PrecacheLevel() {
-    if demoplayback != 0 {
+    if demoplayback {
         return;
     }
 

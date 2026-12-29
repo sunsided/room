@@ -263,7 +263,7 @@ fn mapnames_commercial_plutonia_starts_at_index_32() {
 #[test]
 fn chat_on_default_false() {
     unsafe {
-        assert_eq!(hu_stuff::chat_on, 0, "chat_on should be false by default");
+        assert!(!hu_stuff::chat_on, "chat_on should be false by default");
     }
 }
 
@@ -273,9 +273,8 @@ fn chat_on_default_false() {
 #[test]
 fn message_dontfuckwithme_default_false() {
     unsafe {
-        assert_eq!(
-            hu_stuff::message_dontfuckwithme,
-            0,
+        assert!(
+            !hu_stuff::message_dontfuckwithme,
             "message_dontfuckwithme should be false by default"
         );
     }

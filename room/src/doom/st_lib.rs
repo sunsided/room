@@ -8,7 +8,7 @@
 //! * [`st_percent_t`] - wraps an [`st_number_t`] and appends a `%` patch.
 //! * [`st_multicon_t`] - displays one patch from an indexed array, e.g. for
 //!   key-card icons or face sprites.
-//! * [`st_binicon_t`] - shows a patch when a boolean flag is non-zero, hides
+//! * [`st_binicon_t`] - shows a patch when a boolean flag is true, hides
 //!   it otherwise.
 //!
 //! All widgets use a "dirty bit" pattern: the previous value is cached and the
@@ -17,7 +17,7 @@
 //! status bar background).
 //!
 //! Notable Rust-vs-C differences:
-//! * C `boolean*` is `*mut c_int` throughout.
+//! * C `boolean*` is `*mut bool` throughout.
 //! * The `SHORT` macro (little-endian swap) is an identity function on x86_64.
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
@@ -59,9 +59,9 @@ pub struct st_number_t {
     pub oldnum: c_int,
     /// Pointer to the current integer value to display.
     pub num: *mut c_int,
-    /// Visibility flag pointer; widget is only drawn when `*on != 0`.
+    /// Visibility flag pointer; widget is only drawn when `*on` is true.
     /// Maps to `boolean*` in C.
-    pub on: *mut c_int, // boolean* (c_int in C)
+    pub on: *mut bool,
     /// Array of digit patches; `p[d]` is the patch for digit `d` (0-9).
     pub p: *mut *mut patch_t,
     /// User-defined auxiliary data (unused by the widget library itself).
@@ -106,8 +106,8 @@ pub struct st_multicon_t {
     pub oldinum: c_int,
     /// Pointer to the current icon index; `-1` suppresses drawing.
     pub inum: *mut c_int,
-    /// Visibility flag pointer; widget is only drawn when `*on != 0`.
-    pub on: *mut c_int,
+    /// Visibility flag pointer; widget is only drawn when `*on` is true.
+    pub on: *mut bool,
     /// Array of icon patches indexed by `*inum`.
     pub p: *mut *mut patch_t,
     /// User-defined auxiliary data (unused by the widget library itself).
@@ -117,7 +117,7 @@ pub struct st_multicon_t {
 /// A widget that shows a single patch when a boolean flag is set.
 ///
 /// Corresponds to `st_binicon_t` in `st_lib.h`. When `*val` transitions from
-/// zero to non-zero the patch is drawn; when it transitions back to zero the
+/// `false` to `true` the patch is drawn; when it goes back to `false` the
 /// patch area is erased from the backing screen. Used for key-card presence
 /// indicators and similar binary status elements.
 ///
@@ -132,12 +132,12 @@ pub struct st_binicon_t {
     /// Center-justified screen Y position.
     pub y: c_int,
     /// Cached value of `*val` from the previous frame.
-    pub oldval: c_int,
-    /// Pointer to the current boolean value (non-zero = draw, zero = hide).
-    pub val: *mut c_int,
-    /// Visibility flag pointer; widget is only drawn when `*on != 0`.
-    pub on: *mut c_int,
-    /// The patch to display when `*val != 0`.
+    pub oldval: bool,
+    /// Pointer to the current boolean value (true = draw, false = hide).
+    pub val: *mut bool,
+    /// Visibility flag pointer; widget is only drawn when `*on` is true.
+    pub on: *mut bool,
+    /// The patch to display when `*val` is true.
     pub p: *mut patch_t,
     /// User-defined auxiliary data (unused by the widget library itself).
     pub data: c_int,
@@ -184,7 +184,7 @@ pub extern "C" fn STlib_initNum(
     y: c_int,
     pl: *mut *mut patch_t,
     num: *mut c_int,
-    on: *mut c_int,
+    on: *mut bool,
     width: c_int,
 ) {
     unsafe {
@@ -215,7 +215,7 @@ pub extern "C" fn STlib_initNum(
 /// Panics via `i_error!` if the widget's Y position is above the status bar
 /// (`n->y - ST_Y < 0`).
 #[no_mangle]
-pub extern "C" fn STlib_drawNum(n: *mut st_number_t, _refresh: c_int) {
+pub extern "C" fn STlib_drawNum(n: *mut st_number_t, _refresh: bool) {
     unsafe {
         let mut numdigits = (*n).width;
         let num = *(*n).num;
@@ -282,13 +282,13 @@ pub extern "C" fn STlib_drawNum(n: *mut st_number_t, _refresh: c_int) {
 
 /// Update a number widget, redrawing it if the widget is visible.
 ///
-/// Calls [`STlib_drawNum`] when `*n.on != 0`. In the C original this function
+/// Calls [`STlib_drawNum`] when `*n.on` is true. In the C original this function
 /// also checked whether the value had changed before drawing; this port always
 /// redraws when visible (matching the `refresh` path).
 #[no_mangle]
-pub extern "C" fn STlib_updateNum(n: *mut st_number_t, refresh: c_int) {
+pub extern "C" fn STlib_updateNum(n: *mut st_number_t, refresh: bool) {
     unsafe {
-        if *(*n).on != 0 {
+        if *(*n).on {
             STlib_drawNum(n, refresh);
         }
     }
@@ -309,7 +309,7 @@ pub extern "C" fn STlib_initPercent(
     y: c_int,
     pl: *mut *mut patch_t,
     num: *mut c_int,
-    on: *mut c_int,
+    on: *mut bool,
     percent: *mut patch_t,
 ) {
     unsafe {
@@ -322,12 +322,12 @@ pub extern "C" fn STlib_initPercent(
 
 /// Update a percent widget, drawing the `%` patch and updating the number.
 ///
-/// When `refresh != 0` and the widget is visible, draws the `%` patch at the
+/// When `refresh` and the widget is visible, draws the `%` patch at the
 /// number's position before delegating to [`STlib_updateNum`].
 #[no_mangle]
-pub extern "C" fn STlib_updatePercent(per: *mut st_percent_t, refresh: c_int) {
+pub extern "C" fn STlib_updatePercent(per: *mut st_percent_t, refresh: bool) {
     unsafe {
-        if refresh != 0 && *(*per).n.on != 0 {
+        if refresh && *(*per).n.on {
             V_DrawPatch((*per).n.x, (*per).n.y, (*per).p);
         }
         STlib_updateNum(&mut (*per).n, refresh);
@@ -349,7 +349,7 @@ pub extern "C" fn STlib_initMultIcon(
     y: c_int,
     il: *mut *mut patch_t,
     inum: *mut c_int,
-    on: *mut c_int,
+    on: *mut bool,
 ) {
     unsafe {
         (*i).x = x;
@@ -364,21 +364,21 @@ pub extern "C" fn STlib_initMultIcon(
 /// Update a multi-icon widget, redrawing if the index changed or refresh is
 /// requested.
 ///
-/// When the widget is visible and (`oldinum != *inum` or `refresh != 0`) and
+/// When the widget is visible and (`oldinum != *inum` or `refresh`) and
 /// `*inum != -1`:
 /// * If there was a previous icon (`oldinum != -1`), erases it by blitting its
 ///   patch area from `st_backing_screen`.
 /// * Draws the new icon patch using `V_DrawPatch`.
 /// * Updates `oldinum`.
 ///
-/// Skips all work when `*on == 0` or `*inum == -1`.
+/// Skips all work when `*on` is false or `*inum == -1`.
 ///
 /// Panics via `i_error!` if the widget's Y position is above the status bar
 /// (`y - ST_Y < 0`) when erasing a previous icon.
 #[no_mangle]
-pub extern "C" fn STlib_updateMultIcon(mi: *mut st_multicon_t, refresh: c_int) {
+pub extern "C" fn STlib_updateMultIcon(mi: *mut st_multicon_t, refresh: bool) {
     unsafe {
-        if *(*mi).on != 0 && ((*mi).oldinum != *(*mi).inum || refresh != 0) && *(*mi).inum != -1 {
+        if *(*mi).on && ((*mi).oldinum != *(*mi).inum || refresh) && *(*mi).inum != -1 {
             if (*mi).oldinum != -1 {
                 let old_patch = *(*mi).p.offset((*mi).oldinum as isize);
                 let x = (*mi).x - short_swap((*old_patch).leftoffset) as c_int;
@@ -411,13 +411,13 @@ pub extern "C" fn STlib_initBinIcon(
     x: c_int,
     y: c_int,
     i: *mut patch_t,
-    val: *mut c_int,
-    on: *mut c_int,
+    val: *mut bool,
+    on: *mut bool,
 ) {
     unsafe {
         (*b).x = x;
         (*b).y = y;
-        (*b).oldval = 0;
+        (*b).oldval = false;
         (*b).val = val;
         (*b).on = on;
         (*b).p = i;
@@ -426,20 +426,20 @@ pub extern "C" fn STlib_initBinIcon(
 
 /// Update a binary icon widget, toggling the patch when the value changes.
 ///
-/// When the widget is visible and (`oldval != *val` or `refresh != 0`):
+/// When the widget is visible and (`oldval != *val` or `refresh`):
 /// * Computes the patch's top-left corner using its `leftoffset` / `topoffset`.
-/// * If `*val != 0`, draws the patch with `V_DrawPatch`.
-/// * If `*val == 0`, erases the patch area by blitting from `st_backing_screen`.
+/// * If `*val` is true, draws the patch with `V_DrawPatch`.
+/// * If `*val` is false, erases the patch area by blitting from `st_backing_screen`.
 /// * Updates `oldval`.
 ///
-/// Skips all work when `*on == 0`.
+/// Skips all work when `*on` is false.
 ///
 /// Panics via `i_error!` if the widget's Y position is above the status bar
 /// (`y - ST_Y < 0`).
 #[no_mangle]
-pub extern "C" fn STlib_updateBinIcon(bi: *mut st_binicon_t, refresh: c_int) {
+pub extern "C" fn STlib_updateBinIcon(bi: *mut st_binicon_t, refresh: bool) {
     unsafe {
-        if *(*bi).on != 0 && ((*bi).oldval != *(*bi).val || refresh != 0) {
+        if *(*bi).on && ((*bi).oldval != *(*bi).val || refresh) {
             let p = (*bi).p;
             let x = (*bi).x - short_swap((*p).leftoffset) as c_int;
             let y = (*bi).y - short_swap((*p).topoffset) as c_int;
@@ -450,7 +450,7 @@ pub extern "C" fn STlib_updateBinIcon(bi: *mut st_binicon_t, refresh: c_int) {
                 i_error!("updateBinIcon: y - ST_Y < 0");
             }
 
-            if *(*bi).val != 0 {
+            if *(*bi).val {
                 V_DrawPatch((*bi).x, (*bi).y, p);
             } else {
                 V_CopyRect(x, y - ST_Y, st_backing_screen, w, h, x, y);

@@ -14,15 +14,19 @@
 //! modules.
 //!
 //! Notable Rust-vs-C differences:
-//! * C `boolean` maps to `c_int`; the `always_off` local uses `c_int` rather
-//!   than `bool` to keep the ABI identical.
+//! * C `boolean` is `bool`.
 //! * The `SHORT` macro (little-endian swap) is an identity function on x86_64.
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::am_map::automapactive;
 use crate::doom::d_mode::{GameMission, GameMode, GameVersion};
+use crate::doom::g_game::{consoleplayer, gameepisode, gamemap, netgame, playeringame};
+use crate::doom::m_menu::showMessages;
+use crate::doom::s_sound::S_StartSound;
 use crate::doom::sounds::Sfx;
-use std::ffi::{c_char, c_int, c_void};
+use crate::doom::w_wad::W_CacheLumpName;
+use std::ffi::{c_char, c_int};
 use std::ptr;
 
 use crate::doom::d_event::{event_t, EventType};
@@ -145,22 +149,22 @@ pub static mut chat_char: c_char = 0;
 #[no_mangle]
 pub static mut hu_font: [*mut patch_t; HU_FONTSIZE] = [ptr::null_mut(); HU_FONTSIZE];
 
-/// Non-zero while the chat input widget is active.
+/// True while the chat input widget is active.
 ///
 /// Used as the `on` pointer for `w_chat`; also read by `g_game.c` to decide
 /// whether typing should be consumed by the chat system. Corresponds to
 /// `chat_on` in `hu_stuff.c`.
 #[no_mangle]
-pub static mut chat_on: c_int = 0;
+pub static mut chat_on: bool = false;
 
-/// When non-zero, the next player message is treated as critical and will not
+/// When true, the next player message is treated as critical and will not
 /// be suppressed even if `showMessages` is off.
 ///
 /// Set by the game logic (e.g., picked-up key messages) and cleared after
 /// the message is displayed. Corresponds to `message_dontfuckwithme` in
 /// `hu_stuff.c`. Also exported so `p_inter.c` can set it from the C side.
 #[no_mangle]
-pub static mut message_dontfuckwithme: c_int = 0;
+pub static mut message_dontfuckwithme: bool = false;
 
 /// Display names for Doom 1 / Ultimate Doom maps (E1M1-E4M9 plus stubs).
 ///
@@ -338,18 +342,18 @@ static mut w_title: hu_textline_t = unsafe { std::mem::zeroed() };
 static mut w_chat: hu_itext_t = unsafe { std::mem::zeroed() };
 /// Permanent zero used as the `on` pointer for [`w_inputbuffer`] widgets so
 /// they are never rendered to the screen.
-static mut always_off: c_int = 0;
+static mut always_off: bool = false;
 /// Per-player chat destination byte: 1-4 target that player, 5 = broadcast.
 static mut chat_dest: [c_char; MAXPLAYERS] = [0; MAXPLAYERS];
 /// Hidden input buffer widgets that accumulate incoming chat keystrokes for
 /// each remote player before the message is confirmed with Enter.
 static mut w_inputbuffer: [hu_itext_t; MAXPLAYERS] = unsafe { std::mem::zeroed() };
-/// Non-zero while a player message is being displayed.
+/// True while a player message is being displayed.
 /// Used as the `on` pointer for [`w_message`].
-static mut message_on: c_int = 0;
-/// Non-zero when the current message must not be overridden by a non-critical
+static mut message_on: bool = false;
+/// True when the current message must not be overridden by a non-critical
 /// new message. Set when a `message_dontfuckwithme` message is displayed.
-static mut message_nottobefuckedwith: c_int = 0;
+static mut message_nottobefuckedwith: bool = false;
 /// Scrolling player-message widget displayed at the top of the screen.
 static mut w_message: hu_stext_t = unsafe { std::mem::zeroed() };
 /// Countdown timer (in tics) until the current message is hidden.
@@ -365,28 +369,6 @@ static mut chatchars: [c_char; QUEUESIZE] = [0; QUEUESIZE];
 static mut head: usize = 0;
 /// Read index into [`chatchars`]; advanced by [`HU_dequeueChatChar`].
 static mut tail: usize = 0;
-
-extern "C" {
-    /// Load a WAD lump by name and return a pointer to its data (w_wad.c).
-    fn W_CacheLumpName(name: *const c_char, tag: c_int) -> *mut c_void;
-    /// Start a sound effect, optionally at a map-object origin (s_sound.c).
-    fn S_StartSound(origin_p: *mut c_void, sfx_id: c_int);
-    /// Non-zero while the automap overlay is active (am_map.c).
-    static mut automapactive: c_int;
-    /// Non-zero for network games (d_net.c).
-    static mut netgame: c_int;
-    /// Per-player presence flags; `playeringame[i]` is non-zero if player `i`
-    /// is active (doomstat.c / g_game.c).
-    static mut playeringame: [c_int; MAXPLAYERS];
-    /// Index of the local player (0-3) (doomstat.c).
-    static mut consoleplayer: c_int;
-    /// Non-zero if the "show messages" option is enabled (doomstat.c).
-    static mut showMessages: c_int;
-    /// Current episode number (1-4) for Doom 1 (doomstat.c).
-    static mut gameepisode: c_int;
-    /// Current map number within the episode (doomstat.c).
-    static mut gamemap: c_int;
-}
 
 // ---------------------------------------------------------------------------
 // Functions
@@ -440,10 +422,10 @@ pub extern "C" fn HU_Start() {
 
         plr = std::ptr::addr_of_mut!(crate::doom::d_player::players[0])
             .offset(consoleplayer as isize);
-        message_on = 0;
-        message_dontfuckwithme = 0;
-        message_nottobefuckedwith = 0;
-        chat_on = 0;
+        message_on = false;
+        message_dontfuckwithme = false;
+        message_nottobefuckedwith = false;
+        chat_on = false;
 
         // create the message widget
         HUlib_initSText(
@@ -527,7 +509,7 @@ pub extern "C" fn HU_Drawer() {
     unsafe {
         HUlib_drawSText(&raw mut w_message);
         HUlib_drawIText(&raw mut w_chat);
-        if automapactive != 0 {
+        if automapactive {
             HUlib_drawTextLine(&raw mut w_title, 0);
         }
     }
@@ -565,29 +547,29 @@ pub extern "C" fn HU_Ticker() {
         if message_counter != 0 {
             message_counter -= 1;
             if message_counter == 0 {
-                message_on = 0;
-                message_nottobefuckedwith = 0;
+                message_on = false;
+                message_nottobefuckedwith = false;
             }
         }
 
-        if showMessages != 0 || message_dontfuckwithme != 0 {
+        if showMessages != 0 || message_dontfuckwithme {
             // display message if necessary
-            if (!(*plr).message.is_null() && message_nottobefuckedwith == 0)
-                || (!(*plr).message.is_null() && message_dontfuckwithme != 0)
+            if (!(*plr).message.is_null() && !message_nottobefuckedwith)
+                || (!(*plr).message.is_null() && message_dontfuckwithme)
             {
                 HUlib_addMessageToSText(&raw mut w_message, ptr::null_mut(), (*plr).message);
                 (*plr).message = ptr::null_mut();
-                message_on = 1;
+                message_on = true;
                 message_counter = HU_MSGTIMEOUT;
                 message_nottobefuckedwith = message_dontfuckwithme;
-                message_dontfuckwithme = 0;
+                message_dontfuckwithme = false;
             }
         }
 
         // check for incoming chat characters
-        if netgame != 0 {
+        if netgame {
             for i in 0..MAXPLAYERS {
-                if playeringame[i] == 0 {
+                if !playeringame[i] {
                     continue;
                 }
                 if i != consoleplayer as usize {
@@ -597,7 +579,7 @@ pub extern "C" fn HU_Ticker() {
                             chat_dest[i] = c as c_char;
                         } else {
                             let rc = HUlib_keyInIText(&mut w_inputbuffer[i], c);
-                            if rc != 0 && c == KEY_ENTER {
+                            if rc && c == KEY_ENTER {
                                 if w_inputbuffer[i].l.len != 0
                                     && (chat_dest[i] == (consoleplayer + 1) as c_char
                                         || chat_dest[i] == HU_BROADCAST as c_char)
@@ -607,8 +589,8 @@ pub extern "C" fn HU_Ticker() {
                                         player_names[i],
                                         w_inputbuffer[i].l.l.as_mut_ptr(),
                                     );
-                                    message_nottobefuckedwith = 1;
-                                    message_on = 1;
+                                    message_nottobefuckedwith = true;
+                                    message_on = true;
                                     message_counter = HU_MSGTIMEOUT;
                                     if gamemode == GameMode::Commercial {
                                         S_StartSound(ptr::null_mut(), Sfx::Radio as c_int);
@@ -665,10 +647,10 @@ pub extern "C" fn HU_dequeueChatChar() -> c_char {
 
 /// Handle a keyboard event for the HUD system.
 ///
-/// Returns 1 if the event was consumed (and should not be passed to the game),
-/// 0 otherwise. Handles the following cases:
+/// Returns `true` if the event was consumed (and should not be passed to the game),
+/// `false` otherwise. Handles the following cases:
 /// * Shift, RAlt, LAlt: track modifier state; not consumed.
-/// * Non-keydown events: ignored (return 0).
+/// * Non-keydown events: ignored (return `false`).
 /// * When chat is off: message-refresh key, broadcast-chat key, and
 ///   player-targeted chat keys (multiplayer only).
 /// * When chat is on: Alt+digit sends a chat macro; other printable keys are
@@ -677,7 +659,7 @@ pub extern "C" fn HU_dequeueChatChar() -> c_char {
 ///
 /// Called from `G_Responder` in `g_game.c`.
 #[no_mangle]
-pub extern "C" fn HU_Responder(ev: *mut event_t) -> c_int {
+pub extern "C" fn HU_Responder(ev: *mut event_t) -> bool {
     unsafe {
         static mut lastmessage: [c_char; 81] = [0; 81];
         static mut altdown: bool = false;
@@ -687,40 +669,40 @@ pub extern "C" fn HU_Responder(ev: *mut event_t) -> c_int {
 
         let mut numplayers = 0;
         for i in 0..MAXPLAYERS {
-            if playeringame[i] != 0 {
+            if playeringame[i] {
                 numplayers += 1;
             }
         }
 
         if ev.data1 == KEY_RSHIFT as c_int {
-            return 0;
+            return false;
         } else if ev.data1 == KEY_RALT as c_int || ev.data1 == KEY_LALT as c_int {
             altdown = ev.type_ == EventType::KeyDown;
-            return 0;
+            return false;
         }
 
         if ev.type_ != EventType::KeyDown {
-            return 0;
+            return false;
         }
 
         let mut eatkey = false;
 
-        if chat_on == 0 {
+        if !chat_on {
             if ev.data1 == key_message_refresh {
-                message_on = 1;
+                message_on = true;
                 message_counter = HU_MSGTIMEOUT;
                 eatkey = true;
-            } else if netgame != 0 && ev.data2 == key_multi_msg {
+            } else if netgame && ev.data2 == key_multi_msg {
                 eatkey = true;
-                chat_on = 1;
+                chat_on = true;
                 HUlib_resetIText(&raw mut w_chat);
                 HU_queueChatChar(HU_BROADCAST as c_char);
-            } else if netgame != 0 && numplayers > 2 {
+            } else if netgame && numplayers > 2 {
                 for i in 0..MAXPLAYERS {
                     if ev.data2 == key_multi_msgplayer[i] {
-                        if playeringame[i] != 0 && i != consoleplayer as usize {
+                        if playeringame[i] && i != consoleplayer as usize {
                             eatkey = true;
-                            chat_on = 1;
+                            chat_on = true;
                             HUlib_resetIText(&raw mut w_chat);
                             HU_queueChatChar((i + 1) as c_char);
                             break;
@@ -742,7 +724,7 @@ pub extern "C" fn HU_Responder(ev: *mut event_t) -> c_int {
             if altdown {
                 let c = (ev.data1 - b'0' as c_int) as u8;
                 if c > 9 {
-                    return 0;
+                    return false;
                 }
                 let macromessage = chat_macros[c as usize];
                 HU_queueChatChar(KEY_ENTER as c_char);
@@ -752,18 +734,18 @@ pub extern "C" fn HU_Responder(ev: *mut event_t) -> c_int {
                     p = p.add(1);
                 }
                 HU_queueChatChar(KEY_ENTER as c_char);
-                chat_on = 0;
+                chat_on = false;
                 M_StringCopy(std::ptr::addr_of_mut!(lastmessage[0]), macromessage, 81);
                 (*plr).message = std::ptr::addr_of_mut!(lastmessage[0]);
                 eatkey = true;
             } else {
                 let c = ev.data2 as u8;
-                eatkey = HUlib_keyInIText(&raw mut w_chat, c) != 0;
+                eatkey = HUlib_keyInIText(&raw mut w_chat, c);
                 if eatkey {
                     HU_queueChatChar(c as c_char);
                 }
                 if c == KEY_ENTER {
-                    chat_on = 0;
+                    chat_on = false;
                     if w_chat.l.len != 0 {
                         M_StringCopy(
                             std::ptr::addr_of_mut!(lastmessage[0]),
@@ -773,15 +755,11 @@ pub extern "C" fn HU_Responder(ev: *mut event_t) -> c_int {
                         (*plr).message = std::ptr::addr_of_mut!(lastmessage[0]);
                     }
                 } else if c == KEY_ESCAPE {
-                    chat_on = 0;
+                    chat_on = false;
                 }
             }
         }
 
-        if eatkey {
-            1
-        } else {
-            0
-        }
+        eatkey
     }
 }

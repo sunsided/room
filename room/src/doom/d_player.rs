@@ -8,7 +8,7 @@
 //! here because they belong closely together.
 //!
 //! Rust differences from C:
-//! - Boolean fields (`cards`, `backpack`, `weaponowned`, `didsecret`) that are
+//! - bool fields (`cards`, `backpack`, `weaponowned`, `didsecret`) that are
 //!   `boolean` in C are stored as `c_int` here to keep the struct layout
 //!   identical to the C ABI on x86-64 Linux (where `boolean = unsigned int =
 //!   4 bytes`).  Using a Rust `bool` would break layout because `bool` is 1
@@ -25,6 +25,18 @@ use crate::doom::c_ffi::mobj_t;
 use crate::types::c_enum;
 use std::ffi::c_char;
 use std::os::raw::c_int;
+
+c_enum! {
+    /// Armor that a player wears. Each step protects 100 points.
+    pub enum Armor {
+        /// No armor.
+        None,
+        /// Green armor stops a third of the damage.
+        Green,
+        /// Blue armor stops half of the damage.
+        Blue,
+    }
+}
 
 c_enum! {
     /// Life cycle of a player (`playerstate_t` in `d_player.h`).
@@ -215,8 +227,8 @@ pub struct PlayerT {
     pub health: c_int,
     /// Armor point total; 0 = no armor.
     pub armorpoints: c_int,
-    /// Armor type: 0 = none, 1 = green armor (33%), 2 = blue armor (50%).
-    pub armortype: c_int,
+    /// Which armor the player wears.
+    pub armortype: Armor,
     /// Active power-up tic counters ([`Power`] index); invulnerability/invisibility count down.
     pub powers: [c_int; NUMPOWERS],
     /// Key card / skull key possession flags ([`Card`] index); non-zero means owned.

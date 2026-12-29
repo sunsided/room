@@ -39,7 +39,7 @@ use crate::doom::tables::{finecosine, finesine};
 /// 5. Sets `reactiontime = 18` to freeze player movement briefly.
 /// 6. Zeros `thing`'s momentum and copies the marker's angle.
 ///
-/// Returns `1` on a successful teleport, `0` if no suitable destination was
+/// Returns `true` on a successful teleport, `false` if no suitable destination was
 /// found or if `P_TeleportMove` failed.  Missiles (`MF_MISSILE`) and things
 /// that hit the back of the line (`side == 1`) are rejected immediately.
 ///
@@ -51,16 +51,16 @@ use crate::doom::tables::{finecosine, finesine};
 /// the call.  The global arrays `sectors` and `thinkercap` must be initialised
 /// (i.e. a level must be loaded).
 #[no_mangle]
-pub extern "C" fn EV_Teleport(line: *mut line_t, side: c_int, thing: *mut mobj_t) -> c_int {
+pub extern "C" fn EV_Teleport(line: *mut line_t, side: c_int, thing: *mut mobj_t) -> bool {
     unsafe {
         // Don't teleport missiles
         if (*thing).flags & MF_MISSILE != 0 {
-            return 0;
+            return false;
         }
 
         // Don't teleport if hit back of line
         if side == 1 {
-            return 0;
+            return false;
         }
 
         let tag = (*line).tag;
@@ -102,8 +102,8 @@ pub extern "C" fn EV_Teleport(line: *mut line_t, side: c_int, thing: *mut mobj_t
                 let oldy = (*thing).y;
                 let oldz = (*thing).z;
 
-                if P_TeleportMove(thing, (*m).x, (*m).y) == 0 {
-                    return 0;
+                if !P_TeleportMove(thing, (*m).x, (*m).y) {
+                    return false;
                 }
 
                 // Final Doom quirk: don't set z
@@ -139,11 +139,11 @@ pub extern "C" fn EV_Teleport(line: *mut line_t, side: c_int, thing: *mut mobj_t
                 (*thing).momx = 0;
                 (*thing).momy = 0;
                 (*thing).momz = 0;
-                return 1;
+                return true;
             }
         }
     }
-    0
+    false
 }
 
 #[cfg(test)]

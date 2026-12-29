@@ -23,8 +23,6 @@ use crate::doom::p_saveg::SAVESTRINGSIZE;
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr;
 
-use crate::types::Boolean;
-
 use super::d_event::{event_t, EventType};
 use super::d_player::M_Menu_SetPlayerMessage;
 use super::doomstat::{gamemission, gamemode, gameversion};
@@ -193,8 +191,8 @@ pub static mut screenblocks: c_int = 10;
 static mut screenSize: c_int = 0;
 /// Save slot used for quicksave/quickload (-1 = none, -2 = slot selection pending).
 static mut quickSaveSlot: c_int = -1;
-/// Non-zero when a modal message/confirmation overlay is active.
-static mut messageToPrint: c_int = 0;
+/// True when a modal message/confirmation overlay is active.
+static mut messageToPrint: bool = false;
 /// Pointer to the C-string displayed in the active modal overlay.
 static mut messageString: *mut c_char = ptr::null_mut();
 /// Screen x pixel of the modal message's left edge.
@@ -202,9 +200,9 @@ static mut messx: c_int = 0;
 /// Screen y pixel of the modal message's top edge.
 static mut messy: c_int = 0;
 /// Value of `menuactive` saved when a modal message was opened, restored on dismissal.
-static mut messageLastMenuActive: c_int = 0;
-/// Non-zero when the modal message requires a y/n or specific key response.
-static mut messageNeedsInput: c_int = 0;
+static mut messageLastMenuActive: bool = false;
+/// True when the modal message requires a y/n or specific key response.
+static mut messageNeedsInput: bool = false;
 /// Callback invoked with the key code when the modal message is dismissed.
 static mut messageRoutine: Option<extern "C" fn(c_int)> = None;
 
@@ -220,8 +218,8 @@ pub static mut gammamsg: [[c_char; 26]; 5] = [
     make_gamma_msg("Gamma correction level 4"),
 ];
 
-/// Non-zero while the player is typing a save-game description string.
-static mut saveStringEnter: c_int = 0;
+/// True while the player is typing a save-game description string.
+static mut saveStringEnter: bool = false;
 /// Save slot index currently being named.
 static mut saveSlot: c_int = 0;
 /// Cursor position (character count) within the save-game description string.
@@ -229,13 +227,13 @@ static mut saveCharIndex: c_int = 0;
 /// Copy of the original description before editing, restored on Escape.
 static mut saveOldString: [c_char; SAVESTRINGSIZE] = [0; SAVESTRINGSIZE];
 
-/// Non-zero while a help/read-this screen is being displayed; suppresses status bar.
+/// True while a help/read-this screen is being displayed; suppresses status bar.
 /// Exported for `d_main.c` which checks it before re-drawing the play area.
 #[no_mangle]
-pub static mut inhelpscreens: c_int = 0;
-/// Non-zero while the menu overlay is open; read by `G_Responder` and `D_Display`.
+pub static mut inhelpscreens: bool = false;
+/// True while the menu overlay is open; read by `G_Responder` and `D_Display`.
 #[no_mangle]
-pub static mut menuactive: c_int = 0;
+pub static mut menuactive: bool = false;
 
 /// Save-game description strings for all 6 save slots, read from each save file header.
 static mut savegamestrings: [[c_char; SAVESTRINGSIZE]; 10] = [[0; SAVESTRINGSIZE]; 10];
@@ -616,13 +614,13 @@ extern "C" fn M_LoadSelect(choice: c_int) {
 /// Navigate to the Load Game menu page (suppressed during network games).
 extern "C" fn M_LoadGame(_choice: c_int) {
     unsafe {
-        if netgame != 0 {
+        if netgame {
             M_StartMessage(
                 c"you can't do load while in a net game!\n\npress a key."
                     .as_ptr()
                     .cast_mut(),
                 None,
-                0,
+                false,
             );
             return;
         }
@@ -651,7 +649,7 @@ extern "C" fn M_DrawSave() {
             );
         }
 
-        if saveStringEnter != 0 {
+        if saveStringEnter {
             let w = M_StringWidth(savegamestrings[saveSlot as usize].as_mut_ptr());
             M_WriteText(
                 LoadDef.x as c_int + w,
@@ -676,7 +674,7 @@ fn M_DoSave(slot: c_int) {
 /// Enter string-editing mode for save slot `choice`, preserving the old description.
 extern "C" fn M_SaveSelect(choice: c_int) {
     unsafe {
-        saveStringEnter = 1;
+        saveStringEnter = true;
         saveSlot = choice;
         M_StringCopy(
             std::ptr::addr_of_mut!(saveOldString[0]),
@@ -697,13 +695,13 @@ extern "C" fn M_SaveSelect(choice: c_int) {
 /// Navigate to the Save Game menu page (suppressed when not in-game or not at `GameState::Level`).
 extern "C" fn M_SaveGame(_choice: c_int) {
     unsafe {
-        if usergame == 0 {
+        if !usergame {
             M_StartMessage(
                 c"you can't save if you aren't playing!\n\npress a key."
                     .as_ptr()
                     .cast_mut(),
                 None,
-                0,
+                false,
             );
             return;
         }
@@ -722,7 +720,7 @@ extern "C" fn M_SaveGame(_choice: c_int) {
 /// "waiting for slot selection". Otherwise shows a y/n confirmation prompt.
 fn M_QuickSave() {
     unsafe {
-        if usergame == 0 {
+        if !usergame {
             S_StartSound(ptr::null_mut(), Sfx::Oof as c_int);
             return;
         }
@@ -747,7 +745,7 @@ fn M_QuickSave() {
         M_StartMessage(
             std::ptr::addr_of_mut!(QUICK_SAVE_MSG[0]),
             Some(M_QuickSaveResponse),
-            1,
+            true,
         );
     }
 }
@@ -768,13 +766,13 @@ extern "C" fn M_QuickSaveResponse(key: c_int) {
 /// Suppressed during network games. Shows a y/n confirmation before loading.
 fn M_QuickLoad() {
     unsafe {
-        if netgame != 0 {
+        if netgame {
             M_StartMessage(
                 c"you can't quickload during a netgame!\n\npress a key."
                     .as_ptr()
                     .cast_mut(),
                 None,
-                0,
+                false,
             );
             return;
         }
@@ -782,7 +780,7 @@ fn M_QuickLoad() {
             M_StartMessage(
                 c"you haven't picked a quicksave slot yet!\n\npress a key.".as_ptr() as *mut c_char,
                 None,
-                0,
+                false,
             );
             return;
         }
@@ -797,7 +795,7 @@ fn M_QuickLoad() {
         M_StartMessage(
             std::ptr::addr_of_mut!(QUICK_LOAD_MSG[0]),
             Some(M_QuickLoadResponse),
-            1,
+            true,
         );
     }
 }
@@ -819,7 +817,7 @@ extern "C" fn M_QuickLoadResponse(key: c_int) {
 /// position based on `gameversion` and `gamemode`.
 extern "C" fn M_DrawReadThis1() {
     unsafe {
-        inhelpscreens = 1;
+        inhelpscreens = true;
 
         let lumpname: *const c_char;
         let skullx: i16;
@@ -865,7 +863,7 @@ extern "C" fn M_DrawReadThis1() {
 /// Draw the second "Read This" help screen (`HELP1` lump).
 extern "C" fn M_DrawReadThis2() {
     unsafe {
-        inhelpscreens = 1;
+        inhelpscreens = true;
         V_DrawPatchDirect(0, 0, W_CacheLumpName(c"HELP1".as_ptr(), 0) as *mut patch_t);
     }
 }
@@ -964,12 +962,12 @@ extern "C" fn M_DrawNewGame() {
 /// Skips the episode menu for Doom II (commercial) and Chex Quest.
 extern "C" fn M_NewGame(_choice: c_int) {
     unsafe {
-        if netgame != 0 && demoplayback == 0 {
+        if netgame && !demoplayback {
             M_StartMessage(
                 c"you can't start a new game\nwhile in a network game.\n\npress a key.".as_ptr()
                     as *mut c_char,
                 None,
-                0,
+                false,
             );
             return;
         }
@@ -1012,7 +1010,7 @@ extern "C" fn M_ChooseSkill(choice: c_int) {
             c"are you sure? this skill level\nisn't even remotely fair.\n\npress y or n.".as_ptr()
                 as *mut c_char,
             Some(M_VerifyNightmare),
-            1,
+            true,
         );
         return;
     }
@@ -1033,7 +1031,7 @@ extern "C" fn M_Episode(choice: c_int) {
                 c"this is the shareware version of doom.\n\nyou need to order the entire trilogy.\n\npress a key.".as_ptr()
                     as *mut c_char,
                 None,
-                0,
+                false,
             );
             M_SetupNextMenu(&raw mut ReadDef1);
             return;
@@ -1101,7 +1099,7 @@ extern "C" fn M_ChangeMessages(_choice: c_int) {
         } else {
             M_Menu_SetPlayerMessage(c"Messages ON".as_ptr());
         }
-        message_dontfuckwithme = 1;
+        message_dontfuckwithme = true;
     }
 }
 
@@ -1121,17 +1119,17 @@ extern "C" fn M_EndGameResponse(key: c_int) {
 /// Prompt the player to confirm ending the current game (suppressed if not in-game or in a network game).
 extern "C" fn M_EndGame(_choice: c_int) {
     unsafe {
-        if usergame == 0 {
+        if !usergame {
             S_StartSound(ptr::null_mut(), Sfx::Oof as c_int);
             return;
         }
-        if netgame != 0 {
+        if netgame {
             M_StartMessage(
                 c"you can't end a netgame!\n\npress a key."
                     .as_ptr()
                     .cast_mut(),
                 None,
-                0,
+                false,
             );
             return;
         }
@@ -1140,7 +1138,7 @@ extern "C" fn M_EndGame(_choice: c_int) {
                 .as_ptr()
                 .cast_mut(),
             Some(M_EndGameResponse),
-            1,
+            true,
         );
     }
 }
@@ -1196,7 +1194,7 @@ extern "C" fn M_QuitResponse(key: c_int) {
         if key != key_menu_confirm {
             return;
         }
-        if netgame == 0 {
+        if !netgame {
             if gamemode == GameMode::Commercial {
                 S_StartSound(ptr::null_mut(), quitsounds2[((gametic >> 2) & 7) as usize]);
             } else {
@@ -1228,7 +1226,7 @@ extern "C" fn M_QuitDOOM(_choice: c_int) {
         M_StartMessage(
             std::ptr::addr_of_mut!(endstring[0]),
             Some(M_QuitResponse),
-            1,
+            true,
         );
     }
 }
@@ -1322,15 +1320,15 @@ fn M_DrawSelCell(_menu: *mut menu_t, _item: c_int) {}
 ///
 /// `string` is the message to display.
 /// `routine` is an optional callback invoked with the key pressed to dismiss.
-/// `input` is non-zero when a specific key (y/n or confirm/abort) is required.
-fn M_StartMessage(string: *mut c_char, routine: Option<extern "C" fn(c_int)>, input: c_int) {
+/// `input` is true when a specific key (y/n or confirm/abort) is required.
+fn M_StartMessage(string: *mut c_char, routine: Option<extern "C" fn(c_int)>, input: bool) {
     unsafe {
         messageLastMenuActive = menuactive;
-        messageToPrint = 1;
+        messageToPrint = true;
         messageString = string;
         messageRoutine = routine;
         messageNeedsInput = input;
-        menuactive = 1;
+        menuactive = true;
     }
 }
 
@@ -1338,7 +1336,7 @@ fn M_StartMessage(string: *mut c_char, routine: Option<extern "C" fn(c_int)>, in
 fn M_StopMessage() {
     unsafe {
         menuactive = messageLastMenuActive;
-        messageToPrint = 0;
+        messageToPrint = false;
     }
 }
 
@@ -1445,10 +1443,10 @@ static mut RESP_lastx: c_int = 0;
 /// (quicksave, quickload, screen-size, gamma, screenshot, etc.).
 /// Also handles save-game string editing character-by-character.
 ///
-/// Returns `Boolean::TRUE` if the event was consumed, `Boolean::FALSE` otherwise.
+/// Returns `true` if the event was consumed, `false` otherwise.
 /// Called by `G_Responder` in `g_game.c`.
 #[no_mangle]
-pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
+pub extern "C" fn M_Responder(ev: *mut event_t) -> bool {
     use super::m_controls::{
         joybmenu, key_menu_abort, key_menu_activate, key_menu_back, key_menu_confirm,
         key_menu_decscreen, key_menu_detail, key_menu_down, key_menu_endgame, key_menu_forward,
@@ -1461,20 +1459,20 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
         let ev = &*ev;
 
         // testcontrols mode
-        if testcontrols != 0 {
+        if testcontrols {
             if ev.type_ == EventType::Quit
                 || (ev.type_ == EventType::KeyDown
                     && (ev.data1 == key_menu_activate || ev.data1 == key_menu_quit))
             {
                 I_Quit();
             }
-            return Boolean::FALSE;
+            return false;
         }
 
         // window close button
         if ev.type_ == EventType::Quit {
-            if menuactive != 0
-                && messageToPrint != 0
+            if menuactive
+                && messageToPrint
                 && messageRoutine.map(|f| f as usize).unwrap_or(0)
                     == M_QuitResponse as *const () as usize
             {
@@ -1483,7 +1481,7 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
                 S_StartSound(ptr::null_mut(), Sfx::Swtchn as c_int);
                 M_QuitDOOM(0);
             }
-            return Boolean::TRUE;
+            return true;
         }
 
         let mut ch: c_int = 0;
@@ -1557,25 +1555,25 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
         }
 
         if key == -1 {
-            return Boolean::FALSE;
+            return false;
         }
 
         // Save Game string input
-        if saveStringEnter != 0 {
+        if saveStringEnter {
             if key == KEY_BACKSPACE {
                 if saveCharIndex > 0 {
                     saveCharIndex -= 1;
                     savegamestrings[saveSlot as usize][saveCharIndex as usize] = 0;
                 }
             } else if key == KEY_ESCAPE {
-                saveStringEnter = 0;
+                saveStringEnter = false;
                 M_StringCopy(
                     savegamestrings[saveSlot as usize].as_mut_ptr(),
                     std::ptr::addr_of!(saveOldString[0]),
                     SAVESTRINGSIZE,
                 );
             } else if key == KEY_ENTER {
-                saveStringEnter = 0;
+                saveStringEnter = false;
                 if savegamestrings[saveSlot as usize][0] != 0 {
                     M_DoSave(saveSlot);
                 }
@@ -1588,7 +1586,7 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
                 if ch != b' ' as c_int
                     && (ch - HU_FONTSTART < 0 || ch - HU_FONTSTART >= HU_FONTSIZE as c_int)
                 {
-                    return Boolean::TRUE;
+                    return true;
                 }
 
                 if (32..=127).contains(&ch)
@@ -1601,52 +1599,52 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
                     savegamestrings[saveSlot as usize][saveCharIndex as usize] = 0;
                 }
             }
-            return Boolean::TRUE;
+            return true;
         }
 
         // Messages that need input
-        if messageToPrint != 0 {
-            if messageNeedsInput != 0
+        if messageToPrint {
+            if messageNeedsInput
                 && key != b' ' as c_int
                 && key != KEY_ESCAPE
                 && key != key_menu_confirm
                 && key != key_menu_abort
             {
-                return Boolean::FALSE;
+                return false;
             }
 
             menuactive = messageLastMenuActive;
-            messageToPrint = 0;
+            messageToPrint = false;
             if let Some(r) = messageRoutine {
                 r(key);
             }
-            menuactive = 0;
+            menuactive = false;
             S_StartSound(ptr::null_mut(), Sfx::Swtchx as c_int);
-            return Boolean::TRUE;
+            return true;
         }
 
         // Screenshot
-        if (devparm != 0 && key == key_menu_help) || (key != 0 && key == key_menu_screenshot) {
+        if (devparm && key == key_menu_help) || (key != 0 && key == key_menu_screenshot) {
             G_ScreenShot();
-            return Boolean::TRUE;
+            return true;
         }
 
         // F-Keys (when menu not active)
-        if menuactive == 0 {
+        if !menuactive {
             if key == key_menu_decscreen {
-                if automapactive != 0 || chat_on != 0 {
-                    return Boolean::FALSE;
+                if automapactive || chat_on {
+                    return false;
                 }
                 M_SizeDisplay(0);
                 S_StartSound(ptr::null_mut(), Sfx::Stnmov as c_int);
-                return Boolean::TRUE;
+                return true;
             } else if key == key_menu_incscreen {
-                if automapactive != 0 || chat_on != 0 {
-                    return Boolean::FALSE;
+                if automapactive || chat_on {
+                    return false;
                 }
                 M_SizeDisplay(1);
                 S_StartSound(ptr::null_mut(), Sfx::Stnmov as c_int);
-                return Boolean::TRUE;
+                return true;
             } else if key == key_menu_help {
                 M_StartControlPanel();
                 if gamemode == GameMode::Retail {
@@ -1656,47 +1654,47 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
                 }
                 itemOn = 0;
                 S_StartSound(ptr::null_mut(), Sfx::Swtchn as c_int);
-                return Boolean::TRUE;
+                return true;
             } else if key == key_menu_save {
                 M_StartControlPanel();
                 S_StartSound(ptr::null_mut(), Sfx::Swtchn as c_int);
                 M_SaveGame(0);
-                return Boolean::TRUE;
+                return true;
             } else if key == key_menu_load {
                 M_StartControlPanel();
                 S_StartSound(ptr::null_mut(), Sfx::Swtchn as c_int);
                 M_LoadGame(0);
-                return Boolean::TRUE;
+                return true;
             } else if key == key_menu_volume {
                 M_StartControlPanel();
                 currentMenu = &raw mut SoundDef;
                 itemOn = sfx_vol as i16;
                 S_StartSound(ptr::null_mut(), Sfx::Swtchn as c_int);
-                return Boolean::TRUE;
+                return true;
             } else if key == key_menu_detail {
                 M_ChangeDetail(0);
                 S_StartSound(ptr::null_mut(), Sfx::Swtchn as c_int);
-                return Boolean::TRUE;
+                return true;
             } else if key == key_menu_qsave {
                 S_StartSound(ptr::null_mut(), Sfx::Swtchn as c_int);
                 M_QuickSave();
-                return Boolean::TRUE;
+                return true;
             } else if key == key_menu_endgame {
                 S_StartSound(ptr::null_mut(), Sfx::Swtchn as c_int);
                 M_EndGame(0);
-                return Boolean::TRUE;
+                return true;
             } else if key == key_menu_messages {
                 M_ChangeMessages(0);
                 S_StartSound(ptr::null_mut(), Sfx::Swtchn as c_int);
-                return Boolean::TRUE;
+                return true;
             } else if key == key_menu_qload {
                 S_StartSound(ptr::null_mut(), Sfx::Swtchn as c_int);
                 M_QuickLoad();
-                return Boolean::TRUE;
+                return true;
             } else if key == key_menu_quit {
                 S_StartSound(ptr::null_mut(), Sfx::Swtchn as c_int);
                 M_QuitDOOM(0);
-                return Boolean::TRUE;
+                return true;
             } else if key == key_menu_gamma {
                 usegamma += 1;
                 if usegamma > 4 {
@@ -1704,18 +1702,18 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
                 }
                 M_Menu_SetPlayerMessage(gammamsg[usegamma as usize].as_ptr());
                 I_SetPalette(W_CacheLumpName(c"PLAYPAL".as_ptr(), 0) as *mut u8);
-                return Boolean::TRUE;
+                return true;
             }
         }
 
         // Pop-up menu?
-        if menuactive == 0 {
+        if !menuactive {
             if key == key_menu_activate {
                 M_StartControlPanel();
                 S_StartSound(ptr::null_mut(), Sfx::Swtchn as c_int);
-                return Boolean::TRUE;
+                return true;
             }
-            return Boolean::FALSE;
+            return false;
         }
 
         // Keys usable within menu
@@ -1731,7 +1729,7 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
                     break;
                 }
             }
-            return Boolean::TRUE;
+            return true;
         } else if key == key_menu_up {
             loop {
                 if itemOn == 0 {
@@ -1744,7 +1742,7 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
                     break;
                 }
             }
-            return Boolean::TRUE;
+            return true;
         } else if key == key_menu_left {
             let item = &*(*currentMenu).menuitems.offset(itemOn as isize);
             if item.status == 2 {
@@ -1753,7 +1751,7 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
                     routine(0);
                 }
             }
-            return Boolean::TRUE;
+            return true;
         } else if key == key_menu_right {
             let item = &*(*currentMenu).menuitems.offset(itemOn as isize);
             if item.status == 2 {
@@ -1762,7 +1760,7 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
                     routine(1);
                 }
             }
-            return Boolean::TRUE;
+            return true;
         } else if key == key_menu_forward {
             let item = &*(*currentMenu).menuitems.offset(itemOn as isize);
             if let Some(routine) = item.routine {
@@ -1777,12 +1775,12 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
                     }
                 }
             }
-            return Boolean::TRUE;
+            return true;
         } else if key == key_menu_activate {
             (*currentMenu).lastOn = itemOn;
             M_ClearMenus();
             S_StartSound(ptr::null_mut(), Sfx::Swtchx as c_int);
-            return Boolean::TRUE;
+            return true;
         } else if key == key_menu_back {
             (*currentMenu).lastOn = itemOn;
             if !(*currentMenu).prevMenu.is_null() {
@@ -1790,7 +1788,7 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
                 itemOn = (*currentMenu).lastOn;
                 S_StartSound(ptr::null_mut(), Sfx::Swtchn as c_int);
             }
-            return Boolean::TRUE;
+            return true;
         }
 
         // Keyboard shortcut
@@ -1800,19 +1798,19 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
                 if (*(*currentMenu).menuitems.offset(i as isize)).alphaKey == ch_u {
                     itemOn = i;
                     S_StartSound(ptr::null_mut(), Sfx::Pstop as c_int);
-                    return Boolean::TRUE;
+                    return true;
                 }
             }
             for i in 0..=itemOn {
                 if (*(*currentMenu).menuitems.offset(i as isize)).alphaKey == ch_u {
                     itemOn = i;
                     S_StartSound(ptr::null_mut(), Sfx::Pstop as c_int);
-                    return Boolean::TRUE;
+                    return true;
                 }
             }
         }
 
-        Boolean::FALSE
+        false
     }
 }
 
@@ -1823,10 +1821,10 @@ pub extern "C" fn M_Responder(ev: *mut event_t) -> Boolean {
 #[no_mangle]
 pub extern "C" fn M_StartControlPanel() {
     unsafe {
-        if menuactive != 0 {
+        if menuactive {
             return;
         }
-        menuactive = 1;
+        menuactive = true;
         currentMenu = &raw mut MainDef;
         itemOn = (*currentMenu).lastOn;
     }
@@ -1842,9 +1840,9 @@ pub extern "C" fn M_StartControlPanel() {
 #[no_mangle]
 pub extern "C" fn M_Drawer() {
     unsafe {
-        inhelpscreens = 0;
+        inhelpscreens = false;
 
-        if messageToPrint != 0 {
+        if messageToPrint {
             let mut start: usize = 0;
             messy = SCREENHEIGHT / 2 - M_StringHeight(messageString) / 2;
             while *messageString.add(start) != 0 {
@@ -1875,7 +1873,7 @@ pub extern "C" fn M_Drawer() {
             return;
         }
 
-        if menuactive == 0 {
+        if !menuactive {
             return;
         }
 
@@ -1909,7 +1907,7 @@ pub extern "C" fn M_Drawer() {
 /// Close all menus by setting `menuactive` to 0.
 fn M_ClearMenus() {
     unsafe {
-        menuactive = 0;
+        menuactive = false;
     }
 }
 
@@ -1947,12 +1945,12 @@ pub extern "C" fn M_Ticker() {
 pub extern "C" fn M_Init() {
     unsafe {
         currentMenu = &raw mut MainDef;
-        menuactive = 0;
+        menuactive = false;
         itemOn = (*currentMenu).lastOn;
         whichSkull = 0;
         skullAnimCounter = 10;
         screenSize = screenblocks - 3;
-        messageToPrint = 0;
+        messageToPrint = false;
         messageString = ptr::null_mut();
         messageLastMenuActive = menuactive;
         quickSaveSlot = -1;

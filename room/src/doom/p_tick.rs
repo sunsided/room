@@ -201,20 +201,20 @@ pub extern "C" fn P_RunThinkers() {
 #[no_mangle]
 pub extern "C" fn P_Ticker() {
     unsafe {
-        if paused != 0 {
+        if paused {
             return;
         }
 
-        if netgame == 0
-            && menuactive != 0
-            && demoplayback == 0
+        if !netgame
+            && menuactive
+            && !demoplayback
             && (*std::ptr::addr_of!(players[0]).offset(consoleplayer as isize)).viewz != 1
         {
             return;
         }
 
         for i in 0..MAXPLAYERS {
-            if playeringame[i] != 0 {
+            if playeringame[i] {
                 P_PlayerThink(&mut players[i]);
             }
         }

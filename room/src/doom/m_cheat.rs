@@ -80,9 +80,9 @@ fn raw_strlen(buf: &[c_char]) -> usize {
 
 /// `int cht_CheckCheat(cheatseq_t *cht, char key)`
 ///
-/// Returns 1 (true) if the cheat was successfully entered, 0 otherwise.
+/// Returns `true` if the cheat was successfully entered, `false` otherwise.
 #[no_mangle]
-pub extern "C" fn cht_CheckCheat(cht: *mut cheatseq_t, key: c_char) -> c_int {
+pub extern "C" fn cht_CheckCheat(cht: *mut cheatseq_t, key: c_char) -> bool {
     let cht = unsafe { &mut *cht };
 
     let seq_len = raw_strlen(&cht.sequence);
@@ -90,7 +90,7 @@ pub extern "C" fn cht_CheckCheat(cht: *mut cheatseq_t, key: c_char) -> c_int {
     // If we make a short sequence on a cheat with parameters, this
     // will not work in vanilla doom. Behave the same.
     if cht.parameter_chars > 0 && seq_len < cht.sequence_len {
-        return 0; // false
+        return false;
     }
 
     if cht.chars_read < seq_len {
@@ -112,10 +112,10 @@ pub extern "C" fn cht_CheckCheat(cht: *mut cheatseq_t, key: c_char) -> c_int {
     if cht.chars_read >= seq_len && cht.param_chars_read >= cht.parameter_chars {
         cht.chars_read = 0;
         cht.param_chars_read = 0;
-        return 1; // true
+        return true;
     }
 
-    0 // false
+    false
 }
 
 /// `void cht_GetParam(cheatseq_t *cht, char *buffer)`
@@ -155,11 +155,11 @@ mod tests {
     #[test]
     fn simple_cheat_five_chars() {
         let mut cheat = make_cheat("IDKFA", 0);
-        assert_eq!(cht_CheckCheat(&mut cheat, b'I' as c_char), 0);
-        assert_eq!(cht_CheckCheat(&mut cheat, b'D' as c_char), 0);
-        assert_eq!(cht_CheckCheat(&mut cheat, b'K' as c_char), 0);
-        assert_eq!(cht_CheckCheat(&mut cheat, b'F' as c_char), 0);
-        assert_eq!(cht_CheckCheat(&mut cheat, b'A' as c_char), 1); // matched!
+        assert!(!cht_CheckCheat(&mut cheat, b'I' as c_char));
+        assert!(!cht_CheckCheat(&mut cheat, b'D' as c_char));
+        assert!(!cht_CheckCheat(&mut cheat, b'K' as c_char));
+        assert!(!cht_CheckCheat(&mut cheat, b'F' as c_char));
+        assert!(cht_CheckCheat(&mut cheat, b'A' as c_char)); // matched!
     }
 
     /// Same flow as `simple_cheat_five_chars` but with a 4-character
@@ -167,10 +167,10 @@ mod tests {
     #[test]
     fn simple_cheat_four_chars() {
         let mut cheat = make_cheat("IDFA", 0);
-        assert_eq!(cht_CheckCheat(&mut cheat, b'I' as c_char), 0);
-        assert_eq!(cht_CheckCheat(&mut cheat, b'D' as c_char), 0);
-        assert_eq!(cht_CheckCheat(&mut cheat, b'F' as c_char), 0);
-        assert_eq!(cht_CheckCheat(&mut cheat, b'A' as c_char), 1); // matched!
+        assert!(!cht_CheckCheat(&mut cheat, b'I' as c_char));
+        assert!(!cht_CheckCheat(&mut cheat, b'D' as c_char));
+        assert!(!cht_CheckCheat(&mut cheat, b'F' as c_char));
+        assert!(cht_CheckCheat(&mut cheat, b'A' as c_char)); // matched!
     }
 
     /// A wrong keystroke must reset `chars_read` to 0 so the user has to
@@ -178,9 +178,9 @@ mod tests {
     #[test]
     fn wrong_char_resets() {
         let mut cheat = make_cheat("IDFA", 0);
-        assert_eq!(cht_CheckCheat(&mut cheat, b'I' as c_char), 0);
-        assert_eq!(cht_CheckCheat(&mut cheat, b'X' as c_char), 0); // wrong, resets
-        assert_eq!(cht_CheckCheat(&mut cheat, b'I' as c_char), 0); // restart
+        assert!(!cht_CheckCheat(&mut cheat, b'I' as c_char));
+        assert!(!cht_CheckCheat(&mut cheat, b'X' as c_char)); // wrong, resets
+        assert!(!cht_CheckCheat(&mut cheat, b'I' as c_char)); // restart
     }
 
     /// Cheats with `parameter_chars > 0` only fire once the parameter
@@ -193,13 +193,13 @@ mod tests {
             // The cheat has 1 param char, so after typing the sequence
             // we need to also type a param character
             if *ch == b'A' {
-                assert_eq!(result, 0); // need param still
+                assert!(!result); // need param still
             } else {
-                assert_eq!(result, 0);
+                assert!(!result);
             }
         }
         // Now type a param char
-        assert_eq!(cht_CheckCheat(&mut cheat, b'7' as c_char), 1); // matched!
+        assert!(cht_CheckCheat(&mut cheat, b'7' as c_char)); // matched!
     }
 
     /// After a successful cheat with parameters, `cht_GetParam` must

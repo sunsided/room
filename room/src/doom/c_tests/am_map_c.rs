@@ -27,9 +27,8 @@ use crate::doom::m_fixed::FRACUNIT;
 #[test]
 fn automapactive_default_false() {
     unsafe {
-        assert_eq!(
-            am_map::automapactive,
-            0,
+        assert!(
+            !am_map::automapactive,
             "automapactive should be false at startup"
         );
     }

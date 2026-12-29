@@ -18,6 +18,9 @@
 
 #![allow(non_upper_case_globals, non_snake_case)]
 
+use crate::doom::i_video::{I_ReadScreen, I_VideoBuffer};
+use crate::doom::v_video::{V_DrawBlock, V_MarkRect};
+use crate::doom::z_zone::{Z_Free, Z_Malloc};
 use std::ffi::c_void;
 use std::os::raw::c_int;
 
@@ -26,26 +29,11 @@ use crate::doom::m_random::M_Random;
 use crate::doom::i_video::{SCREENHEIGHT, SCREENWIDTH};
 use crate::doom::z_zone::PU_STATIC;
 
-extern "C" {
-    /// Allocate `size` bytes from zone memory with the given cache tag.
-    fn Z_Malloc(size: c_int, tag: c_int, user: *mut c_void) -> *mut c_void;
-    /// Free a zone-allocated block back to the heap.
-    fn Z_Free(ptr: *mut c_void);
-    /// Capture the current video buffer into `scr` (`SCREENWIDTH * SCREENHEIGHT` bytes).
-    fn I_ReadScreen(scr: *mut u8);
-    /// Blit a `width x height` block from `src` to the video buffer at `(x, y)`.
-    fn V_DrawBlock(x: c_int, y: c_int, width: c_int, height: c_int, src: *mut u8);
-    /// Mark a rectangle of the video buffer as dirty so it gets blitted to the display.
-    fn V_MarkRect(x: c_int, y: c_int, width: c_int, height: c_int);
-    /// Pointer to the primary video framebuffer; `SCREENWIDTH * SCREENHEIGHT` bytes.
-    static mut I_VideoBuffer: *mut u8;
-}
-
 /// Whether the current wipe is active (`1`) or idle (`0`).
 ///
 /// Set to 1 by [`wipe_ScreenWipe`] on the first call and cleared when the
 /// wipe algorithm signals completion.  C origin: `static int go` in f_wipe.c.
-static mut GO: c_int = 0;
+static mut GO: bool = false;
 
 /// Snapshot of the screen taken at wipe-start (the "old" frame).
 ///
@@ -372,13 +360,13 @@ pub extern "C" fn wipe_EndScreen(x: c_int, y: c_int, width: c_int, height: c_int
 /// Drive the screen wipe one frame forward and return whether the wipe is
 /// complete.
 ///
-/// On the first call (`GO == 0`), initialises the chosen algorithm, sets
+/// On the first call (`!GO`), initialises the chosen algorithm, sets
 /// `WIPE_SCR` to the live video buffer, and calls the init function.
 /// Subsequently calls the step function; if it signals completion, calls the
 /// exit function and resets `GO`.  Marks the updated rectangle as dirty via
 /// `V_MarkRect` each call.
 ///
-/// Returns 1 when the wipe is finished, 0 while it is still running.
+/// Returns `true` when the wipe is finished, `false` while it is still running.
 ///
 /// The `_x` and `_y` parameters are accepted for ABI compatibility but are
 /// unused; the full `(0, 0, width, height)` rectangle is always marked.
@@ -393,10 +381,10 @@ pub extern "C" fn wipe_ScreenWipe(
     width: c_int,
     height: c_int,
     ticks: c_int,
-) -> c_int {
+) -> bool {
     unsafe {
-        if GO == 0 {
-            GO = 1;
+        if !GO {
+            GO = true;
             WIPE_SCR = I_VideoBuffer;
             WIPES[(wipeno * 3) as usize](width, height, ticks);
         }
@@ -405,15 +393,11 @@ pub extern "C" fn wipe_ScreenWipe(
         let rc = WIPES[(wipeno * 3 + 1) as usize](width, height, ticks);
 
         if rc != 0 {
-            GO = 0;
+            GO = false;
             WIPES[(wipeno * 3 + 2) as usize](width, height, ticks);
         }
 
-        if GO == 0 {
-            1
-        } else {
-            0
-        }
+        !GO
     }
 }
 

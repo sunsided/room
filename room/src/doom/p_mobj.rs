@@ -110,8 +110,8 @@ fn is_sentinel(f: actionf_t) -> bool {
 }
 
 /// Transition `mobj` to state `state`, running zero-tic chain states
-/// immediately.  Returns `1` if the mobj is still alive after the transition,
-/// `0` if it removed itself (`S_NULL`).
+/// immediately.  Returns `true` if the mobj is still alive after the transition,
+/// `false` if it removed itself (`S_NULL`).
 ///
 /// Mirrors `P_SetMobjState` in `p_mobj.c`.
 ///
@@ -120,14 +120,14 @@ fn is_sentinel(f: actionf_t) -> bool {
 /// `mobj` must be a valid, non-null pointer to an initialised `mobj_t`.
 /// `state` must be a valid state-table index or `S_NULL`.
 #[no_mangle]
-pub unsafe extern "C" fn P_SetMobjState(mobj: *mut mobj_t, state: c_int) -> c_int {
+pub unsafe extern "C" fn P_SetMobjState(mobj: *mut mobj_t, state: c_int) -> bool {
     let mobj = &mut *mobj;
     let mut state = state;
     loop {
         if state == S_NULL {
             mobj.state = S_NULL as *mut State;
             P_RemoveMobj(mobj as *mut mobj_t);
-            return 0;
+            return false;
         }
         let st = &mut info::states[state as usize] as *mut State;
         mobj.state = st;
@@ -143,7 +143,7 @@ pub unsafe extern "C" fn P_SetMobjState(mobj: *mut mobj_t, state: c_int) -> c_in
             break;
         }
     }
-    1
+    true
 }
 
 /// Detonate a missile: zero its momentum, transition to its death state,
@@ -222,7 +222,7 @@ pub unsafe extern "C" fn P_XYMovement(mo: *mut mobj_t) {
             ymove = 0;
         }
 
-        if P_TryMove(mo as *mut _, ptryx, ptryy) == 0 {
+        if !P_TryMove(mo as *mut _, ptryx, ptryy) {
             if !mo.player.is_null() {
                 P_SlideMove(mo as *mut _);
             } else if mo.flags & MF_MISSILE != 0 {
@@ -392,7 +392,7 @@ pub unsafe extern "C" fn P_NightmareRespawn(mobj: *mut mobj_t) {
     let mobj = &mut *mobj;
     let x = (mobj.spawnpoint.x as c_int) << FRACBITS;
     let y = (mobj.spawnpoint.y as c_int) << FRACBITS;
-    if P_CheckPosition(mobj as *mut _, x, y) == 0 {
+    if !P_CheckPosition(mobj as *mut _, x, y) {
         return;
     }
 
@@ -462,7 +462,7 @@ pub unsafe extern "C" fn P_MobjThinker(mobj: *mut mobj_t) {
         if mobj.flags & MF_COUNTKILL == 0 {
             return;
         }
-        if respawnmonsters == 0 {
+        if !respawnmonsters {
             return;
         }
         mobj.movecount += 1;
@@ -647,7 +647,7 @@ pub unsafe extern "C" fn P_SpawnPlayer(mthing: *mut mapthing_t) {
     if mthing.r#type as c_int == 0 {
         return;
     }
-    if playeringame[(mthing.r#type - 1) as usize] == 0 {
+    if !playeringame[(mthing.r#type - 1) as usize] {
         return;
     }
 
@@ -730,7 +730,7 @@ pub unsafe extern "C" fn P_SpawnMapThing(mthing: *mut mapthing_t) {
         return;
     }
 
-    if netgame == 0 && mthing.options & 16i16 != 0 {
+    if !netgame && mthing.options & 16i16 != 0 {
         return;
     }
 
@@ -759,7 +759,7 @@ pub unsafe extern "C" fn P_SpawnMapThing(mthing: *mut mapthing_t) {
         return;
     }
 
-    if nomonsters != 0 && (type_ == MobjType::Skull || flags & MF_COUNTKILL != 0) {
+    if nomonsters && (type_ == MobjType::Skull || flags & MF_COUNTKILL != 0) {
         return;
     }
 
@@ -855,7 +855,7 @@ pub unsafe extern "C" fn P_CheckMissileSpawn(th: *mut mobj_t) {
     th.x += th.momx >> 1;
     th.y += th.momy >> 1;
     th.z += th.momz >> 1;
-    if P_TryMove(th as *mut _, th.x, th.y) == 0 {
+    if !P_TryMove(th as *mut _, th.x, th.y) {
         P_ExplodeMissile(th as *mut mobj_t);
     }
 }
