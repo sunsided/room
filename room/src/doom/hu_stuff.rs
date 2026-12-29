@@ -14,8 +14,7 @@
 //! modules.
 //!
 //! Notable Rust-vs-C differences:
-//! * C `boolean` maps to `c_int`; the `always_off` local uses `c_int` rather
-//!   than `bool` to keep the ABI identical.
+//! * C `boolean` is `bool`.
 //! * The `SHORT` macro (little-endian swap) is an identity function on x86_64.
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]

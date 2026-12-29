@@ -10,8 +10,8 @@
 //! * [`hu_itext_t`] - a text-input widget with a protected left-margin prefix
 //!   (used for chat entry and cheat codes).
 //!
-//! Rust differences from C: `boolean` is `c_int` (0/1); padding fields have
-//! been added to maintain identical ABI layout on 64-bit targets (verified by
+//! Rust differences from C: `boolean` is `bool`; padding fields have been
+//! added to maintain identical ABI layout on 64-bit targets (verified by
 //! compile-time `assert!` in `layout_checks`).
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]

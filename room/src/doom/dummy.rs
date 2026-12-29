@@ -8,8 +8,8 @@
 //! unconditionally provides `net_client_connected = false`, `drone = false`,
 //! and (when `FEATURE_SOUND` is not defined) an empty
 //! `I_InitTimidityConfig`.  This Rust port mirrors those three definitions
-//! directly, using `c_uint` for the two booleans because `doomtype.h` defines
-//! `boolean` as `unsigned int`.
+//! directly.  The two flags are Rust `bool`s, not four-byte C `boolean`s: only
+//! Rust code uses them.
 
 #![allow(non_upper_case_globals, non_snake_case)]
 
@@ -19,7 +19,6 @@
 /// Initialised to `false`.  The networking subsystem sets this to
 /// `true` when a connection is established; because the real network
 /// module is not yet ported, this stub keeps it permanently `false`.
-/// Referenced from C as `net_client_connected`.
 #[no_mangle]
 pub static mut net_client_connected: bool = false;
 
@@ -27,10 +26,10 @@ pub static mut net_client_connected: bool = false;
 ///
 /// Corresponds to `boolean drone` in `dummy.c`.  A drone connects to a
 /// network game but does not control a player; it is used for recording or
-/// observation purposes.  Initialised to `false` (0) and never set while the
-/// networking subsystem is stubbed out.  Referenced from C as `drone`.
+/// observation purposes.  Initialised to `false` and never set while the
+/// networking subsystem is stubbed out.
 #[no_mangle]
-pub static mut drone: bool = false; // false
+pub static mut drone: bool = false;
 
 /// No-op stub for Timidity MIDI configuration initialisation.
 ///

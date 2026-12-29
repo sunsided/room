@@ -17,7 +17,7 @@
 //! status bar background).
 //!
 //! Notable Rust-vs-C differences:
-//! * C `boolean*` is `*mut c_int` throughout.
+//! * C `boolean*` is `*mut bool` throughout.
 //! * The `SHORT` macro (little-endian swap) is an identity function on x86_64.
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
