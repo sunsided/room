@@ -373,7 +373,7 @@ pub static mut cheat_mypos: cheatseq_t = cheat(b"idmypos", 0);
 static mut plyr: *mut PlayerT = ptr::null_mut();
 
 /// Non-zero when the status bar needs a full redraw on the next `ST_Drawer` call.
-static mut st_firsttime: c_int = 0;
+static mut st_firsttime: bool = false;
 
 /// WAD lump number of `PLAYPAL`, cached by `ST_loadData` for palette lookups.
 static mut lu_palette: c_int = 0;
@@ -391,25 +391,25 @@ static mut st_chatstate: c_int = 0; // StartChatState = 0
 static mut st_gamestate: c_int = 0; // AutomapState = 0
 
 /// Non-zero when the status bar should be rendered (i.e. not in full-screen mode).
-static mut st_statusbaron: c_int = 0;
+static mut st_statusbaron: bool = false;
 
 /// Non-zero while a chat message is being composed.
-static mut st_chat: c_int = 0;
+static mut st_chat: bool = false;
 
 /// Previous value of `st_chat`; restored after `st_msgcounter` expires.
-static mut st_oldchat: c_int = 0;
+static mut st_oldchat: bool = false;
 
 /// Blink flag for the chat cursor; toggled by `st_msgcounter`.
-static mut st_cursoron: c_int = 0;
+static mut st_cursoron: bool = false;
 
 /// Non-zero in cooperative (non-deathmatch) games; gates the weapons-owned display.
-static mut st_notdeathmatch: c_int = 0;
+static mut st_notdeathmatch: bool = false;
 
 /// Non-zero when the weapons-owned display should be shown.
-static mut st_armson: c_int = 0;
+static mut st_armson: bool = false;
 
 /// Non-zero when the frag counter should be shown (deathmatch only).
-static mut st_fragson: c_int = 0;
+static mut st_fragson: bool = false;
 
 /// Pointer to the `STBAR` background patch.
 static mut sbar: *mut patch_t = ptr::null_mut();
@@ -484,7 +484,7 @@ static mut st_randomnumber: c_int = 0;
 static mut st_palette: c_int = 0;
 
 /// Non-zero when the status bar subsystem has been stopped via `ST_Stop`.
-static mut st_stopped: c_int = 1;
+static mut st_stopped: bool = true;
 
 // ---------------------------------------------------------------------------
 // Background refresh
@@ -503,10 +503,10 @@ static mut st_stopped: c_int = 1;
 /// and allocated the buffer, and that the video subsystem is ready.
 #[no_mangle]
 pub unsafe extern "C" fn ST_refreshBackground() {
-    if st_statusbaron != 0 {
+    if st_statusbaron {
         V_UseBuffer(st_backing_screen);
         V_DrawPatch(ST_X, 0, sbar);
-        if netgame != 0 {
+        if netgame {
             V_DrawPatch(ST_FX, 0, faceback);
         }
         V_RestoreBuffer();
@@ -542,7 +542,7 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> bool {
         match ev.data1 {
             AM_MSGENTERED => {
                 st_gamestate = 0; // AutomapState
-                st_firsttime = 1;
+                st_firsttime = true;
             }
             AM_MSGEXITED => {
                 st_gamestate = 1; // FirstPersonState
@@ -550,7 +550,7 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> bool {
             _ => {}
         }
     } else if ev.type_ == EventType::KeyDown {
-        if netgame == 0 && gameskill != Some(Skill::Nightmare) {
+        if !netgame && gameskill != Some(Skill::Nightmare) {
             if cht_CheckCheat(&raw mut cheat_god, ev.data2 as c_char) {
                 (*plyr).cheats ^= 2; // CF_GODMODE
                 if (*plyr).cheats & 2 != 0 {
@@ -660,7 +660,7 @@ pub unsafe extern "C" fn ST_Responder(ev: *mut event_t) -> bool {
             }
         }
 
-        if netgame == 0 && cht_CheckCheat(&raw mut cheat_clev, ev.data2 as c_char) {
+        if !netgame && cht_CheckCheat(&raw mut cheat_clev, ev.data2 as c_char) {
             let mut buf = [0i8; 3];
             let mut epsd: c_int;
             let map: c_int;
@@ -928,17 +928,9 @@ pub unsafe extern "C" fn ST_updateWidgets() {
 
     ST_updateFaceWidget();
 
-    st_notdeathmatch = if deathmatch == 0 { 1 } else { 0 };
-    st_armson = if st_statusbaron != 0 && deathmatch == 0 {
-        1
-    } else {
-        0
-    };
-    st_fragson = if deathmatch != 0 && st_statusbaron != 0 {
-        1
-    } else {
-        0
-    };
+    st_notdeathmatch = deathmatch == 0;
+    st_armson = st_statusbaron && deathmatch == 0;
+    st_fragson = deathmatch != 0 && st_statusbaron;
     st_fragscount = 0;
 
     for i in 0..MAXPLAYERS {
@@ -1062,17 +1054,9 @@ pub unsafe extern "C" fn ST_doPaletteStuff() {
 /// `ST_createWidgets` has been called so the widget pointers refer to live
 /// player/state values.
 #[no_mangle]
-pub unsafe extern "C" fn ST_drawWidgets(refresh: c_int) {
-    st_armson = if st_statusbaron != 0 && deathmatch == 0 {
-        1
-    } else {
-        0
-    };
-    st_fragson = if deathmatch != 0 && st_statusbaron != 0 {
-        1
-    } else {
-        0
-    };
+pub unsafe extern "C" fn ST_drawWidgets(refresh: bool) {
+    st_armson = st_statusbaron && deathmatch == 0;
+    st_fragson = deathmatch != 0 && st_statusbaron;
 
     STlib_updateNum(&raw mut w_ready, refresh);
 
@@ -1107,9 +1091,9 @@ pub unsafe extern "C" fn ST_drawWidgets(refresh: c_int) {
 /// `plyr` pointer.
 #[no_mangle]
 pub unsafe extern "C" fn ST_doRefresh() {
-    st_firsttime = 0;
+    st_firsttime = false;
     ST_refreshBackground();
-    ST_drawWidgets(1);
+    ST_drawWidgets(true);
 }
 
 /// Perform a differential redraw: only redraw widgets whose value changed.
@@ -1120,7 +1104,7 @@ pub unsafe extern "C" fn ST_doRefresh() {
 /// been created and `plyr` must be valid).
 #[no_mangle]
 pub unsafe extern "C" fn ST_diffDraw() {
-    ST_drawWidgets(0);
+    ST_drawWidgets(false);
 }
 
 /// Draw the status bar for the current frame.
@@ -1140,14 +1124,10 @@ pub unsafe extern "C" fn ST_diffDraw() {
 /// video backend is ready.
 #[no_mangle]
 pub unsafe extern "C" fn ST_Drawer(fullscreen: bool, refresh: bool) {
-    st_statusbaron = if !fullscreen || automapactive != 0 {
-        1
-    } else {
-        0
-    };
-    st_firsttime = if st_firsttime != 0 || refresh { 1 } else { 0 };
+    st_statusbaron = !fullscreen || automapactive;
+    st_firsttime = st_firsttime || refresh;
     ST_doPaletteStuff();
-    if st_firsttime != 0 {
+    if st_firsttime {
         ST_doRefresh();
     } else {
         ST_diffDraw();
@@ -1330,15 +1310,15 @@ pub unsafe extern "C" fn ST_unloadData() {
 /// globals).
 #[no_mangle]
 pub unsafe extern "C" fn ST_initData() {
-    st_firsttime = 1;
+    st_firsttime = true;
     plyr = std::ptr::addr_of_mut!(players[0]).add(consoleplayer as usize);
     st_clock = 0;
     st_chatstate = 0; // StartChatState
     st_gamestate = 1; // FirstPersonState
-    st_statusbaron = 1;
-    st_oldchat = 0;
-    st_chat = 0;
-    st_cursoron = 0;
+    st_statusbaron = true;
+    st_oldchat = false;
+    st_chat = false;
+    st_cursoron = false;
     st_faceindex = 0;
     st_palette = -1;
     st_oldhealth = -1;
@@ -1526,12 +1506,12 @@ pub unsafe extern "C" fn ST_createWidgets() {
 /// ensure `ST_Init` has run once at startup.
 #[no_mangle]
 pub unsafe extern "C" fn ST_Start() {
-    if st_stopped == 0 {
+    if !st_stopped {
         ST_Stop();
     }
     ST_initData();
     ST_createWidgets();
-    st_stopped = 0;
+    st_stopped = false;
 }
 
 /// Stop the status bar subsystem and restore the normal palette.
@@ -1547,11 +1527,11 @@ pub unsafe extern "C" fn ST_Start() {
 /// palette lump and the video backend is ready.
 #[no_mangle]
 pub unsafe extern "C" fn ST_Stop() {
-    if st_stopped != 0 {
+    if st_stopped {
         return;
     }
     I_SetPalette(W_CacheLumpNum(lu_palette, PU_CACHE) as *mut u8);
-    st_stopped = 1;
+    st_stopped = true;
 }
 
 /// One-time initialisation of the status bar subsystem.

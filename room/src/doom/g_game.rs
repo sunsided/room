@@ -62,7 +62,6 @@ use crate::doom::wi_stuff::{wbplayerstruct_t, wbstartstruct_t};
 // ---------------------------------------------------------------------------
 
 /// Vanilla Doom `boolean`, matching the C `int` truthy/falsy convention.
-type boolean = c_int;
 /// Vanilla Doom `byte` (unsigned 8-bit).
 type byte = u8;
 /// Vanilla Doom 16.16 fixed-point type (`int`, with 16 fractional bits).
@@ -249,7 +248,7 @@ pub static mut gameskill: Option<Skill> = Some(Skill::Baby);
 /// Non-zero when monsters respawn (nightmare skill or `-respawn` parm).
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
-pub static mut respawnmonsters: boolean = 0;
+pub static mut respawnmonsters: bool = false;
 
 /// Currently loaded episode number (1-based; 1-3 for Doom, up to 4 with Ultimate).
 /// Exported as `#[no_mangle]` for C callers.
@@ -269,32 +268,32 @@ pub static mut timelimit: c_int = 0;
 /// Non-zero while gameplay is paused (sound is paused, ticker suspended).
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
-pub static mut paused: boolean = 0;
+pub static mut paused: bool = false;
 
 /// One-tic flag requesting a pause-toggle ticcmd from `G_BuildTiccmd`.
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
-pub static mut sendpause: boolean = 0;
+pub static mut sendpause: bool = false;
 
 /// One-tic flag requesting a savegame ticcmd from `G_BuildTiccmd`.
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
-pub static mut sendsave: boolean = 0;
+pub static mut sendsave: bool = false;
 
 /// Non-zero while a user-controlled game is in progress (vs demo / title).
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
-pub static mut usergame: boolean = 0;
+pub static mut usergame: bool = false;
 
 /// Set by `-timedemo`; on demo end prints fps stats via `I_Error`.
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
-pub static mut timingdemo: boolean = 0;
+pub static mut timingdemo: bool = false;
 
 /// Set by `-nodraw`; disables rendering for benchmarking purposes.
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
-pub static mut nodrawers: boolean = 0;
+pub static mut nodrawers: bool = false;
 
 /// `I_GetTime()` value captured when a timed demo started.
 /// Exported as `#[no_mangle]` for C callers.
@@ -304,7 +303,7 @@ pub static mut starttime: c_int = 0;
 /// Non-zero while the 3D view is being rendered (false during intermission).
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
-pub static mut viewactive: boolean = 0;
+pub static mut viewactive: bool = false;
 
 /// Deathmatch mode (`0`=co-op, `1`=DM, `2`=DM2 / altdeath).
 /// Exported as `#[no_mangle]` for C callers.
@@ -314,12 +313,12 @@ pub static mut deathmatch: c_int = 0;
 /// Non-zero in a networked game (changes consistency-check behaviour).
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
-pub static mut netgame: boolean = 0;
+pub static mut netgame: bool = false;
 
 /// Per-slot presence flag for the four player slots (`MAXPLAYERS = 4`).
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
-pub static mut playeringame: [boolean; MAXPLAYERS] = [0; MAXPLAYERS];
+pub static mut playeringame: [bool; MAXPLAYERS] = [false; MAXPLAYERS];
 
 /// Player state slots (inventory, position, view angle, etc.).
 /// Exported as `#[no_mangle]` for C callers.
@@ -329,7 +328,7 @@ pub static mut players: [PlayerT; MAXPLAYERS] = unsafe { std::mem::zeroed() };
 /// Per-player "turbo" detection latch consumed by `G_Ticker`.
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
-pub static mut turbodetected: [boolean; MAXPLAYERS] = [0; MAXPLAYERS];
+pub static mut turbodetected: [bool; MAXPLAYERS] = [false; MAXPLAYERS];
 
 /// Index of the local player receiving input events.
 /// Exported as `#[no_mangle]` for C callers.
@@ -367,29 +366,29 @@ static mut demoname: String = String::new();
 /// Non-zero while a `.lmp` demo is being written from input.
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
-pub static mut demorecording: boolean = 0;
+pub static mut demorecording: bool = false;
 
 /// cph's Doom 1.91 longtics hack - encodes angleturn in 2 bytes per tic
 /// instead of 1, enabling smooth high-res turning in demos.
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
-pub static mut longtics: boolean = 0;
+pub static mut longtics: bool = false;
 
 /// Round per-tic angleturn to the nearest 256 BAM when recording vanilla
 /// (non-longtics) demos so the 1-byte demo angleturn replays accurately.
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
-pub static mut lowres_turn: boolean = 0;
+pub static mut lowres_turn: bool = false;
 
 /// Non-zero while a `.lmp` demo is being played back.
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
-pub static mut demoplayback: boolean = 0;
+pub static mut demoplayback: bool = false;
 
 /// Non-zero when the active demo was recorded in a networked session.
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
-pub static mut netdemo: boolean = 0;
+pub static mut netdemo: bool = false;
 
 /// Base pointer to the current demo I/O buffer (Z_Malloc'd).
 /// Exported as `#[no_mangle]` for C callers.
@@ -409,17 +408,17 @@ pub static mut demoend: *mut byte = ptr::null_mut();
 /// Non-zero when launched with `-playdemo`; quits after the demo ends.
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
-pub static mut singledemo: boolean = 0;
+pub static mut singledemo: bool = false;
 
 /// Non-zero (default) to precache all level graphics during map load.
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
-pub static mut precache: boolean = 1; // true by default
+pub static mut precache: bool = true;
 
 /// Non-zero while invoked from the setup utility's "test controls" mode.
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
-pub static mut testcontrols: boolean = 0;
+pub static mut testcontrols: bool = false;
 
 /// Low-pass-filtered mouse speed displayed by the test-controls thermometer.
 /// Exported as `#[no_mangle]` for C callers.
@@ -442,7 +441,7 @@ pub static mut wminfo: wbstartstruct_t = wbstartstruct_t {
     partime: 0,
     pnum: 0,
     plyr: [wbplayerstruct_t {
-        in_: 0,
+        in_: false,
         skills: 0,
         sitems: 0,
         ssecret: 0,
@@ -489,7 +488,7 @@ pub static mut angleturn: [fixed_t; 3] = [640, 1280, 320];
 /// exit (set by `G_SecretExitLevel`).
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
-pub static mut secretexit: boolean = 0;
+pub static mut secretexit: bool = false;
 
 /// File name of the demo deferred for playback (set by `G_DeferedPlayDemo`).
 /// Exported as `#[no_mangle]` for C callers.
@@ -544,12 +543,12 @@ pub static mut bodyque: [*mut mobj_t; BODYQUESIZE] = [ptr::null_mut(); BODYQUESI
 // ---------------------------------------------------------------------------
 
 /// Per-key "is held down" flags, indexed by Doom key code.
-static mut GAMEKEYDOWN: [boolean; NUMKEYS] = [0; NUMKEYS];
+static mut GAMEKEYDOWN: [bool; NUMKEYS] = [false; NUMKEYS];
 /// Tics that turn input has been held; drives two-stage accelerative turning.
 static mut TURNHELD: c_int = 0;
 
 /// Mouse button held-down flags (slot 0 unused to allow `[-1]` indexing).
-static mut MOUSEARRAY: [boolean; MAX_MOUSE_BUTTONS + 1] = [0; MAX_MOUSE_BUTTONS + 1];
+static mut MOUSEARRAY: [bool; MAX_MOUSE_BUTTONS + 1] = [false; MAX_MOUSE_BUTTONS + 1];
 // mousebuttons is &mousearray[1] in C — negative indexing; access via MOUSEARRAY[1+n]
 /// Most recent raw mouse delta on the X axis (cleared each tic by `G_BuildTiccmd`).
 static mut MOUSEX: c_int = 0;
@@ -559,13 +558,13 @@ static mut MOUSEY: c_int = 0;
 /// Tics since the last forward-mouse click for double-click-as-use detection.
 static mut DCLICKTIME: c_int = 0;
 /// Last sampled state of the mousebforward button for double-click detection.
-static mut DCLICKSTATE: boolean = 0;
+static mut DCLICKSTATE: bool = false;
 /// Click count toward a forward-mouse double-click (2 triggers `BT_USE`).
 static mut DCLICKS: c_int = 0;
 /// Tics since the last strafe-button click for double-click detection.
 static mut DCLICKTIME2: c_int = 0;
 /// Last sampled state of the strafe button for double-click detection.
-static mut DCLICKSTATE2: boolean = 0;
+static mut DCLICKSTATE2: bool = false;
 /// Click count toward a strafe-button double-click (2 triggers `BT_USE`).
 static mut DCLICKS2: c_int = 0;
 
@@ -576,7 +575,7 @@ static mut JOYYMOVE: c_int = 0;
 /// Most recent joystick strafe axis value.
 static mut JOYSTRAFEMOVE: c_int = 0;
 /// Joystick button held-down flags (slot 0 unused to allow `[-1]` indexing).
-static mut JOYARRAY: [boolean; MAX_JOY_BUTTONS + 1] = [0; MAX_JOY_BUTTONS + 1];
+static mut JOYARRAY: [bool; MAX_JOY_BUTTONS + 1] = [false; MAX_JOY_BUTTONS + 1];
 // joybuttons is &joyarray[1] in C — negative indexing; access via JOYARRAY[1+n]
 
 /// Selected savegame slot for the next save (set by `G_SaveGame`).
@@ -732,9 +731,9 @@ use crate::doom::z_zone::PU_STATIC;
 /// # Safety
 /// Reads the `MOUSEARRAY` global; safe under the single-threaded contract.
 #[inline]
-unsafe fn mousebutton(n: c_int) -> boolean {
+unsafe fn mousebutton(n: c_int) -> bool {
     if n < 0 || n >= MAX_MOUSE_BUTTONS as c_int {
-        return 0;
+        return false;
     }
     MOUSEARRAY[(n + 1) as usize]
 }
@@ -744,9 +743,9 @@ unsafe fn mousebutton(n: c_int) -> boolean {
 /// # Safety
 /// Reads the `JOYARRAY` global; safe under the single-threaded contract.
 #[inline]
-unsafe fn joybutton(n: c_int) -> boolean {
+unsafe fn joybutton(n: c_int) -> bool {
     if n < 0 || n >= MAX_JOY_BUTTONS as c_int {
-        return 0;
+        return false;
     }
     JOYARRAY[(n + 1) as usize]
 }
@@ -897,23 +896,21 @@ pub unsafe extern "C" fn G_BuildTiccmd(cmd: *mut TiccmdT, maketic: c_int) {
 
     cmd.consistancy = consistancy[consoleplayer as usize][(maketic as usize) % BACKUPTICS];
 
-    let strafe = (GAMEKEYDOWN[key_strafe as usize] != 0)
-        || (mousebutton(mousebstrafe) != 0)
-        || (joybutton(joybstrafe) != 0);
+    let strafe =
+        GAMEKEYDOWN[key_strafe as usize] || mousebutton(mousebstrafe) || joybutton(joybstrafe);
 
     // "joyb_speed = 31" autorun hack: key_speed >= NUMKEYS means always running
     let speed = (key_speed >= NUMKEYS as c_int)
         || (joybspeed >= MAX_JOY_BUTTONS as c_int)
-        || (GAMEKEYDOWN[key_speed as usize] != 0)
-        || (joybutton(joybspeed) != 0);
+        || GAMEKEYDOWN[key_speed as usize]
+        || joybutton(joybspeed);
     let speed = speed as usize;
 
     let mut forward: c_int = 0;
     let mut side: c_int = 0;
 
     // Two-stage accelerative turning
-    if JOYXMOVE != 0 || GAMEKEYDOWN[key_right as usize] != 0 || GAMEKEYDOWN[key_left as usize] != 0
-    {
+    if JOYXMOVE != 0 || GAMEKEYDOWN[key_right as usize] || GAMEKEYDOWN[key_left as usize] {
         TURNHELD += ticdup;
     } else {
         TURNHELD = 0;
@@ -926,10 +923,10 @@ pub unsafe extern "C" fn G_BuildTiccmd(cmd: *mut TiccmdT, maketic: c_int) {
     };
 
     if strafe {
-        if GAMEKEYDOWN[key_right as usize] != 0 {
+        if GAMEKEYDOWN[key_right as usize] {
             side += sidemove[speed];
         }
-        if GAMEKEYDOWN[key_left as usize] != 0 {
+        if GAMEKEYDOWN[key_left as usize] {
             side -= sidemove[speed];
         }
         if JOYXMOVE > 0 {
@@ -939,10 +936,10 @@ pub unsafe extern "C" fn G_BuildTiccmd(cmd: *mut TiccmdT, maketic: c_int) {
             side -= sidemove[speed];
         }
     } else {
-        if GAMEKEYDOWN[key_right as usize] != 0 {
+        if GAMEKEYDOWN[key_right as usize] {
             cmd.angleturn -= angleturn[tspeed] as i16;
         }
-        if GAMEKEYDOWN[key_left as usize] != 0 {
+        if GAMEKEYDOWN[key_left as usize] {
             cmd.angleturn += angleturn[tspeed] as i16;
         }
         if JOYXMOVE > 0 {
@@ -954,10 +951,10 @@ pub unsafe extern "C" fn G_BuildTiccmd(cmd: *mut TiccmdT, maketic: c_int) {
     }
 
     // W, A, S and D work next to the configured keys (not in the C original).
-    if GAMEKEYDOWN[key_up as usize] != 0 || GAMEKEYDOWN[b'w' as usize] != 0 {
+    if GAMEKEYDOWN[key_up as usize] || GAMEKEYDOWN[b'w' as usize] {
         forward += forwardmove[speed];
     }
-    if GAMEKEYDOWN[key_down as usize] != 0 || GAMEKEYDOWN[b's' as usize] != 0 {
+    if GAMEKEYDOWN[key_down as usize] || GAMEKEYDOWN[b's' as usize] {
         forward -= forwardmove[speed];
     }
     if JOYYMOVE < 0 {
@@ -967,18 +964,18 @@ pub unsafe extern "C" fn G_BuildTiccmd(cmd: *mut TiccmdT, maketic: c_int) {
         forward -= forwardmove[speed];
     }
 
-    if GAMEKEYDOWN[key_strafeleft as usize] != 0
-        || GAMEKEYDOWN[b'a' as usize] != 0
-        || joybutton(joybstrafeleft) != 0
-        || mousebutton(mousebstrafeleft) != 0
+    if GAMEKEYDOWN[key_strafeleft as usize]
+        || GAMEKEYDOWN[b'a' as usize]
+        || joybutton(joybstrafeleft)
+        || mousebutton(mousebstrafeleft)
         || JOYSTRAFEMOVE < 0
     {
         side -= sidemove[speed];
     }
-    if GAMEKEYDOWN[key_straferight as usize] != 0
-        || GAMEKEYDOWN[b'd' as usize] != 0
-        || joybutton(joybstraferight) != 0
-        || mousebutton(mousebstraferight) != 0
+    if GAMEKEYDOWN[key_straferight as usize]
+        || GAMEKEYDOWN[b'd' as usize]
+        || joybutton(joybstraferight)
+        || mousebutton(mousebstraferight)
         || JOYSTRAFEMOVE > 0
     {
         side += sidemove[speed];
@@ -987,15 +984,11 @@ pub unsafe extern "C" fn G_BuildTiccmd(cmd: *mut TiccmdT, maketic: c_int) {
     // Buttons
     cmd.chatchar = HU_dequeueChatChar() as u8;
 
-    if GAMEKEYDOWN[key_fire as usize] != 0
-        || mousebutton(mousebfire) != 0
-        || joybutton(joybfire) != 0
-    {
+    if GAMEKEYDOWN[key_fire as usize] || mousebutton(mousebfire) || joybutton(joybfire) {
         cmd.buttons |= BT_ATTACK;
     }
 
-    if GAMEKEYDOWN[key_use as usize] != 0 || joybutton(joybuse) != 0 || mousebutton(mousebuse) != 0
-    {
+    if GAMEKEYDOWN[key_use as usize] || joybutton(joybuse) || mousebutton(mousebuse) {
         cmd.buttons |= BT_USE;
         DCLICKS = 0;
     }
@@ -1017,7 +1010,7 @@ pub unsafe extern "C" fn G_BuildTiccmd(cmd: *mut TiccmdT, maketic: c_int) {
             key_weapon8,
         ];
         for (i, &key) in weapon_keys_vals.iter().enumerate() {
-            if GAMEKEYDOWN[key as usize] != 0 {
+            if GAMEKEYDOWN[key as usize] {
                 cmd.buttons |= BT_CHANGE;
                 cmd.buttons |= (i as u8) << BT_WEAPONSHIFT;
                 break;
@@ -1027,10 +1020,10 @@ pub unsafe extern "C" fn G_BuildTiccmd(cmd: *mut TiccmdT, maketic: c_int) {
     NEXT_WEAPON = 0;
 
     // Mouse forward/backward
-    if mousebutton(mousebforward) != 0 {
+    if mousebutton(mousebforward) {
         forward += forwardmove[speed];
     }
-    if mousebutton(mousebbackward) != 0 {
+    if mousebutton(mousebbackward) {
         forward -= forwardmove[speed];
     }
 
@@ -1038,7 +1031,7 @@ pub unsafe extern "C" fn G_BuildTiccmd(cmd: *mut TiccmdT, maketic: c_int) {
     if dclick_use != 0 {
         if mousebutton(mousebforward) != DCLICKSTATE && DCLICKTIME > 1 {
             DCLICKSTATE = mousebutton(mousebforward);
-            if DCLICKSTATE != 0 {
+            if DCLICKSTATE {
                 DCLICKS += 1;
             }
             if DCLICKS == 2 {
@@ -1051,14 +1044,14 @@ pub unsafe extern "C" fn G_BuildTiccmd(cmd: *mut TiccmdT, maketic: c_int) {
             DCLICKTIME += ticdup;
             if DCLICKTIME > 20 {
                 DCLICKS = 0;
-                DCLICKSTATE = 0;
+                DCLICKSTATE = false;
             }
         }
 
-        let bstrafe = (mousebutton(mousebstrafe) != 0 || joybutton(joybstrafe) != 0) as boolean;
+        let bstrafe = mousebutton(mousebstrafe) || joybutton(joybstrafe);
         if bstrafe != DCLICKSTATE2 && DCLICKTIME2 > 1 {
             DCLICKSTATE2 = bstrafe;
-            if DCLICKSTATE2 != 0 {
+            if DCLICKSTATE2 {
                 DCLICKS2 += 1;
             }
             if DCLICKS2 == 2 {
@@ -1071,7 +1064,7 @@ pub unsafe extern "C" fn G_BuildTiccmd(cmd: *mut TiccmdT, maketic: c_int) {
             DCLICKTIME2 += ticdup;
             if DCLICKTIME2 > 20 {
                 DCLICKS2 = 0;
-                DCLICKSTATE2 = 0;
+                DCLICKSTATE2 = false;
             }
         }
     }
@@ -1107,17 +1100,17 @@ pub unsafe extern "C" fn G_BuildTiccmd(cmd: *mut TiccmdT, maketic: c_int) {
     cmd.sidemove = (cmd.sidemove as c_int + side) as i8;
 
     // Special buttons
-    if sendpause != 0 {
-        sendpause = 0;
+    if sendpause {
+        sendpause = false;
         cmd.buttons = BT_SPECIAL | BTS_PAUSE;
     }
-    if sendsave != 0 {
-        sendsave = 0;
+    if sendsave {
+        sendsave = false;
         cmd.buttons = BT_SPECIAL | BTS_SAVEGAME | (SAVEGAMESLOT as u8) << BTS_SAVESHIFT;
     }
 
     // Low-resolution turning
-    if lowres_turn != 0 {
+    if lowres_turn {
         let desired: i16 = cmd.angleturn.wrapping_add(LOWRES_TURN_CARRY);
         cmd.angleturn = ((desired as i32 + 128) & 0xff00) as i16;
         LOWRES_TURN_CARRY = desired.wrapping_sub(cmd.angleturn);
@@ -1169,8 +1162,8 @@ pub unsafe extern "C" fn G_DoLoadLevel() {
     gamestate = GameState::Level;
 
     for i in 0..MAXPLAYERS {
-        turbodetected[i] = 0;
-        if playeringame[i] != 0 && players[i].playerstate == PlayerState::Dead {
+        turbodetected[i] = false;
+        if playeringame[i] && players[i].playerstate == PlayerState::Dead {
             players[i].playerstate = PlayerState::Reborn;
         }
         players[i].frags = [0; MAXPLAYERS];
@@ -1182,19 +1175,19 @@ pub unsafe extern "C" fn G_DoLoadLevel() {
     Z_CheckHeap();
 
     // Clear input state
-    GAMEKEYDOWN = [0; NUMKEYS];
+    GAMEKEYDOWN = [false; NUMKEYS];
     JOYXMOVE = 0;
     JOYYMOVE = 0;
     JOYSTRAFEMOVE = 0;
     MOUSEX = 0;
     MOUSEY = 0;
-    sendpause = 0;
-    sendsave = 0;
-    paused = 0;
-    MOUSEARRAY = [0; MAX_MOUSE_BUTTONS + 1];
-    JOYARRAY = [0; MAX_JOY_BUTTONS + 1];
+    sendpause = false;
+    sendsave = false;
+    paused = false;
+    MOUSEARRAY = [false; MAX_MOUSE_BUTTONS + 1];
+    JOYARRAY = [false; MAX_JOY_BUTTONS + 1];
 
-    if testcontrols != 0 {
+    if testcontrols {
         players[consoleplayer as usize].message = c"Press escape to quit.".as_ptr().cast_mut();
     }
 }
@@ -1213,14 +1206,14 @@ pub unsafe extern "C" fn G_DoLoadLevel() {
 unsafe fn set_joy_buttons(buttons_mask: c_uint) {
     for i in 0..MAX_JOY_BUTTONS {
         let button_on = ((buttons_mask >> i) & 1) != 0;
-        if JOYARRAY[i + 1] == 0 && button_on {
+        if !JOYARRAY[i + 1] && button_on {
             if i as c_int == joybprevweapon {
                 NEXT_WEAPON = -1;
             } else if i as c_int == joybnextweapon {
                 NEXT_WEAPON = 1;
             }
         }
-        JOYARRAY[i + 1] = button_on as boolean;
+        JOYARRAY[i + 1] = button_on;
     }
 }
 
@@ -1233,14 +1226,14 @@ unsafe fn set_joy_buttons(buttons_mask: c_uint) {
 unsafe fn set_mouse_buttons(buttons_mask: c_uint) {
     for i in 0..MAX_MOUSE_BUTTONS {
         let button_on = ((buttons_mask >> i) & 1) != 0;
-        if MOUSEARRAY[i + 1] == 0 && button_on {
+        if !MOUSEARRAY[i + 1] && button_on {
             if i as c_int == mousebprevweapon {
                 NEXT_WEAPON = -1;
             } else if i as c_int == mousebnextweapon {
                 NEXT_WEAPON = 1;
             }
         }
-        MOUSEARRAY[i + 1] = button_on as boolean;
+        MOUSEARRAY[i + 1] = button_on;
     }
 }
 
@@ -1274,14 +1267,14 @@ pub unsafe extern "C" fn G_Responder(ev: *mut event_t) -> bool {
     if gamestate == GameState::Level
         && ev.type_ == EventType::KeyDown
         && ev.data1 == key_spy
-        && (singledemo != 0 || deathmatch == 0)
+        && (singledemo || deathmatch == 0)
     {
         loop {
             displayplayer += 1;
             if displayplayer == MAXPLAYERS as c_int {
                 displayplayer = 0;
             }
-            if playeringame[displayplayer as usize] != 0 || displayplayer == consoleplayer {
+            if playeringame[displayplayer as usize] || displayplayer == consoleplayer {
                 break;
             }
         }
@@ -1290,8 +1283,8 @@ pub unsafe extern "C" fn G_Responder(ev: *mut event_t) -> bool {
 
     // Any key pops up menu if in demos
     if gameaction == GameAction::Nothing
-        && singledemo == 0
-        && (demoplayback != 0 || gamestate == GameState::DemoScreen)
+        && !singledemo
+        && (demoplayback || gamestate == GameState::DemoScreen)
     {
         if ev.type_ == EventType::KeyDown
             || (ev.type_ == EventType::Mouse && ev.data1 != 0)
@@ -1319,7 +1312,7 @@ pub unsafe extern "C" fn G_Responder(ev: *mut event_t) -> bool {
         return true;
     }
 
-    if testcontrols != 0 && ev.type_ == EventType::Mouse {
+    if testcontrols && ev.type_ == EventType::Mouse {
         testcontrols_mousespeed = ev.data2.abs();
     }
 
@@ -1333,15 +1326,15 @@ pub unsafe extern "C" fn G_Responder(ev: *mut event_t) -> bool {
     match ev.type_ {
         EventType::KeyDown => {
             if ev.data1 == key_pause {
-                sendpause = 1;
+                sendpause = true;
             } else if (ev.data1 as usize) < NUMKEYS {
-                GAMEKEYDOWN[ev.data1 as usize] = 1;
+                GAMEKEYDOWN[ev.data1 as usize] = true;
             }
             true
         }
         EventType::KeyUp => {
             if (ev.data1 as usize) < NUMKEYS {
-                GAMEKEYDOWN[ev.data1 as usize] = 0;
+                GAMEKEYDOWN[ev.data1 as usize] = false;
             }
             false
         }
@@ -1395,7 +1388,7 @@ pub unsafe extern "C" fn G_Ticker() {
 
     // Player reborns
     for i in 0..MAXPLAYERS {
-        if playeringame[i] != 0 && players[i].playerstate == PlayerState::Reborn {
+        if playeringame[i] && players[i].playerstate == PlayerState::Reborn {
             G_DoReborn(i as c_int);
         }
     }
@@ -1424,27 +1417,27 @@ pub unsafe extern "C" fn G_Ticker() {
     let buf = ((gametic / ticdup) as usize) % BACKUPTICS;
 
     for i in 0..MAXPLAYERS {
-        if playeringame[i] != 0 {
+        if playeringame[i] {
             let cmd = &mut players[i].cmd as *mut TiccmdT;
 
             // Copy net command into player command
             std::ptr::copy_nonoverlapping(netcmds.add(i), cmd, 1);
 
-            if demoplayback != 0 {
+            if demoplayback {
                 G_ReadDemoTiccmd(cmd);
             }
-            if demorecording != 0 {
+            if demorecording {
                 G_WriteDemoTiccmd(cmd);
             }
 
             // Turbo detection
             if c_int::from((*cmd).forwardmove) > TURBOTHRESHOLD {
-                turbodetected[i] = 1;
+                turbodetected[i] = true;
             }
 
             if (gametic & 31) == 0
                 && ((gametic >> 5) % MAXPLAYERS as c_int) == i as c_int
-                && turbodetected[i] != 0
+                && turbodetected[i]
             {
                 c_write!(
                     TURBOMESSAGE,
@@ -1452,10 +1445,10 @@ pub unsafe extern "C" fn G_Ticker() {
                     CStr::from_ptr(player_names[i]).to_string_lossy()
                 );
                 players[consoleplayer as usize].message = std::ptr::addr_of_mut!(TURBOMESSAGE[0]);
-                turbodetected[i] = 0;
+                turbodetected[i] = false;
             }
 
-            if netgame != 0 && netdemo == 0 && (gametic % ticdup) == 0 {
+            if netgame && !netdemo && (gametic % ticdup) == 0 {
                 if gametic > BACKUPTICS as c_int && consistancy[i][buf] != (*cmd).consistancy {
                     i_error!(
                         "consistency failure ({} should be {})",
@@ -1475,13 +1468,13 @@ pub unsafe extern "C" fn G_Ticker() {
 
     // Check for special buttons
     for i in 0..MAXPLAYERS {
-        if playeringame[i] != 0 {
+        if playeringame[i] {
             let buttons = players[i].cmd.buttons;
             if buttons & BT_SPECIAL != 0 {
                 match buttons & BT_SPECIALMASK {
                     BTS_PAUSE => {
-                        paused ^= 1;
-                        if paused != 0 {
+                        paused = !paused;
+                        if paused {
                             S_PauseSound();
                         } else {
                             S_ResumeSound();
@@ -1771,7 +1764,7 @@ pub unsafe extern "C" fn G_DeathMatchSpawnPlayer(playernum: c_int) {
 /// C callers.
 #[no_mangle]
 pub unsafe extern "C" fn G_DoReborn(playernum: c_int) {
-    if netgame == 0 {
+    if !netgame {
         gameaction = GameAction::LoadLevel;
     } else {
         let mo = players[playernum as usize].mo;
@@ -1830,7 +1823,7 @@ pub unsafe extern "C" fn G_ScreenShot() {
 /// `#[no_mangle]` for C callers.
 #[no_mangle]
 pub unsafe extern "C" fn G_ExitLevel() {
-    secretexit = 0;
+    secretexit = false;
     gameaction = GameAction::Completed;
 }
 
@@ -1846,9 +1839,9 @@ pub unsafe extern "C" fn G_ExitLevel() {
 #[no_mangle]
 pub unsafe extern "C" fn G_SecretExitLevel() {
     if gamemode == GameMode::Commercial && W_CheckNumForName(c"map31".as_ptr()) < 0 {
-        secretexit = 0;
+        secretexit = false;
     } else {
-        secretexit = 1;
+        secretexit = true;
     }
     gameaction = GameAction::Completed;
 }
@@ -1880,12 +1873,12 @@ pub unsafe extern "C" fn G_DoCompleted() {
     gameaction = GameAction::Nothing;
 
     for i in 0..MAXPLAYERS {
-        if playeringame[i] != 0 {
+        if playeringame[i] {
             G_PlayerFinishLevel(i as c_int);
         }
     }
 
-    if automapactive != 0 {
+    if automapactive {
         AM_Stop();
     }
 
@@ -1926,7 +1919,7 @@ pub unsafe extern "C" fn G_DoCompleted() {
     wminfo.last = gamemap - 1;
 
     if gamemode == GameMode::Commercial {
-        wminfo.next = if secretexit != 0 {
+        wminfo.next = if secretexit {
             match gamemap {
                 15 => 30,
                 31 => 31,
@@ -1939,7 +1932,7 @@ pub unsafe extern "C" fn G_DoCompleted() {
             }
         };
     } else {
-        wminfo.next = if secretexit != 0 {
+        wminfo.next = if secretexit {
             8
         } else if gamemap == 9 {
             match gameepisode {
@@ -1979,8 +1972,8 @@ pub unsafe extern "C" fn G_DoCompleted() {
     }
 
     gamestate = GameState::Intermission;
-    viewactive = 0;
-    automapactive = 0;
+    viewactive = false;
+    automapactive = false;
 
     WI_Start(&raw mut wminfo);
 }
@@ -2001,14 +1994,14 @@ pub unsafe extern "C" fn G_DoCompleted() {
 pub unsafe extern "C" fn G_WorldDone() {
     gameaction = GameAction::WorldDone;
 
-    if secretexit != 0 {
+    if secretexit {
         players[consoleplayer as usize].didsecret = 1;
     }
 
     if gamemode == GameMode::Commercial {
         match gamemap {
             15 | 31 => {
-                if secretexit == 0 {
+                if !secretexit {
                     return;
                 }
                 F_StartFinale();
@@ -2033,7 +2026,7 @@ pub unsafe extern "C" fn G_DoWorldDone() {
     gamemap = wminfo.next + 1;
     G_DoLoadLevel();
     gameaction = GameAction::Nothing;
-    viewactive = 1;
+    viewactive = true;
 }
 
 // ---------------------------------------------------------------------------
@@ -2076,7 +2069,7 @@ pub unsafe extern "C" fn G_DoLoadGame() {
         return;
     }
 
-    savegame_error = 0;
+    savegame_error = false;
 
     if !P_ReadSaveGameHeader() {
         libc::fclose(save_stream);
@@ -2094,7 +2087,7 @@ pub unsafe extern "C" fn G_DoLoadGame() {
     P_UnArchiveThinkers();
     P_UnArchiveSpecials();
 
-    if !P_ReadSaveGameEOF() || savegame_error != 0 {
+    if !P_ReadSaveGameEOF() || savegame_error {
         i_error!("Bad savegame");
     }
 
@@ -2123,7 +2116,7 @@ pub unsafe extern "C" fn G_DoLoadGame() {
 pub unsafe extern "C" fn G_SaveGame(slot: c_int, description: *const c_char) {
     SAVEGAMESLOT = slot;
     M_StringCopy(std::ptr::addr_of_mut!(SAVEDESCRIPTION[0]), description, 32);
-    sendsave = 1;
+    sendsave = true;
 }
 
 /// Execute the deferred `GameAction::SaveGame` action.
@@ -2161,7 +2154,7 @@ pub unsafe extern "C" fn G_DoSaveGame() {
         recovery_file = Some(recovery);
     }
 
-    savegame_error = 0;
+    savegame_error = false;
 
     P_WriteSaveGameHeader(std::ptr::addr_of_mut!(SAVEDESCRIPTION[0]));
     P_ArchivePlayers();
@@ -2172,7 +2165,7 @@ pub unsafe extern "C" fn G_DoSaveGame() {
 
     // `fclose` writes the last buffered bytes, so it can be what fails.
     let close_failed = libc::fclose(save_stream) != 0;
-    let write_failed = savegame_error != 0 || close_failed;
+    let write_failed = savegame_error || close_failed;
     let temp_path = CStr::from_ptr(temp_savegame_file).to_string_lossy();
 
     if let Some(recovery) = recovery_file {
@@ -2240,16 +2233,16 @@ pub unsafe fn G_DeferedInitNew(skill: Option<Skill>, episode: c_int, map: c_int)
 /// Mutates many engine globals. Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
 pub unsafe extern "C" fn G_DoNewGame() {
-    demoplayback = 0;
-    netdemo = 0;
-    netgame = 0;
+    demoplayback = false;
+    netdemo = false;
+    netgame = false;
     deathmatch = 0;
-    playeringame[1] = 0;
-    playeringame[2] = 0;
-    playeringame[3] = 0;
-    respawnparm = 0;
-    fastparm = 0;
-    nomonsters = 0;
+    playeringame[1] = false;
+    playeringame[2] = false;
+    playeringame[3] = false;
+    respawnparm = false;
+    fastparm = false;
+    nomonsters = false;
     consoleplayer = 0;
     G_InitNew(d_skill, d_episode, d_map);
     gameaction = GameAction::Nothing;
@@ -2276,8 +2269,8 @@ pub unsafe fn G_InitNew(skill: Option<Skill>, episode: c_int, map: c_int) {
     let mut episode = episode;
     let mut map = map;
 
-    if paused != 0 {
-        paused = 0;
+    if paused {
+        paused = false;
         S_ResumeSound();
     }
 
@@ -2302,14 +2295,14 @@ pub unsafe fn G_InitNew(skill: Option<Skill>, episode: c_int, map: c_int) {
 
     M_ClearRandom();
 
-    if skill == Some(Skill::Nightmare) || respawnparm != 0 {
-        respawnmonsters = 1;
+    if skill == Some(Skill::Nightmare) || respawnparm {
+        respawnmonsters = true;
     } else {
-        respawnmonsters = 0;
+        respawnmonsters = false;
     }
 
     // Fast monsters for nightmare or fastparm
-    if fastparm != 0 || (skill == Some(Skill::Nightmare) && gameskill != Some(Skill::Nightmare)) {
+    if fastparm || (skill == Some(Skill::Nightmare) && gameskill != Some(Skill::Nightmare)) {
         set_fast_monsters(true);
     } else if skill != Some(Skill::Nightmare) && gameskill == Some(Skill::Nightmare) {
         set_fast_monsters(false);
@@ -2320,11 +2313,11 @@ pub unsafe fn G_InitNew(skill: Option<Skill>, episode: c_int, map: c_int) {
         players[i].playerstate = PlayerState::Reborn;
     }
 
-    usergame = 1;
-    paused = 0;
-    demoplayback = 0;
-    automapactive = 0;
-    viewactive = 1;
+    usergame = true;
+    paused = false;
+    demoplayback = false;
+    automapactive = false;
+    viewactive = true;
     gameepisode = episode;
     gamemap = map;
     gameskill = skill;
@@ -2453,7 +2446,7 @@ pub unsafe extern "C" fn G_ReadDemoTiccmd(cmd: *mut TiccmdT) {
         return;
     }
 
-    read_demo_ticcmd_inner(&mut demo_p, &mut *cmd, longtics != 0);
+    read_demo_ticcmd_inner(&mut demo_p, &mut *cmd, longtics);
 }
 
 // ---------------------------------------------------------------------------
@@ -2505,7 +2498,7 @@ unsafe fn increase_demo_buffer() {
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
 pub unsafe extern "C" fn G_WriteDemoTiccmd(cmd: *mut TiccmdT) {
-    if GAMEKEYDOWN[key_demo_quit as usize] != 0 {
+    if GAMEKEYDOWN[key_demo_quit as usize] {
         G_CheckDemoStatus();
     }
 
@@ -2517,7 +2510,7 @@ pub unsafe extern "C" fn G_WriteDemoTiccmd(cmd: *mut TiccmdT) {
     *demo_p = cmd.sidemove as byte;
     demo_p = demo_p.add(1);
 
-    if longtics != 0 {
+    if longtics {
         *demo_p = (cmd.angleturn & 0xff) as byte;
         demo_p = demo_p.add(1);
         *demo_p = ((cmd.angleturn >> 8) & 0xff) as byte;
@@ -2561,7 +2554,7 @@ pub unsafe extern "C" fn G_WriteDemoTiccmd(cmd: *mut TiccmdT) {
 /// `#[no_mangle]` for C callers.
 #[no_mangle]
 pub unsafe extern "C" fn G_RecordDemo(name: *mut c_char) {
-    usergame = 0;
+    usergame = false;
     demoname = format!("{}.lmp", CStr::from_ptr(name).to_string_lossy());
     let mut maxsize: c_int = 0x20000;
     if let Some(value) = arg_value("-maxdemo") {
@@ -2570,7 +2563,7 @@ pub unsafe extern "C" fn G_RecordDemo(name: *mut c_char) {
     }
     demobuffer = Z_Malloc(maxsize, PU_STATIC, ptr::null_mut()) as *mut byte;
     demoend = demobuffer.add(maxsize as usize);
-    demorecording = 1;
+    demorecording = true;
 }
 
 /// Return the single-byte demo version code corresponding to the active
@@ -2613,12 +2606,12 @@ fn g_vanilla_version_code_for(gv: GameVersion) -> c_int {
 pub unsafe extern "C" fn G_BeginRecording() {
     use crate::doom::c_ffi::DOOM_191_VERSION;
 
-    longtics = has_arg("-longtics") as boolean;
-    lowres_turn = (longtics == 0) as boolean;
+    longtics = has_arg("-longtics");
+    lowres_turn = !longtics;
 
     demo_p = demobuffer;
 
-    if longtics != 0 {
+    if longtics {
         *demo_p = DOOM_191_VERSION as byte;
     } else {
         *demo_p = G_VanillaVersionCode() as byte;
@@ -2731,9 +2724,9 @@ pub unsafe extern "C" fn G_DoPlayDemo() {
     demo_p = demo_p.add(1);
 
     if demoversion == G_VanillaVersionCode() {
-        longtics = 0;
+        longtics = false;
     } else if demoversion == DOOM_191_VERSION {
-        longtics = 1;
+        longtics = true;
     } else {
         let message = b"Demo is from a different game version!\n\
             (read %i, should be %i)\n\n\
@@ -2757,11 +2750,11 @@ pub unsafe extern "C" fn G_DoPlayDemo() {
     demo_p = demo_p.add(1);
     deathmatch = *demo_p as c_int;
     demo_p = demo_p.add(1);
-    respawnparm = *demo_p as c_int;
+    respawnparm = *demo_p != 0;
     demo_p = demo_p.add(1);
-    fastparm = *demo_p as c_int;
+    fastparm = *demo_p != 0;
     demo_p = demo_p.add(1);
-    nomonsters = *demo_p as c_int;
+    nomonsters = *demo_p != 0;
     demo_p = demo_p.add(1);
     consoleplayer = *demo_p as c_int;
     demo_p = demo_p.add(1);
@@ -2772,22 +2765,22 @@ pub unsafe extern "C" fn G_DoPlayDemo() {
     }
 
     for i in 0..MAXPLAYERS {
-        playeringame[i] = *demo_p as boolean;
+        playeringame[i] = *demo_p != 0;
         demo_p = demo_p.add(1);
     }
 
-    if playeringame[1] != 0 || has_arg("-solo-net") || has_arg("-netdemo") {
-        netgame = 1;
-        netdemo = 1;
+    if playeringame[1] || has_arg("-solo-net") || has_arg("-netdemo") {
+        netgame = true;
+        netdemo = true;
     }
 
-    precache = 0;
+    precache = false;
     G_InitNew(skill, episode, map);
-    precache = 1;
+    precache = true;
     starttime = I_GetTime();
 
-    usergame = 0;
-    demoplayback = 1;
+    usergame = false;
+    demoplayback = true;
 }
 
 // ---------------------------------------------------------------------------
@@ -2806,10 +2799,10 @@ pub unsafe extern "C" fn G_DoPlayDemo() {
 /// Exported as `#[no_mangle]` for C callers.
 #[no_mangle]
 pub unsafe extern "C" fn G_TimeDemo(name: *mut c_char) {
-    nodrawers = has_arg("-nodraw") as boolean;
-    timingdemo = 1;
+    nodrawers = has_arg("-nodraw");
+    timingdemo = true;
     use crate::doom::d_loop::singletics;
-    singletics = 1;
+    singletics = true;
     defdemoname = name;
     gameaction = GameAction::PlayDemo;
 }
@@ -2837,12 +2830,12 @@ pub unsafe extern "C" fn G_TimeDemo(name: *mut c_char) {
 /// `#[no_mangle]` for C callers.
 #[no_mangle]
 pub unsafe extern "C" fn G_CheckDemoStatus() -> bool {
-    if timingdemo != 0 {
+    if timingdemo {
         let endtime = I_GetTime();
         let realtics = endtime - starttime;
         let fps = (gametic as f32 * 35.0) / realtics as f32;
-        timingdemo = 0;
-        demoplayback = 0;
+        timingdemo = false;
+        demoplayback = false;
         i_error!(
             "timed {} gametics in {} realtics ({:.6} fps)",
             { gametic },
@@ -2851,23 +2844,23 @@ pub unsafe extern "C" fn G_CheckDemoStatus() -> bool {
         );
     }
 
-    if demoplayback != 0 {
+    if demoplayback {
         // Cleared first: this also runs as an exit handler, and an error in
         // the release would otherwise lead straight back here.
-        demoplayback = 0;
+        demoplayback = false;
         W_ReleaseLumpName(defdemoname);
-        netdemo = 0;
-        netgame = 0;
+        netdemo = false;
+        netgame = false;
         deathmatch = 0;
-        playeringame[1] = 0;
-        playeringame[2] = 0;
-        playeringame[3] = 0;
-        respawnparm = 0;
-        fastparm = 0;
-        nomonsters = 0;
+        playeringame[1] = false;
+        playeringame[2] = false;
+        playeringame[3] = false;
+        respawnparm = false;
+        fastparm = false;
+        nomonsters = false;
         consoleplayer = 0;
 
-        if singledemo != 0 {
+        if singledemo {
             I_Quit();
         } else {
             D_AdvanceDemo();
@@ -2875,9 +2868,9 @@ pub unsafe extern "C" fn G_CheckDemoStatus() -> bool {
         return true;
     }
 
-    if demorecording != 0 {
+    if demorecording {
         // Cleared first for the same reason as above.
-        demorecording = 0;
+        demorecording = false;
         *demo_p = DEMOMARKER;
         demo_p = demo_p.add(1);
         let demo = std::slice::from_raw_parts(demobuffer, demo_p.offset_from(demobuffer) as usize);
@@ -2968,7 +2961,7 @@ mod tests {
         unsafe {
             let buf: [u8; 4] = [0x10, 0x20, 0x30, 0x01];
             demo_p = buf.as_ptr() as *mut u8;
-            longtics = 0;
+            longtics = false;
             let mut cmd = zeroed_cmd();
             // `G_ReadDemoTiccmd` needs the platform clock, so test what it calls.
             read_demo_ticcmd_inner(&mut demo_p, &mut cmd, false);

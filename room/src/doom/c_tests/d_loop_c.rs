@@ -67,11 +67,7 @@ fn ticdup_default_zero() {
 #[test]
 fn singletics_default_false() {
     unsafe {
-        assert_eq!(
-            d_loop::singletics,
-            0,
-            "singletics should be false at startup"
-        );
+        assert!(!d_loop::singletics, "singletics should be false at startup");
     }
 }
 
@@ -87,6 +83,6 @@ fn loop_globals_are_c_int_width() {
     unsafe {
         let _: c_int = d_loop::gametic;
         let _: c_int = d_loop::ticdup;
-        let _: c_int = d_loop::singletics;
+        let _: bool = d_loop::singletics;
     }
 }

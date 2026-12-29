@@ -103,7 +103,7 @@ pub static mut trace: divline_t = divline_t {
 
 /// Whether `P_PathTraverse` should exit immediately upon hitting a solid
 /// one-sided line. Set from the `PT_EARLYOUT` flag passed to `P_PathTraverse`.
-static mut earlyout: c_int = 0;
+static mut earlyout: bool = false;
 
 // ---------------------------------------------------------------------------
 // P_AproxDistance
@@ -770,7 +770,7 @@ pub extern "C" fn PIT_AddLineIntercepts(ld: *mut line_t) -> bool {
         if frac < 0 {
             return true;
         }
-        if earlyout != 0 && frac < FRACUNIT && ld.backsector.is_null() {
+        if earlyout && frac < FRACUNIT && ld.backsector.is_null() {
             return false;
         }
         (*intercept_p).frac = frac;
@@ -940,7 +940,7 @@ pub extern "C" fn P_PathTraverse(
     trav: Option<unsafe extern "C" fn(*mut intercept_t) -> bool>,
 ) -> bool {
     unsafe {
-        earlyout = flags & PT_EARLYOUT;
+        earlyout = flags & PT_EARLYOUT != 0;
         crate::doom::r_main::validcount = crate::doom::r_main::validcount.wrapping_add(1);
         intercept_p = std::ptr::addr_of_mut!(intercepts[0]);
         let mut x1 = x1;

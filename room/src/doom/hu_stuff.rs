@@ -156,7 +156,7 @@ pub static mut hu_font: [*mut patch_t; HU_FONTSIZE] = [ptr::null_mut(); HU_FONTS
 /// whether typing should be consumed by the chat system. Corresponds to
 /// `chat_on` in `hu_stuff.c`.
 #[no_mangle]
-pub static mut chat_on: c_int = 0;
+pub static mut chat_on: bool = false;
 
 /// When non-zero, the next player message is treated as critical and will not
 /// be suppressed even if `showMessages` is off.
@@ -165,7 +165,7 @@ pub static mut chat_on: c_int = 0;
 /// the message is displayed. Corresponds to `message_dontfuckwithme` in
 /// `hu_stuff.c`. Also exported so `p_inter.c` can set it from the C side.
 #[no_mangle]
-pub static mut message_dontfuckwithme: c_int = 0;
+pub static mut message_dontfuckwithme: bool = false;
 
 /// Display names for Doom 1 / Ultimate Doom maps (E1M1-E4M9 plus stubs).
 ///
@@ -343,7 +343,7 @@ static mut w_title: hu_textline_t = unsafe { std::mem::zeroed() };
 static mut w_chat: hu_itext_t = unsafe { std::mem::zeroed() };
 /// Permanent zero used as the `on` pointer for [`w_inputbuffer`] widgets so
 /// they are never rendered to the screen.
-static mut always_off: c_int = 0;
+static mut always_off: bool = false;
 /// Per-player chat destination byte: 1-4 target that player, 5 = broadcast.
 static mut chat_dest: [c_char; MAXPLAYERS] = [0; MAXPLAYERS];
 /// Hidden input buffer widgets that accumulate incoming chat keystrokes for
@@ -351,10 +351,10 @@ static mut chat_dest: [c_char; MAXPLAYERS] = [0; MAXPLAYERS];
 static mut w_inputbuffer: [hu_itext_t; MAXPLAYERS] = unsafe { std::mem::zeroed() };
 /// Non-zero while a player message is being displayed.
 /// Used as the `on` pointer for [`w_message`].
-static mut message_on: c_int = 0;
+static mut message_on: bool = false;
 /// Non-zero when the current message must not be overridden by a non-critical
 /// new message. Set when a `message_dontfuckwithme` message is displayed.
-static mut message_nottobefuckedwith: c_int = 0;
+static mut message_nottobefuckedwith: bool = false;
 /// Scrolling player-message widget displayed at the top of the screen.
 static mut w_message: hu_stext_t = unsafe { std::mem::zeroed() };
 /// Countdown timer (in tics) until the current message is hidden.
@@ -423,10 +423,10 @@ pub extern "C" fn HU_Start() {
 
         plr = std::ptr::addr_of_mut!(crate::doom::d_player::players[0])
             .offset(consoleplayer as isize);
-        message_on = 0;
-        message_dontfuckwithme = 0;
-        message_nottobefuckedwith = 0;
-        chat_on = 0;
+        message_on = false;
+        message_dontfuckwithme = false;
+        message_nottobefuckedwith = false;
+        chat_on = false;
 
         // create the message widget
         HUlib_initSText(
@@ -510,7 +510,7 @@ pub extern "C" fn HU_Drawer() {
     unsafe {
         HUlib_drawSText(&raw mut w_message);
         HUlib_drawIText(&raw mut w_chat);
-        if automapactive != 0 {
+        if automapactive {
             HUlib_drawTextLine(&raw mut w_title, 0);
         }
     }
@@ -548,29 +548,29 @@ pub extern "C" fn HU_Ticker() {
         if message_counter != 0 {
             message_counter -= 1;
             if message_counter == 0 {
-                message_on = 0;
-                message_nottobefuckedwith = 0;
+                message_on = false;
+                message_nottobefuckedwith = false;
             }
         }
 
-        if showMessages != 0 || message_dontfuckwithme != 0 {
+        if showMessages != 0 || message_dontfuckwithme {
             // display message if necessary
-            if (!(*plr).message.is_null() && message_nottobefuckedwith == 0)
-                || (!(*plr).message.is_null() && message_dontfuckwithme != 0)
+            if (!(*plr).message.is_null() && !message_nottobefuckedwith)
+                || (!(*plr).message.is_null() && message_dontfuckwithme)
             {
                 HUlib_addMessageToSText(&raw mut w_message, ptr::null_mut(), (*plr).message);
                 (*plr).message = ptr::null_mut();
-                message_on = 1;
+                message_on = true;
                 message_counter = HU_MSGTIMEOUT;
                 message_nottobefuckedwith = message_dontfuckwithme;
-                message_dontfuckwithme = 0;
+                message_dontfuckwithme = false;
             }
         }
 
         // check for incoming chat characters
-        if netgame != 0 {
+        if netgame {
             for i in 0..MAXPLAYERS {
-                if playeringame[i] == 0 {
+                if !playeringame[i] {
                     continue;
                 }
                 if i != consoleplayer as usize {
@@ -590,8 +590,8 @@ pub extern "C" fn HU_Ticker() {
                                         player_names[i],
                                         w_inputbuffer[i].l.l.as_mut_ptr(),
                                     );
-                                    message_nottobefuckedwith = 1;
-                                    message_on = 1;
+                                    message_nottobefuckedwith = true;
+                                    message_on = true;
                                     message_counter = HU_MSGTIMEOUT;
                                     if gamemode == GameMode::Commercial {
                                         S_StartSound(ptr::null_mut(), Sfx::Radio as c_int);
@@ -670,7 +670,7 @@ pub extern "C" fn HU_Responder(ev: *mut event_t) -> bool {
 
         let mut numplayers = 0;
         for i in 0..MAXPLAYERS {
-            if playeringame[i] != 0 {
+            if playeringame[i] {
                 numplayers += 1;
             }
         }
@@ -688,22 +688,22 @@ pub extern "C" fn HU_Responder(ev: *mut event_t) -> bool {
 
         let mut eatkey = false;
 
-        if chat_on == 0 {
+        if !chat_on {
             if ev.data1 == key_message_refresh {
-                message_on = 1;
+                message_on = true;
                 message_counter = HU_MSGTIMEOUT;
                 eatkey = true;
-            } else if netgame != 0 && ev.data2 == key_multi_msg {
+            } else if netgame && ev.data2 == key_multi_msg {
                 eatkey = true;
-                chat_on = 1;
+                chat_on = true;
                 HUlib_resetIText(&raw mut w_chat);
                 HU_queueChatChar(HU_BROADCAST as c_char);
-            } else if netgame != 0 && numplayers > 2 {
+            } else if netgame && numplayers > 2 {
                 for i in 0..MAXPLAYERS {
                     if ev.data2 == key_multi_msgplayer[i] {
-                        if playeringame[i] != 0 && i != consoleplayer as usize {
+                        if playeringame[i] && i != consoleplayer as usize {
                             eatkey = true;
-                            chat_on = 1;
+                            chat_on = true;
                             HUlib_resetIText(&raw mut w_chat);
                             HU_queueChatChar((i + 1) as c_char);
                             break;
@@ -735,7 +735,7 @@ pub extern "C" fn HU_Responder(ev: *mut event_t) -> bool {
                     p = p.add(1);
                 }
                 HU_queueChatChar(KEY_ENTER as c_char);
-                chat_on = 0;
+                chat_on = false;
                 M_StringCopy(std::ptr::addr_of_mut!(lastmessage[0]), macromessage, 81);
                 (*plr).message = std::ptr::addr_of_mut!(lastmessage[0]);
                 eatkey = true;
@@ -746,7 +746,7 @@ pub extern "C" fn HU_Responder(ev: *mut event_t) -> bool {
                     HU_queueChatChar(c as c_char);
                 }
                 if c == KEY_ENTER {
-                    chat_on = 0;
+                    chat_on = false;
                     if w_chat.l.len != 0 {
                         M_StringCopy(
                             std::ptr::addr_of_mut!(lastmessage[0]),
@@ -756,7 +756,7 @@ pub extern "C" fn HU_Responder(ev: *mut event_t) -> bool {
                         (*plr).message = std::ptr::addr_of_mut!(lastmessage[0]);
                     }
                 } else if c == KEY_ESCAPE {
-                    chat_on = 0;
+                    chat_on = false;
                 }
             }
         }

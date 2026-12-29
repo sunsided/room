@@ -84,9 +84,8 @@ fn tmx_tmy_default_zero() {
 #[test]
 fn floatok_default_zero() {
     unsafe {
-        assert_eq!(
-            p_map::floatok,
-            0,
+        assert!(
+            !p_map::floatok,
             "floatok should be false before P_CheckPosition"
         );
     }
@@ -194,7 +193,7 @@ fn collision_globals_are_c_int_width() {
         let _: c_int = p_map::tmflags;
         let _: c_int = p_map::tmx;
         let _: c_int = p_map::tmy;
-        let _: c_int = p_map::floatok;
+        let _: bool = p_map::floatok;
         let _: c_int = p_map::tmfloorz;
         let _: c_int = p_map::tmceilingz;
         let _: c_int = p_map::tmdropoffz;

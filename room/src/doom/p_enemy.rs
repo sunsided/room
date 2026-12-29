@@ -334,7 +334,7 @@ pub unsafe extern "C" fn P_Move(actor: *mut mobj_t) -> bool {
     let tryy = (*actor).y + (*(*actor).info).speed * yspeed[dir as usize];
     let try_ok: bool = P_TryMove(actor, tryx, tryy);
     if !try_ok {
-        if (*actor).flags & MF_FLOAT as c_int != 0 && floatok != 0 {
+        if (*actor).flags & MF_FLOAT as c_int != 0 && floatok {
             if (*actor).z < tmfloorz {
                 (*actor).z += FLOATSPEED;
             } else {
@@ -510,7 +510,7 @@ pub unsafe extern "C" fn P_LookForPlayers(actor: *mut mobj_t, allaround: bool) -
     let stop: c_int = ((*actor).lastlook - 1 as c_int) & 3 as c_int;
     loop {
         's_20: {
-            if playeringame[(*actor).lastlook as usize] != 0 {
+            if playeringame[(*actor).lastlook as usize] {
                 let c2rust_fresh1 = c;
                 c += 1;
                 if c2rust_fresh1 == 2 as c_int || (*actor).lastlook == stop {
@@ -700,7 +700,7 @@ pub unsafe extern "C" fn A_Chase(actor: *mut mobj_t) {
     }
     if (*actor).flags & MF_JUSTATTACKED as c_int != 0 {
         (*actor).flags &= !(MF_JUSTATTACKED as c_int);
-        if gameskill != Some(Skill::Nightmare) && fastparm == 0 {
+        if gameskill != Some(Skill::Nightmare) && !fastparm {
             P_NewChaseDir(actor);
         }
         return;
@@ -713,14 +713,14 @@ pub unsafe extern "C" fn A_Chase(actor: *mut mobj_t) {
         return;
     }
     if (*(*actor).info).missilestate != 0
-        && !(gameskill != Some(Skill::Nightmare) && fastparm == 0 && (*actor).movecount != 0)
+        && !(gameskill != Some(Skill::Nightmare) && !fastparm && (*actor).movecount != 0)
         && P_CheckMissileRange(actor)
     {
         P_SetMobjState(actor, (*(*actor).info).missilestate as statenum_t);
         (*actor).flags |= MF_JUSTATTACKED as c_int;
         return;
     }
-    if netgame != 0
+    if netgame
         && (*actor).threshold == 0
         && !P_CheckSight(actor, (*actor).target)
         && P_LookForPlayers(actor, true)
@@ -1748,7 +1748,7 @@ pub unsafe extern "C" fn A_BossDeath(mo: *mut mobj_t) {
     }
     let mut i: usize = 0;
     while i < MAXPLAYERS {
-        if playeringame[i] != 0 && players[i].health > 0 as c_int {
+        if playeringame[i] && players[i].health > 0 as c_int {
             break;
         }
         i += 1;

@@ -76,9 +76,8 @@ fn savegamelength_default_zero() {
 #[test]
 fn savegame_error_default_false() {
     unsafe {
-        assert_eq!(
-            p_saveg::savegame_error,
-            0,
+        assert!(
+            !p_saveg::savegame_error,
             "savegame_error should be false before any save operation"
         );
     }
@@ -95,6 +94,6 @@ fn saveg_globals_are_c_int_width() {
     const _: () = assert!(std::mem::size_of::<c_int>() == 4);
     unsafe {
         let _: c_int = p_saveg::savegamelength;
-        let _: c_int = p_saveg::savegame_error;
+        let _: bool = p_saveg::savegame_error;
     }
 }

@@ -78,7 +78,7 @@ pub static mut gametic: c_int = 0;
 /// Set by `-timedemo` mode. Exported as `#[no_mangle]` for C access.
 /// Corresponds to `singletics` in `d_loop.c` (type `boolean`).
 #[no_mangle]
-pub static mut singletics: c_int = 0; // boolean
+pub static mut singletics: bool = false;
 
 /// Index of the local player in the `NET_MAXPLAYERS` arrays.
 ///
@@ -115,7 +115,7 @@ pub static mut offsetms: c_int = 0; // fixed_t
 /// and `build_new_tic` applies tighter buffering limits.
 /// Always `0` in this single-player build (hardcoded in [`D_StartNetGame`]).
 /// Corresponds to `new_sync` in `d_loop.c` (type `boolean`).
-static mut NEW_SYNC: c_int = 0; // boolean
+static mut NEW_SYNC: bool = false;
 
 /// Pointer to the registered loop callback table.
 ///
@@ -171,7 +171,7 @@ static mut OLDNETTICS: c_int = 0;
 /// calls the C FFI function `I_GetTimeMS`.
 unsafe fn get_adjusted_time() -> c_int {
     let mut time_ms = i64::from(I_GetTimeMS());
-    if NEW_SYNC != 0 {
+    if NEW_SYNC {
         time_ms += i64::from(offsetms / FRACUNIT);
     }
     tics_from_ms(time_ms)
@@ -206,12 +206,12 @@ unsafe fn build_new_tic() -> bool {
     // Always run the menu
     iface.RunMenu.unwrap()();
 
-    if drone != 0 {
+    if drone {
         return false;
     }
 
-    if NEW_SYNC != 0 {
-        if net_client_connected == 0 && MAKETIC - gameticdiv > 2 {
+    if NEW_SYNC {
+        if !net_client_connected && MAKETIC - gameticdiv > 2 {
             return false;
         }
         if MAKETIC - gameticdiv > 8 {
@@ -246,7 +246,7 @@ unsafe fn build_new_tic() -> bool {
 #[no_mangle]
 pub extern "C" fn NetUpdate() {
     unsafe {
-        if singletics != 0 {
+        if singletics {
             return;
         }
 
@@ -281,7 +281,7 @@ pub extern "C" fn NetUpdate() {
 /// Must be called from the single-threaded game loop only. The function reads
 /// the mutable global `drone` without synchronisation.
 unsafe fn d_disconnected() {
-    if drone != 0 {
+    if drone {
         i_error!("Disconnected from server in drone mode.");
     }
 }
@@ -309,7 +309,7 @@ pub extern "C" fn D_ReceiveTic(ticcmds: *mut TiccmdT, players_mask: *mut c_int) 
         }
 
         for i in 0..NET_MAXPLAYERS {
-            if drone == 0 && i == LOCALPLAYER as usize {
+            if !drone && i == LOCALPLAYER as usize {
                 // This is us.  Don't overwrite it.
             } else {
                 TICDATA[(RECVTIC as usize) % BACKUPTICS].cmds[i] = *ticcmds.add(i);
@@ -356,7 +356,7 @@ pub extern "C" fn D_StartNetGame(settings: *mut NetGameSettingsT, _callback: *co
         (*settings).ticdup = 1;
 
         ticdup = (*settings).ticdup;
-        NEW_SYNC = (*settings).new_sync;
+        NEW_SYNC = (*settings).new_sync != 0;
     }
 }
 
@@ -404,7 +404,7 @@ pub extern "C" fn D_QuitNetGame() {
 /// `drone` without synchronisation.
 unsafe fn get_low_tic() -> c_int {
     let mut lowtic = MAKETIC;
-    if net_client_connected != 0 && (drone != 0 || RECVTIC < lowtic) {
+    if net_client_connected && (drone || RECVTIC < lowtic) {
         lowtic = RECVTIC;
     }
     lowtic
@@ -458,7 +458,7 @@ unsafe fn old_net_sync() {
 /// game forward.
 ///
 /// In networked mode, checks `LOCAL_PLAYERINGAME`. In single-player mode
-/// (drone == 0 and not net-connected) always returns `true`. Corresponds to
+/// (!drone and not net-connected) always returns `true`. Corresponds to
 /// `PlayersInGame` in `d_loop.c`.
 ///
 /// # Safety
@@ -467,12 +467,12 @@ unsafe fn old_net_sync() {
 /// `LOCAL_PLAYERINGAME` without synchronisation.
 unsafe fn players_in_game() -> bool {
     let mut result = false;
-    if net_client_connected != 0 {
+    if net_client_connected {
         for i in 0..NET_MAXPLAYERS {
             result = result || LOCAL_PLAYERINGAME[i] != 0;
         }
     }
-    if drone == 0 {
+    if !drone {
         result = true;
     }
     result
@@ -537,7 +537,7 @@ pub extern "C" fn TryRunTics() {
         let realtics = entertic - OLDENTERTICS;
         OLDENTERTICS = entertic;
 
-        if singletics != 0 {
+        if singletics {
             build_new_tic();
         } else {
             NetUpdate();
@@ -547,7 +547,7 @@ pub extern "C" fn TryRunTics() {
         let availabletics = lowtic - gametic / ticdup;
 
         let counts: c_int;
-        if NEW_SYNC != 0 {
+        if NEW_SYNC {
             counts = availabletics;
         } else {
             let mut c: c_int;
@@ -563,7 +563,7 @@ pub extern "C" fn TryRunTics() {
                 c = 1;
             }
 
-            if net_client_connected != 0 {
+            if net_client_connected {
                 old_net_sync();
             }
 
@@ -596,7 +596,7 @@ pub extern "C" fn TryRunTics() {
 
             let set = &mut TICDATA[((gametic / ticdup) as usize) % BACKUPTICS] as *mut TiccmdSetT;
 
-            if net_client_connected == 0 {
+            if !net_client_connected {
                 single_player_clear(set);
             }
 

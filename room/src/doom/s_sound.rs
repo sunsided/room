@@ -129,7 +129,7 @@ pub static mut snd_MusicVolume: c_int = 8;
 
 /// Non-zero while music is paused, used by `S_PauseSound`/`S_ResumeSound`.
 #[no_mangle]
-pub static mut mus_paused: c_int = 0;
+pub static mut mus_paused: bool = false;
 
 /// Currently playing music entry, or null if no song is active.
 static mut mus_playing: *mut MusicInfo = std::ptr::null_mut();
@@ -167,7 +167,7 @@ pub extern "C" fn S_Init(sfx_volume: c_int, music_volume: c_int) {
             (*channels.offset(i as isize)).sfxinfo = std::ptr::null_mut();
         }
 
-        mus_paused = 0;
+        mus_paused = false;
 
         for i in 1..NUMSFX {
             (*std::ptr::addr_of_mut!(S_sfx[0]).add(i)).lumpnum = -1;
@@ -232,7 +232,7 @@ pub extern "C" fn S_Start() {
             }
         }
 
-        mus_paused = 0;
+        mus_paused = false;
 
         let mnum: c_int;
 
@@ -464,9 +464,9 @@ pub extern "C" fn S_StartSound(origin_p: *mut c_void, sfx_id: c_int) {
 #[no_mangle]
 pub extern "C" fn S_PauseSound() {
     unsafe {
-        if !mus_playing.is_null() && mus_paused == 0 {
+        if !mus_playing.is_null() && !mus_paused {
             I_PauseSong();
-            mus_paused = 1;
+            mus_paused = true;
         }
     }
 }
@@ -476,9 +476,9 @@ pub extern "C" fn S_PauseSound() {
 #[no_mangle]
 pub extern "C" fn S_ResumeSound() {
     unsafe {
-        if !mus_playing.is_null() && mus_paused != 0 {
+        if !mus_playing.is_null() && mus_paused {
             I_ResumeSong();
-            mus_paused = 0;
+            mus_paused = false;
         }
     }
 }
@@ -628,7 +628,7 @@ pub extern "C" fn S_StopMusic() {
         if !mus_playing.is_null() {
             let m = &mut *mus_playing;
 
-            if mus_paused != 0 {
+            if mus_paused {
                 I_ResumeSong();
             }
 

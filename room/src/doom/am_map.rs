@@ -540,20 +540,20 @@ static mut cheating: c_int = 0;
 /// Non-zero when the background grid is enabled.
 ///
 /// Toggled by the `key_map_grid` key.  C origin: `grid` in am_map.c.
-static mut grid: c_int = 0;
+static mut grid: bool = false;
 
 /// Non-zero when the automap has just been initialised for a new level and
 /// `AM_LevelInit` has not yet run.
 ///
 /// C origin: `leveljuststarted` in am_map.c.
-static mut leveljuststarted: c_int = 1;
+static mut leveljuststarted: bool = true;
 
 /// Non-zero while the automap is active and being drawn.
 ///
 /// Exported so that other modules (e.g. `f_finale.rs`) can read/clear it.
 /// C origin: `automapactive` in am_map.c.
 #[no_mangle]
-pub static mut automapactive: c_int = 0;
+pub static mut automapactive: bool = false;
 
 /// Width of the automap framebuffer window in pixels.
 ///
@@ -757,7 +757,7 @@ static mut markpointnum: c_int = 0;
 ///
 /// Set to 0 when the player pans the map manually; restored on `key_map_follow`.
 /// C origin: `followplayer` in am_map.c.
-static mut followplayer: c_int = 1;
+static mut followplayer: bool = true;
 
 /// Cheat sequence for the automap reveal (`iddt`).
 ///
@@ -791,7 +791,7 @@ const fn make_cheat_seq(seq: &[u8]) -> [c_char; 25] {
 ///
 /// Prevents `AM_Stop` from running its shutdown logic more than once per
 /// open/close cycle.  C origin: `stopped` in am_map.c.
-static mut stopped: c_int = 1;
+static mut stopped: bool = true;
 
 // ---------------------------------------------------------------------------
 // Helper: FTOM / MTOF macros
@@ -929,7 +929,7 @@ unsafe fn AM_saveScaleAndLoc() {
 unsafe fn AM_restoreScaleAndLoc() {
     m_w = old_m_w;
     m_h = old_m_h;
-    if followplayer == 0 {
+    if !followplayer {
         m_x = old_m_x;
         m_y = old_m_y;
     } else {
@@ -1016,7 +1016,7 @@ unsafe fn AM_findMinMaxBoundaries() {
 /// automap active.
 unsafe fn AM_changeWindowLoc() {
     if m_paninc.x != 0 || m_paninc.y != 0 {
-        followplayer = 0;
+        followplayer = false;
         f_oldloc.x = c_int::MAX;
     }
 
@@ -1052,7 +1052,7 @@ unsafe fn AM_changeWindowLoc() {
 /// Reads and writes multiple mutable statics; `players` and `playeringame`
 /// must be valid.
 unsafe fn AM_initVariables() {
-    automapactive = 1;
+    automapactive = true;
     fb = I_VideoBuffer;
 
     f_oldloc.x = c_int::MAX;
@@ -1067,12 +1067,12 @@ unsafe fn AM_initVariables() {
     m_w = FTOM(f_w);
     m_h = FTOM(f_h);
 
-    if playeringame[consoleplayer as usize] != 0 {
+    if playeringame[consoleplayer as usize] {
         plr = std::ptr::addr_of_mut!(players[0]).add(consoleplayer as usize);
     } else {
         plr = std::ptr::addr_of_mut!(players[0]);
         for pnum in 0..MAXPLAYERS {
-            if playeringame[pnum] != 0 {
+            if playeringame[pnum] {
                 plr = std::ptr::addr_of_mut!(players[0]).add(pnum);
                 break;
             }
@@ -1156,7 +1156,7 @@ unsafe fn AM_clearMarks() {
 ///
 /// `vertexes` / `numvertexes` must be valid (level must be loaded).
 unsafe fn AM_LevelInit() {
-    leveljuststarted = 0;
+    leveljuststarted = false;
 
     f_x = 0;
     f_y = 0;
@@ -1202,14 +1202,14 @@ pub unsafe extern "C" fn AM_Stop() {
         data4: 0,
     };
     AM_unloadPics();
-    automapactive = 0;
+    automapactive = false;
     ST_Responder(&st_notify as *const _ as *mut event_t);
-    stopped = 1;
+    stopped = true;
 }
 
 /// Activate the automap.
 ///
-/// If the automap is already open (`stopped == 0`), closes it first.
+/// If the automap is already open (`!stopped`), closes it first.
 /// Re-runs `AM_LevelInit` whenever the level or episode changes, then calls
 /// `AM_initVariables` and `AM_loadPics`.
 ///
@@ -1224,10 +1224,10 @@ pub unsafe extern "C" fn AM_Start() {
     static mut lastlevel: c_int = -1;
     static mut lastepisode: c_int = -1;
 
-    if stopped == 0 {
+    if !stopped {
         AM_Stop();
     }
-    stopped = 0;
+    stopped = false;
     if lastlevel != gamemap || lastepisode != gameepisode {
         AM_LevelInit();
         lastlevel = gamemap;
@@ -1283,10 +1283,10 @@ pub unsafe extern "C" fn AM_Responder(ev: *mut event_t) -> bool {
     let mut rc = false;
     static mut bigstate: c_int = 0;
 
-    if automapactive == 0 {
+    if !automapactive {
         if (*ev).type_ == EventType::KeyDown && (*ev).data1 == key_map_toggle {
             AM_Start();
-            viewactive = 0;
+            viewactive = false;
             rc = true;
         }
     } else if (*ev).type_ == EventType::KeyDown {
@@ -1294,25 +1294,25 @@ pub unsafe extern "C" fn AM_Responder(ev: *mut event_t) -> bool {
         let key = (*ev).data1;
 
         if key == key_map_east {
-            if followplayer == 0 {
+            if !followplayer {
                 m_paninc.x = FTOM(F_PANINC);
             } else {
                 rc = false;
             }
         } else if key == key_map_west {
-            if followplayer == 0 {
+            if !followplayer {
                 m_paninc.x = -FTOM(F_PANINC);
             } else {
                 rc = false;
             }
         } else if key == key_map_north {
-            if followplayer == 0 {
+            if !followplayer {
                 m_paninc.y = FTOM(F_PANINC);
             } else {
                 rc = false;
             }
         } else if key == key_map_south {
-            if followplayer == 0 {
+            if !followplayer {
                 m_paninc.y = -FTOM(F_PANINC);
             } else {
                 rc = false;
@@ -1325,7 +1325,7 @@ pub unsafe extern "C" fn AM_Responder(ev: *mut event_t) -> bool {
             ftom_zoommul = M_ZOOMOUT;
         } else if key == key_map_toggle {
             bigstate = 0;
-            viewactive = 1;
+            viewactive = true;
             AM_Stop();
         } else if key == key_map_maxzoom {
             bigstate = !bigstate;
@@ -1336,16 +1336,16 @@ pub unsafe extern "C" fn AM_Responder(ev: *mut event_t) -> bool {
                 AM_restoreScaleAndLoc();
             }
         } else if key == key_map_follow {
-            followplayer = (followplayer == 0) as c_int;
+            followplayer = !followplayer;
             f_oldloc.x = c_int::MAX;
-            if followplayer != 0 {
+            if followplayer {
                 (*plr).message = c"Follow Mode ON".as_ptr().cast_mut();
             } else {
                 (*plr).message = c"Follow Mode OFF".as_ptr().cast_mut();
             }
         } else if key == key_map_grid {
             grid = !grid;
-            if grid != 0 {
+            if grid {
                 (*plr).message = c"Grid ON".as_ptr().cast_mut();
             } else {
                 (*plr).message = c"Grid OFF".as_ptr().cast_mut();
@@ -1371,11 +1371,11 @@ pub unsafe extern "C" fn AM_Responder(ev: *mut event_t) -> bool {
         let key = (*ev).data1;
 
         if key == key_map_east || key == key_map_west {
-            if followplayer == 0 {
+            if !followplayer {
                 m_paninc.x = 0;
             }
         } else if key == key_map_north || key == key_map_south {
-            if followplayer == 0 {
+            if !followplayer {
                 m_paninc.y = 0;
             }
         } else if key == key_map_zoomout || key == key_map_zoomin {
@@ -1462,7 +1462,7 @@ unsafe fn AM_updateLightLev() {
 
 /// Advance the automap state by one game tick.
 ///
-/// Returns immediately if `automapactive == 0`.  Otherwise: increments
+/// Returns immediately if `!automapactive`.  Otherwise: increments
 /// `amclock`, updates the follow-player position, applies zoom, and pans the
 /// viewport.
 ///
@@ -1475,13 +1475,13 @@ unsafe fn AM_updateLightLev() {
 /// active.
 #[no_mangle]
 pub unsafe extern "C" fn AM_Ticker() {
-    if automapactive == 0 {
+    if !automapactive {
         return;
     }
 
     amclock += 1;
 
-    if followplayer != 0 {
+    if followplayer {
         AM_doFollowPlayer();
     }
 
@@ -1972,7 +1972,7 @@ unsafe fn AM_drawPlayers() {
     let mut their_color: c_int = -1;
     let mut color: c_int;
 
-    if netgame == 0 {
+    if !netgame {
         if cheating != 0 {
             AM_drawLineCharacter(
                 CHEAT_ARROW.as_ptr() as *mut mline_t,
@@ -2001,11 +2001,11 @@ unsafe fn AM_drawPlayers() {
         their_color += 1;
         let p = std::ptr::addr_of_mut!(players[0]).add(i);
 
-        if deathmatch != 0 && singledemo == 0 && p != plr {
+        if deathmatch != 0 && !singledemo && p != plr {
             continue;
         }
 
-        if playeringame[i] == 0 {
+        if !playeringame[i] {
             continue;
         }
 
@@ -2097,7 +2097,7 @@ unsafe fn AM_drawCrosshair(color: c_int) {
 
 /// Render the automap for the current frame.
 ///
-/// Returns immediately if `automapactive == 0`.  Otherwise: clears the
+/// Returns immediately if `!automapactive`.  Otherwise: clears the
 /// framebuffer, optionally draws the grid, draws walls, players, things (if
 /// `cheating == 2`), crosshair, and mark points, then marks the dirty
 /// rectangle via `V_MarkRect`.
@@ -2111,12 +2111,12 @@ unsafe fn AM_drawCrosshair(color: c_int) {
 /// loaded).
 #[no_mangle]
 pub unsafe extern "C" fn AM_Drawer() {
-    if automapactive == 0 {
+    if !automapactive {
         return;
     }
 
     AM_clearFB(BACKGROUND);
-    if grid != 0 {
+    if grid {
         AM_drawGrid(GRIDCOLORS);
     }
     AM_drawWalls();

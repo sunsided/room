@@ -58,7 +58,7 @@ pub extern "C" fn M_StringCopy(dest: *mut c_char, src: *const c_char, dest_size:
             return false;
         }
         let len = libc::strlen(dest);
-        (*src.add(len) == 0)
+        *src.add(len) == 0
     }
 }
 

@@ -90,10 +90,10 @@ pub struct hu_stext_t {
     /// Index of the current (most recently written) line in `l` (`s->cl` in C).
     pub cl: c_int,
     /// Pointer to the visibility flag; widget is drawn only when `*on != 0`.
-    pub on: *mut c_int,
+    pub on: *mut bool,
     /// Cached value of `*on` from the previous frame, used to detect
     /// transitions from visible to hidden so dirty flags can be set.
-    pub laston: c_int,
+    pub laston: bool,
     _pad: [u8; 4],
 }
 
@@ -119,9 +119,9 @@ pub struct hu_itext_t {
     pub lm: c_int,
     _pad0: [u8; 4],
     /// Pointer to the visibility flag; widget is drawn only when `*on != 0`.
-    pub on: *mut c_int,
+    pub on: *mut bool,
     /// Cached value of `*on` from the previous frame (see [`hu_stext_t::laston`]).
-    pub laston: c_int,
+    pub laston: bool,
     _pad1: [u8; 4],
 }
 
@@ -300,7 +300,7 @@ pub extern "C" fn HUlib_drawTextLine(l: *mut hu_textline_t, drawcursor: c_int) {
 #[no_mangle]
 pub extern "C" fn HUlib_eraseTextLine(l: *mut hu_textline_t) {
     unsafe {
-        if automapactive == 0 && viewwindowx != 0 && (*l).needsupdate != 0 {
+        if !automapactive && viewwindowx != 0 && (*l).needsupdate != 0 {
             let lh = short_swap((**(*l).f).height) as c_int + 1;
             for y in (*l).y..(*l).y + lh {
                 let yoffset = y * SCREENWIDTH;
@@ -337,12 +337,12 @@ pub extern "C" fn HUlib_initSText(
     h: c_int,
     font: *mut *mut patch_t,
     startchar: c_int,
-    on: *mut c_int,
+    on: *mut bool,
 ) {
     unsafe {
         (*s).h = h;
         (*s).on = on;
-        (*s).laston = 1;
+        (*s).laston = true;
         (*s).cl = 0;
         let font_h = short_swap((**font).height) as c_int + 1;
         for i in 0..h as usize {
@@ -410,12 +410,12 @@ pub extern "C" fn HUlib_addMessageToSText(
 
 /// Render all lines of a scrolling text widget.
 ///
-/// Skips drawing if `*s.on == 0`. Otherwise iterates `h` lines in ring order
+/// Skips drawing if `*s.on` is false. Otherwise iterates `h` lines in ring order
 /// (newest first) and calls [`HUlib_drawTextLine`] for each without a cursor.
 #[no_mangle]
 pub extern "C" fn HUlib_drawSText(s: *mut hu_stext_t) {
     unsafe {
-        if *(*s).on == 0 {
+        if !*(*s).on {
             return;
         }
         for i in 0..(*s).h as usize {
@@ -437,19 +437,19 @@ pub extern "C" fn HUlib_drawSText(s: *mut hu_stext_t) {
 pub extern "C" fn HUlib_eraseSText(s: *mut hu_stext_t) {
     unsafe {
         for i in 0..(*s).h as usize {
-            if (*s).laston != 0 && *(*s).on == 0 {
+            if (*s).laston && !*(*s).on {
                 (*s).l[i].needsupdate = 4;
             }
             HUlib_eraseTextLine(&mut (*s).l[i]);
         }
-        (*s).laston = if *(*s).on != 0 { 1 } else { 0 };
+        (*s).laston = *(*s).on;
     }
 }
 
 /// Initialize a text-input widget.
 ///
 /// Zeroes the left margin (`lm = 0`), stores the visibility pointer, sets
-/// `laston = 1`, and initialises the underlying text line via
+/// `laston = true`, and initialises the underlying text line via
 /// [`HUlib_initTextLine`].
 ///
 /// # Preconditions
@@ -461,12 +461,12 @@ pub extern "C" fn HUlib_initIText(
     y: c_int,
     font: *mut *mut patch_t,
     startchar: c_int,
-    on: *mut c_int,
+    on: *mut bool,
 ) {
     unsafe {
         (*it).lm = 0;
         (*it).on = on;
-        (*it).laston = 1;
+        (*it).laston = true;
         HUlib_initTextLine(&mut (*it).l, x, y, font, startchar);
     }
 }
@@ -556,12 +556,12 @@ pub extern "C" fn HUlib_keyInIText(it: *mut hu_itext_t, ch: u8) -> bool {
 
 /// Render the input text widget, including the cursor glyph.
 ///
-/// Skips drawing if `*it.on == 0`. Otherwise delegates to
+/// Skips drawing if `*it.on` is false. Otherwise delegates to
 /// [`HUlib_drawTextLine`] with `drawcursor = 1`.
 #[no_mangle]
 pub extern "C" fn HUlib_drawIText(it: *mut hu_itext_t) {
     unsafe {
-        if *(*it).on == 0 {
+        if !*(*it).on {
             return;
         }
         HUlib_drawTextLine(&mut (*it).l, 1);
@@ -576,11 +576,11 @@ pub extern "C" fn HUlib_drawIText(it: *mut hu_itext_t) {
 #[no_mangle]
 pub extern "C" fn HUlib_eraseIText(it: *mut hu_itext_t) {
     unsafe {
-        if (*it).laston != 0 && *(*it).on == 0 {
+        if (*it).laston && !*(*it).on {
             (*it).l.needsupdate = 4;
         }
         HUlib_eraseTextLine(&mut (*it).l);
-        (*it).laston = if *(*it).on != 0 { 1 } else { 0 };
+        (*it).laston = *(*it).on;
     }
 }
 
@@ -737,13 +737,13 @@ mod tests {
     #[test]
     fn key_in_itext_printable_adds_char() {
         let _g = LOCK.lock().unwrap();
-        let mut on: c_int = 1;
+        let mut on = true;
         let mut it = hu_itext_t {
             l: make_textline(),
             lm: 0,
             _pad0: [0; 4],
             on: &mut on,
-            laston: 0,
+            laston: false,
             _pad1: [0; 4],
         };
         HUlib_clearTextLine(&mut it.l);
@@ -759,13 +759,13 @@ mod tests {
     fn key_in_itext_backspace_removes_char() {
         use crate::doom::doomkeys::KEY_BACKSPACE;
         let _g = LOCK.lock().unwrap();
-        let mut on: c_int = 1;
+        let mut on = true;
         let mut it = hu_itext_t {
             l: make_textline(),
             lm: 0,
             _pad0: [0; 4],
             on: &mut on,
-            laston: 0,
+            laston: false,
             _pad1: [0; 4],
         };
         HUlib_clearTextLine(&mut it.l);
@@ -781,13 +781,13 @@ mod tests {
     #[test]
     fn key_in_itext_unknown_key_returns_zero() {
         let _g = LOCK.lock().unwrap();
-        let mut on: c_int = 1;
+        let mut on = true;
         let mut it = hu_itext_t {
             l: make_textline(),
             lm: 0,
             _pad0: [0; 4],
             on: &mut on,
-            laston: 0,
+            laston: false,
             _pad1: [0; 4],
         };
         HUlib_clearTextLine(&mut it.l);

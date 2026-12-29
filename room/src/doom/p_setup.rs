@@ -1311,7 +1311,7 @@ pub fn P_SetupLevel(episode: c_int, map: c_int, _playermask: c_int, _skill: Opti
 
         if deathmatch != 0 {
             for i in 0..MAXPLAYERS {
-                if playeringame[i] != 0 {
+                if playeringame[i] {
                     players[i].mo = ptr::null_mut();
                     G_DeathMatchSpawnPlayer(i as c_int);
                 }
@@ -1323,7 +1323,7 @@ pub fn P_SetupLevel(episode: c_int, map: c_int, _playermask: c_int, _skill: Opti
 
         P_SpawnSpecials();
 
-        if precache != 0 {
+        if precache {
             R_PrecacheLevel();
         }
     }

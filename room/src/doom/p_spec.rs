@@ -310,7 +310,7 @@ pub static mut linespeciallist: [*mut line_t; MAXLINEANIMS] = [ptr::null_mut(); 
 /// Checked each tic by `P_UpdateSpecials`.  Stored as `c_int` boolean to
 /// match the C declaration `boolean levelTimer`.  Exported with C linkage.
 #[no_mangle]
-pub static mut levelTimer: c_int = 0; // boolean
+pub static mut levelTimer: bool = false;
 
 /// Remaining tics before the deathmatch time limit expires.
 ///
@@ -1124,7 +1124,7 @@ pub unsafe extern "C" fn P_PlayerInSpecialSector(player: *mut PlayerT) {
 /// Called from p_tick.c `P_Ticker`.
 #[no_mangle]
 pub unsafe extern "C" fn P_UpdateSpecials() {
-    if levelTimer != 0 {
+    if levelTimer {
         levelTimeCount -= 1;
         if levelTimeCount == 0 {
             G_ExitLevel();
@@ -1391,10 +1391,10 @@ pub unsafe extern "C" fn EV_DoDonut(line: *mut line_t) -> bool {
 #[no_mangle]
 pub unsafe extern "C" fn P_SpawnSpecials() {
     if timelimit > 0 && deathmatch != 0 {
-        levelTimer = 1;
+        levelTimer = true;
         levelTimeCount = timelimit * 60 * TICRATE;
     } else {
-        levelTimer = 0;
+        levelTimer = false;
     }
 
     for i in 0..numsectors {
@@ -1475,7 +1475,7 @@ mod tests {
     fn globals_are_zero_initialized() {
         let _g = LOCK.lock().unwrap();
         unsafe {
-            assert_eq!(levelTimer, 0);
+            assert!(!levelTimer);
             assert_eq!(levelTimeCount, 0);
             assert_eq!(numlinespecials, 0);
             assert!(lastanim.is_null());

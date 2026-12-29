@@ -94,7 +94,7 @@ pub static mut I_VideoBuffer: *mut u8 = ptr::null_mut();
 /// Non-zero when the screen is visible; the C source sets this to
 /// `true` after init and never clears it. Mirrors `screenvisible`.
 #[no_mangle]
-pub static mut screenvisible: c_int = 0;
+pub static mut screenvisible: bool = false;
 
 /// Non-zero if the engine is running as a screensaver. Always 0 in
 /// this port. Mirrors `screensaver_mode`.
@@ -316,7 +316,7 @@ pub unsafe extern "C" fn I_InitGraphics() {
     // Allocate video buffer
     I_VideoBuffer = Z_Malloc(SCREENWIDTH * SCREENHEIGHT, PU_STATIC, ptr::null_mut()) as *mut u8;
 
-    screenvisible = 1;
+    screenvisible = true;
 
     I_InitInput();
 }

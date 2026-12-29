@@ -211,11 +211,11 @@ unsafe fn PlayerQuitGame(player_idx: usize) {
 
     EXITMSG[7] += player_idx as c_char;
 
-    playeringame[player_idx] = 0;
+    playeringame[player_idx] = false;
     (*std::ptr::addr_of_mut!(players[0]).offset(consoleplayer as isize)).message =
         std::ptr::addr_of_mut!(EXITMSG[0]);
 
-    if demorecording != 0 {
+    if demorecording {
         G_CheckDemoStatus();
     }
 }
@@ -239,14 +239,14 @@ unsafe fn PlayerQuitGame(player_idx: usize) {
 /// `c_int` values. All global game state must be consistently initialised.
 unsafe extern "C" fn RunTic(cmds: *mut TiccmdT, ingame: *mut c_int) {
     for i in 0..MAXPLAYERS {
-        if demoplayback == 0 && playeringame[i] != 0 && *ingame.add(i) == 0 {
+        if !demoplayback && playeringame[i] && *ingame.add(i) == 0 {
             PlayerQuitGame(i);
         }
     }
 
     netcmds = cmds;
 
-    if advancedemo != 0 {
+    if advancedemo {
         D_DoAdvanceDemo();
     }
 
@@ -276,19 +276,15 @@ unsafe fn LoadGameSettings(settings: *mut NetGameSettingsT) {
     startmap = (*settings).map;
     startskill = (*settings).skill;
     startloadgame = (*settings).loadgame;
-    lowres_turn = (*settings).lowres_turn;
-    nomonsters = (*settings).nomonsters;
-    fastparm = (*settings).fast_monsters;
-    respawnparm = (*settings).respawn_monsters;
+    lowres_turn = (*settings).lowres_turn != 0;
+    nomonsters = (*settings).nomonsters != 0;
+    fastparm = (*settings).fast_monsters != 0;
+    respawnparm = (*settings).respawn_monsters != 0;
     timelimit = (*settings).timelimit;
     consoleplayer = (*settings).consoleplayer;
 
     for i in 0..MAXPLAYERS {
-        playeringame[i] = if i < (*settings).num_players as usize {
-            1
-        } else {
-            0
-        };
+        playeringame[i] = i < (*settings).num_players as usize;
     }
 }
 
@@ -313,9 +309,9 @@ unsafe fn SaveGameSettings(settings: *mut NetGameSettingsT) {
     (*settings).skill = startskill;
     (*settings).loadgame = startloadgame;
     (*settings).gameversion = gameversion;
-    (*settings).nomonsters = nomonsters;
-    (*settings).fast_monsters = fastparm;
-    (*settings).respawn_monsters = respawnparm;
+    (*settings).nomonsters = nomonsters.into();
+    (*settings).fast_monsters = fastparm.into();
+    (*settings).respawn_monsters = respawnparm.into();
     (*settings).timelimit = timelimit;
     (*settings).lowres_turn = if has_arg("-record") && !has_arg("-longtics") {
         1
@@ -407,10 +403,10 @@ pub extern "C" fn D_ConnectNetGame() {
     unsafe {
         let mut connect_data: NetConnectDataT = std::mem::zeroed();
         InitConnectData(&mut connect_data);
-        netgame = c_int::from(D_InitNetGame(&mut connect_data));
+        netgame = D_InitNetGame(&mut connect_data);
 
         if has_arg("-solo-net") {
-            netgame = 1;
+            netgame = true;
         }
     }
 }
@@ -432,8 +428,8 @@ pub extern "C" fn D_ConnectNetGame() {
 #[no_mangle]
 pub extern "C" fn D_CheckNetGame() {
     unsafe {
-        if netgame != 0 {
-            autostart = 1;
+        if netgame {
+            autostart = true;
         }
 
         D_RegisterLoopCallbacks(&raw mut DOOM_LOOP_INTERFACE);

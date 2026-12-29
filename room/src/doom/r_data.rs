@@ -1171,7 +1171,7 @@ pub unsafe extern "C" fn R_TextureNumForName(name: *mut c_char) -> c_int {
 
 /// Warm the WAD lump cache with all graphics used by the current level.
 ///
-/// Skipped entirely during demo playback (`demoplayback != 0`).
+/// Skipped entirely during demo playback (`demoplayback`).
 ///
 /// Iterates over sectors, sidedef texture slots, and the thinker list to
 /// build presence bitmaps for flats, textures, and sprites, then calls
@@ -1190,7 +1190,7 @@ pub unsafe extern "C" fn R_TextureNumForName(name: *mut c_char) -> c_int {
 /// - Must be called from the game-loop thread; touches global mutable state.
 #[no_mangle]
 pub unsafe extern "C" fn R_PrecacheLevel() {
-    if demoplayback != 0 {
+    if demoplayback {
         return;
     }
 

@@ -350,7 +350,7 @@ pub unsafe extern "C" fn P_GiveWeapon(
 unsafe fn p_give_weapon(player: &mut PlayerT, weapon: Weapon, dropped: c_int) -> bool {
     let widx = weapon as usize;
     let ammo_kind = weaponinfo[widx].ammo;
-    if netgame != 0 && deathmatch != 2 && dropped == 0 {
+    if netgame && deathmatch != 2 && dropped == 0 {
         if player.weaponowned[widx] != 0 {
             return false;
         }
@@ -649,7 +649,7 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
                 player.message = GOTBLUECARD;
             }
             p_give_card(player, Card::BlueCard);
-            if netgame != 0 {
+            if netgame {
                 return;
             }
         }
@@ -658,7 +658,7 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
                 player.message = GOTYELWCARD;
             }
             p_give_card(player, Card::YellowCard);
-            if netgame != 0 {
+            if netgame {
                 return;
             }
         }
@@ -667,7 +667,7 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
                 player.message = GOTREDCARD;
             }
             p_give_card(player, Card::RedCard);
-            if netgame != 0 {
+            if netgame {
                 return;
             }
         }
@@ -676,7 +676,7 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
                 player.message = GOTBLUESKUL;
             }
             p_give_card(player, Card::BlueSkull);
-            if netgame != 0 {
+            if netgame {
                 return;
             }
         }
@@ -685,7 +685,7 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
                 player.message = GOTYELWSKUL;
             }
             p_give_card(player, Card::YellowSkull);
-            if netgame != 0 {
+            if netgame {
                 return;
             }
         }
@@ -694,7 +694,7 @@ pub unsafe extern "C" fn P_TouchSpecialThing(special: *mut mobj_t, toucher: *mut
                 player.message = GOTREDSKULL;
             }
             p_give_card(player, Card::RedSkull);
-            if netgame != 0 {
+            if netgame {
                 return;
             }
         }
@@ -954,7 +954,7 @@ pub unsafe extern "C" fn P_KillMobj(source: *mut mobj_t, target: *mut mobj_t) {
             let idx = target_player.offset_from(std::ptr::addr_of_mut!(players[0])) as usize;
             (*source_player).frags[idx] += 1;
         }
-    } else if netgame == 0 && (*target).flags & MF_COUNTKILL != 0 {
+    } else if !netgame && (*target).flags & MF_COUNTKILL != 0 {
         players[0].killcount += 1;
     }
 
@@ -970,7 +970,7 @@ pub unsafe extern "C" fn P_KillMobj(source: *mut mobj_t, target: *mut mobj_t) {
         if std::ptr::eq(
             target_player,
             std::ptr::addr_of_mut!(players[0]).add(consoleplayer as usize),
-        ) && automapactive != 0
+        ) && automapactive
         {
             AM_Stop();
         }

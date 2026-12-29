@@ -90,7 +90,7 @@ pub static mut savegamelength: c_int = 0;
 /// archiving/unarchiving to decide whether to accept the save.
 /// C origin: `savegame_error` in `p_saveg.c`.
 #[no_mangle]
-pub static mut savegame_error: c_int = 0;
+pub static mut savegame_error: bool = false;
 
 // ---------------------------------------------------------------------------
 // Low-level I/O — uses the C FILE * managed by g_game.c.
@@ -105,8 +105,8 @@ use std::os::raw::c_long;
 unsafe fn saveg_read8() -> u8 {
     let mut result: u8 = 0;
     let n = libc::fread(&raw mut result as *mut c_void, 1, 1, save_stream);
-    if n < 1 && savegame_error == 0 {
-        savegame_error = 1;
+    if n < 1 && !savegame_error {
+        savegame_error = true;
     }
     result
 }
@@ -120,8 +120,8 @@ unsafe fn saveg_read8() -> u8 {
 /// C origin: `saveg_write8`.
 unsafe fn saveg_write8(value: u8) {
     let n = libc::fwrite(&value as *const u8 as *const c_void, 1, 1, save_stream);
-    if n < 1 && savegame_error == 0 {
-        savegame_error = 1;
+    if n < 1 && !savegame_error {
+        savegame_error = true;
     }
     savegamelength += 1;
 }
@@ -275,7 +275,7 @@ unsafe fn saveg_write_state_ptr(state: *const State) -> u32 {
 /// out-of-bounds).
 unsafe fn saveg_read_state_ptr(index: u32) -> *mut State {
     if index as usize >= NUMSTATES {
-        savegame_error = 1;
+        savegame_error = true;
         return std::ptr::addr_of_mut!(states[0]);
     }
     std::ptr::addr_of_mut!(states[0]).add(index as usize)
@@ -1392,7 +1392,7 @@ pub unsafe extern "C" fn P_ReadSaveGameHeader() -> bool {
 
     // Read playeringame
     for i in 0..MAXPLAYERS {
-        playeringame[i] = saveg_read8() as c_int;
+        playeringame[i] = saveg_read8() != 0;
     }
 
     // Read leveltime (3 bytes, big-endian)
@@ -1449,7 +1449,7 @@ pub unsafe extern "C" fn P_WriteSaveGameEOF() {
 /// Serializes all active players to `save_stream`.
 ///
 /// Iterates over `players[0..MAXPLAYERS]`; skips slots where
-/// `playeringame[i] == 0`. Each active player record is 4-byte aligned
+/// `!playeringame[i]`. Each active player record is 4-byte aligned
 /// (`saveg_write_pad`) then written by `saveg_write_player_t`.
 /// Called by `g_game.c` (`G_DoSaveGame`).
 ///
@@ -1462,7 +1462,7 @@ pub unsafe extern "C" fn P_WriteSaveGameEOF() {
 #[no_mangle]
 pub unsafe extern "C" fn P_ArchivePlayers() {
     for i in 0..MAXPLAYERS {
-        if playeringame[i] == 0 {
+        if !playeringame[i] {
             continue;
         }
         saveg_write_pad();
@@ -1488,7 +1488,7 @@ pub unsafe extern "C" fn P_ArchivePlayers() {
 #[no_mangle]
 pub unsafe extern "C" fn P_UnArchivePlayers() {
     for i in 0..MAXPLAYERS {
-        if playeringame[i] == 0 {
+        if !playeringame[i] {
             continue;
         }
         saveg_read_pad();
@@ -1730,7 +1730,7 @@ pub unsafe extern "C" fn P_UnArchiveThinkers() {
     // read saved thinkers
     loop {
         let tclass = saveg_read8();
-        if savegame_error != 0 {
+        if savegame_error {
             i_error!("Bad savegame: file is damaged or cut off");
         }
         match tclass {
@@ -1963,7 +1963,7 @@ pub unsafe extern "C" fn P_ArchiveSpecials() {
 pub unsafe extern "C" fn P_UnArchiveSpecials() {
     loop {
         let tclass = saveg_read8();
-        if savegame_error != 0 {
+        if savegame_error {
             i_error!("Bad savegame: file is damaged or cut off");
         }
         match tclass {
@@ -2140,7 +2140,7 @@ mod tests {
             data.len(),
             c"r+".as_ptr() as *const libc::c_char,
         );
-        savegame_error = 0;
+        savegame_error = false;
         savegamelength = 0;
         f();
         libc::fclose(save_stream);

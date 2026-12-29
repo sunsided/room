@@ -131,7 +131,7 @@ pub static mut tmy: fixed_t = 0;
 /// Callers (e.g. floating monsters) read this to decide whether to keep
 /// trying to ascend or descend rather than giving up entirely.
 #[no_mangle]
-pub static mut floatok: c_int = 0; // boolean
+pub static mut floatok: bool = false;
 
 /// Highest floor height touched during the current position check.
 ///
@@ -506,7 +506,7 @@ pub unsafe extern "C" fn P_CheckPosition(thing: *mut mobj_t, x: fixed_t, y: fixe
 /// already linked into the map. The map data must be fully initialised.
 #[no_mangle]
 pub unsafe extern "C" fn P_TryMove(thing: *mut mobj_t, x: fixed_t, y: fixed_t) -> bool {
-    floatok = 0;
+    floatok = false;
     if !P_CheckPosition(thing, x, y) {
         return false;
     }
@@ -514,7 +514,7 @@ pub unsafe extern "C" fn P_TryMove(thing: *mut mobj_t, x: fixed_t, y: fixed_t) -
         if tmceilingz - tmfloorz < (*thing).height {
             return false;
         }
-        floatok = 1;
+        floatok = true;
         if (*thing).flags & MF_TELEPORT == 0 && tmceilingz - (*thing).z < (*thing).height {
             return false;
         }

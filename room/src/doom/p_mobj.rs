@@ -462,7 +462,7 @@ pub unsafe extern "C" fn P_MobjThinker(mobj: *mut mobj_t) {
         if mobj.flags & MF_COUNTKILL == 0 {
             return;
         }
-        if respawnmonsters == 0 {
+        if !respawnmonsters {
             return;
         }
         mobj.movecount += 1;
@@ -647,7 +647,7 @@ pub unsafe extern "C" fn P_SpawnPlayer(mthing: *mut mapthing_t) {
     if mthing.r#type as c_int == 0 {
         return;
     }
-    if playeringame[(mthing.r#type - 1) as usize] == 0 {
+    if !playeringame[(mthing.r#type - 1) as usize] {
         return;
     }
 
@@ -730,7 +730,7 @@ pub unsafe extern "C" fn P_SpawnMapThing(mthing: *mut mapthing_t) {
         return;
     }
 
-    if netgame == 0 && mthing.options & 16i16 != 0 {
+    if !netgame && mthing.options & 16i16 != 0 {
         return;
     }
 
@@ -759,7 +759,7 @@ pub unsafe extern "C" fn P_SpawnMapThing(mthing: *mut mapthing_t) {
         return;
     }
 
-    if nomonsters != 0 && (type_ == MobjType::Skull || flags & MF_COUNTKILL != 0) {
+    if nomonsters && (type_ == MobjType::Skull || flags & MF_COUNTKILL != 0) {
         return;
     }
 

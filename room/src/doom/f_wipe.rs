@@ -33,7 +33,7 @@ use crate::doom::z_zone::PU_STATIC;
 ///
 /// Set to 1 by [`wipe_ScreenWipe`] on the first call and cleared when the
 /// wipe algorithm signals completion.  C origin: `static int go` in f_wipe.c.
-static mut GO: c_int = 0;
+static mut GO: bool = false;
 
 /// Snapshot of the screen taken at wipe-start (the "old" frame).
 ///
@@ -360,7 +360,7 @@ pub extern "C" fn wipe_EndScreen(x: c_int, y: c_int, width: c_int, height: c_int
 /// Drive the screen wipe one frame forward and return whether the wipe is
 /// complete.
 ///
-/// On the first call (`GO == 0`), initialises the chosen algorithm, sets
+/// On the first call (`!GO`), initialises the chosen algorithm, sets
 /// `WIPE_SCR` to the live video buffer, and calls the init function.
 /// Subsequently calls the step function; if it signals completion, calls the
 /// exit function and resets `GO`.  Marks the updated rectangle as dirty via
@@ -383,8 +383,8 @@ pub extern "C" fn wipe_ScreenWipe(
     ticks: c_int,
 ) -> bool {
     unsafe {
-        if GO == 0 {
-            GO = 1;
+        if !GO {
+            GO = true;
             WIPE_SCR = I_VideoBuffer;
             WIPES[(wipeno * 3) as usize](width, height, ticks);
         }
@@ -393,11 +393,11 @@ pub extern "C" fn wipe_ScreenWipe(
         let rc = WIPES[(wipeno * 3 + 1) as usize](width, height, ticks);
 
         if rc != 0 {
-            GO = 0;
+            GO = false;
             WIPES[(wipeno * 3 + 2) as usize](width, height, ticks);
         }
 
-        if GO == 0 {
+        if !GO {
             true
         } else {
             false

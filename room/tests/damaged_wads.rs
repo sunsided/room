@@ -154,7 +154,7 @@ fn start_engine() {
     let args = ["room", "-iwad", &wad, "-nosound", "-nogui"].map(|a| CString::new(a).unwrap());
     let mut argv = args.each_ref().map(|a| a.as_ptr().cast_mut());
     unsafe {
-        room::doom::d_loop::singletics = 1;
+        room::doom::d_loop::singletics = true;
         room::doom::doomgeneric::doomgeneric_Create(argv.len() as c_int, argv.as_mut_ptr());
     }
 }
