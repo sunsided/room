@@ -18,6 +18,9 @@
 
 #![allow(non_upper_case_globals, non_snake_case)]
 
+use crate::doom::i_video::{I_ReadScreen, I_VideoBuffer};
+use crate::doom::v_video::{V_DrawBlock, V_MarkRect};
+use crate::doom::z_zone::{Z_Free, Z_Malloc};
 use std::ffi::c_void;
 use std::os::raw::c_int;
 
@@ -25,21 +28,6 @@ use crate::doom::m_random::M_Random;
 
 use crate::doom::i_video::{SCREENHEIGHT, SCREENWIDTH};
 use crate::doom::z_zone::PU_STATIC;
-
-extern "C" {
-    /// Allocate `size` bytes from zone memory with the given cache tag.
-    fn Z_Malloc(size: c_int, tag: c_int, user: *mut c_void) -> *mut c_void;
-    /// Free a zone-allocated block back to the heap.
-    fn Z_Free(ptr: *mut c_void);
-    /// Capture the current video buffer into `scr` (`SCREENWIDTH * SCREENHEIGHT` bytes).
-    fn I_ReadScreen(scr: *mut u8);
-    /// Blit a `width x height` block from `src` to the video buffer at `(x, y)`.
-    fn V_DrawBlock(x: c_int, y: c_int, width: c_int, height: c_int, src: *mut u8);
-    /// Mark a rectangle of the video buffer as dirty so it gets blitted to the display.
-    fn V_MarkRect(x: c_int, y: c_int, width: c_int, height: c_int);
-    /// Pointer to the primary video framebuffer; `SCREENWIDTH * SCREENHEIGHT` bytes.
-    static mut I_VideoBuffer: *mut u8;
-}
 
 /// Whether the current wipe is active (`1`) or idle (`0`).
 ///

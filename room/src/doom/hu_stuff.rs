@@ -20,9 +20,14 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::am_map::automapactive;
 use crate::doom::d_mode::{GameMission, GameMode, GameVersion};
+use crate::doom::g_game::{consoleplayer, gameepisode, gamemap, netgame, playeringame};
+use crate::doom::m_menu::showMessages;
+use crate::doom::s_sound::S_StartSound;
 use crate::doom::sounds::Sfx;
-use std::ffi::{c_char, c_int, c_void};
+use crate::doom::w_wad::W_CacheLumpName;
+use std::ffi::{c_char, c_int};
 use std::ptr;
 
 use crate::doom::d_event::{event_t, EventType};
@@ -365,28 +370,6 @@ static mut chatchars: [c_char; QUEUESIZE] = [0; QUEUESIZE];
 static mut head: usize = 0;
 /// Read index into [`chatchars`]; advanced by [`HU_dequeueChatChar`].
 static mut tail: usize = 0;
-
-extern "C" {
-    /// Load a WAD lump by name and return a pointer to its data (w_wad.c).
-    fn W_CacheLumpName(name: *const c_char, tag: c_int) -> *mut c_void;
-    /// Start a sound effect, optionally at a map-object origin (s_sound.c).
-    fn S_StartSound(origin_p: *mut c_void, sfx_id: c_int);
-    /// Non-zero while the automap overlay is active (am_map.c).
-    static mut automapactive: c_int;
-    /// Non-zero for network games (d_net.c).
-    static mut netgame: c_int;
-    /// Per-player presence flags; `playeringame[i]` is non-zero if player `i`
-    /// is active (doomstat.c / g_game.c).
-    static mut playeringame: [c_int; MAXPLAYERS];
-    /// Index of the local player (0-3) (doomstat.c).
-    static mut consoleplayer: c_int;
-    /// Non-zero if the "show messages" option is enabled (doomstat.c).
-    static mut showMessages: c_int;
-    /// Current episode number (1-4) for Doom 1 (doomstat.c).
-    static mut gameepisode: c_int;
-    /// Current map number within the episode (doomstat.c).
-    static mut gamemap: c_int;
-}
 
 // ---------------------------------------------------------------------------
 // Functions

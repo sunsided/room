@@ -11,6 +11,7 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::d_event::D_PostEvent;
 use std::os::raw::c_int;
 
 use crate::doom::d_event::{event_t, EventType};
@@ -42,8 +43,6 @@ extern "C" {
     /// button bitmask and `*dx`/`*dy` with relative motion since the
     /// last poll. Returns non-zero when there is anything to report.
     fn DG_GetMouse(buttons: *mut c_int, dx: *mut c_int, dy: *mut c_int) -> c_int;
-    /// Doom event sink, defined in `d_main.c`.
-    fn D_PostEvent(ev: *const event_t);
 }
 
 /// US-layout shift transform table.

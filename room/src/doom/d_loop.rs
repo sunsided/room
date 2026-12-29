@@ -15,6 +15,10 @@
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
 use crate::doom::d_net::NET_MAXPLAYERS;
+use crate::doom::dummy::{drone, net_client_connected};
+use crate::doom::i_system::I_AtExit;
+use crate::doom::i_timer::{I_GetTime, I_GetTimeMS, I_Sleep};
+use crate::doom::i_video::I_StartTic;
 use std::os::raw::c_int;
 
 use crate::i_error;
@@ -155,32 +159,6 @@ static mut FRAMESKIP: [c_int; 4] = [0; 4];
 /// Compared against `RECVTIC` to determine whether the local player is ahead
 /// of the network. Corresponds to `oldnettics` in `d_loop.c`.
 static mut OLDNETTICS: c_int = 0;
-
-extern "C" {
-    /// Non-zero when running as a network drone (spectator only, no input).
-    static mut drone: c_int; // boolean
-    /// Non-zero when a network client connection is active.
-    static mut net_client_connected: c_int; // boolean
-
-    /// Returns the current time in milliseconds since startup.
-    fn I_GetTimeMS() -> c_int;
-    /// Returns the current time in tics (1/35 second units) since startup.
-    fn I_GetTime() -> c_int;
-    /// Polls the OS for new input events and queues them.
-    fn I_StartTic();
-    /// Sleeps for approximately `ms` milliseconds.
-    fn I_Sleep(ms: c_int);
-    /// Registers `func` to be called at clean exit; `run_on_error` controls
-    /// whether it also runs when `I_Error` is invoked.
-    fn I_AtExit(func: extern "C" fn(), run_on_error: Boolean);
-
-    /// Drains the event queue and dispatches events to handlers.
-    fn D_ProcessEvents();
-    /// Fills `cmd` with input state for the local player at tic `maketic`.
-    fn G_BuildTiccmd(cmd: *mut TiccmdT, maketic: c_int);
-    /// Advances the menu state by one tic.
-    fn M_Ticker();
-}
 
 /// Returns the current game time in tics, optionally adjusted by [`offsetms`].
 ///

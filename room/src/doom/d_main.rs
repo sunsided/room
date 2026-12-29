@@ -12,6 +12,7 @@
 use crate::doom::d_mode::Skill;
 use crate::doom::d_mode::{GameMission, GameMode, GameVersion};
 use crate::doom::d_player::PlayerState;
+use crate::doom::dummy::drone;
 use crate::doom::g_game::{GameAction, GameState};
 
 use std::ffi::{c_char, c_int, c_void};
@@ -270,10 +271,6 @@ extern "C" {
     fn NET_QueryAddress(addr: *mut c_char);
     /// Scans the local network (LAN) for games; from `net_query.c` (not yet ported).
     fn NET_LANQuery();
-
-    // d_loop.rs — drone not yet exported as pub static:
-    /// Whether this instance is a drone (spectator) player; from `d_loop.rs`.
-    static mut drone: c_int;
 
     // C standard library:
     /// Returns the length of the null-terminated C string `s`, excluding the null terminator.

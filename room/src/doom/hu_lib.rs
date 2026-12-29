@@ -16,6 +16,9 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::am_map::automapactive;
+use crate::doom::r_draw::{viewheight, viewwidth, viewwindowx, viewwindowy, R_VideoErase};
+use crate::doom::v_video::V_DrawPatchDirect;
 use std::ffi::{c_char, c_int, c_uint};
 
 use crate::doom::v_video::patch_t;
@@ -146,24 +149,6 @@ mod layout_checks {
     const _: () = assert!(std::mem::offset_of!(hu_itext_t, lm) == 112);
     const _: () = assert!(std::mem::offset_of!(hu_itext_t, on) == 120);
     const _: () = assert!(std::mem::offset_of!(hu_itext_t, laston) == 128);
-}
-
-extern "C" {
-    /// Draw a patch at (`x`, `y`) directly to the screen buffer (v_video.c).
-    fn V_DrawPatchDirect(x: c_int, y: c_int, patch: *mut patch_t);
-    /// Erase `count` bytes of the screen buffer starting at byte offset `ofs`
-    /// by copying from the background buffer (r_draw.c).
-    fn R_VideoErase(ofs: c_uint, count: c_int);
-    /// Non-zero while the automap overlay is active (am_map.c).
-    static mut automapactive: c_int;
-    /// X offset of the rendered view within the full screen (r_main.c).
-    static mut viewwindowx: c_int;
-    /// Y offset of the rendered view within the full screen (r_main.c).
-    static mut viewwindowy: c_int;
-    /// Width of the rendered view in pixels (r_main.c).
-    static mut viewwidth: c_int;
-    /// Height of the rendered view in pixels (r_main.c).
-    static mut viewheight: c_int;
 }
 
 /// Byte-swap for little-endian (SHORT macro from i_swap.h).

@@ -26,9 +26,13 @@
 
 #![allow(non_upper_case_globals, non_snake_case, non_camel_case_types)]
 
+use crate::doom::d_main::savegamedir;
 use crate::doom::d_mode::Skill;
 use crate::doom::d_player::{PlayerState, Weapon};
 use crate::doom::g_game::gameskill;
+use crate::doom::g_game::{gameepisode, gamemap, playeringame, G_VanillaVersionCode};
+use crate::doom::p_maputl::P_SetThingPosition;
+use crate::doom::p_mobj::{P_MobjThinker, P_RemoveMobj};
 use crate::i_error;
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr;
@@ -87,28 +91,6 @@ pub static mut savegamelength: c_int = 0;
 /// C origin: `savegame_error` in `p_saveg.c`.
 #[no_mangle]
 pub static mut savegame_error: c_int = 0;
-
-// ---------------------------------------------------------------------------
-// External C declarations
-// ---------------------------------------------------------------------------
-
-extern "C" {
-    /// C-side mobj thinker; used for type dispatch when reading/writing the
-    /// thinker chain.
-    fn P_MobjThinker(mobj: *mut c_void);
-    /// Places a map object into the sector and blockmap spatial structures.
-    fn P_SetThingPosition(thing: *mut c_void);
-    /// Removes a mobj from the world without calling its death logic; used
-    /// when clearing the thinker list before loading.
-    fn P_RemoveMobj(th: *mut c_void);
-    /// Returns the vanilla Doom version code (e.g. 109) used in the save
-    /// header version string.
-    fn G_VanillaVersionCode() -> c_int;
-
-    /// Path to the save-game directory (NUL-terminated C string); assigned
-    /// from the command-line or platform default by `g_game.c`.
-    static mut savegamedir: *mut c_char;
-}
 
 // ---------------------------------------------------------------------------
 // Low-level I/O — uses the C FILE * managed by g_game.c.
@@ -1460,17 +1442,6 @@ pub unsafe extern "C" fn P_WriteSaveGameEOF() {
     saveg_write8(SAVEGAME_EOF);
 }
 
-extern "C" {
-    /// Current episode number (1-based); serialized into the save header.
-    static mut gameepisode: c_int;
-    /// Current map number within the episode (1-based); serialized into the
-    /// save header.
-    static mut gamemap: c_int;
-    /// Per-player in-game flags; non-zero means the corresponding player slot
-    /// is active. Array of `MAXPLAYERS` elements.
-    static mut playeringame: [c_int; MAXPLAYERS];
-}
-
 // ---------------------------------------------------------------------------
 // P_ArchivePlayers / P_UnArchivePlayers
 // ---------------------------------------------------------------------------
@@ -1743,7 +1714,7 @@ pub unsafe extern "C" fn P_UnArchiveThinkers() {
         let func = (*currentthinker).function.acp1;
         if let Some(fn_ptr) = func {
             if fn_ptr as usize == P_MobjThinker as *const () as usize {
-                P_RemoveMobj(currentthinker as *mut c_void);
+                P_RemoveMobj(currentthinker.cast());
             } else {
                 Z_Free(currentthinker as *mut c_void);
             }
@@ -1779,7 +1750,7 @@ pub unsafe extern "C" fn P_UnArchiveThinkers() {
                 (*mo).target = std::ptr::null_mut();
                 (*mo).tracer = std::ptr::null_mut();
 
-                P_SetThingPosition(mobj);
+                P_SetThingPosition(mo);
 
                 // rebuild info from mobjinfo
                 (*mo).info = &mut mobjinfo[(*mo).type_ as usize] as *mut MobjInfo;
@@ -1797,7 +1768,10 @@ pub unsafe extern "C" fn P_UnArchiveThinkers() {
                 // set thinker function
                 let thinker_ptr = &raw mut (*mo).thinker;
                 (*thinker_ptr).function = actionf_t {
-                    acp1: Some(P_MobjThinker),
+                    acp1: Some(core::mem::transmute::<
+                        unsafe extern "C" fn(*mut crate::doom::c_ffi::mobj_t),
+                        unsafe extern "C" fn(*mut c_void),
+                    >(P_MobjThinker)),
                 };
 
                 P_AddThinker(&mut (*thinker_ptr));

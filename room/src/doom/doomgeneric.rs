@@ -21,6 +21,7 @@
 
 #![allow(non_upper_case_globals, non_snake_case)]
 
+use crate::doom::d_main::D_DoomMain;
 use std::ffi::{c_char, c_int, CStr};
 use std::ptr;
 
@@ -63,11 +64,6 @@ extern "C" {
     /// screen buffer is allocated; responsible for creating the window,
     /// setting up audio, etc.
     fn DG_Init();
-
-    /// Main engine entry point; never returns under normal operation.
-    ///
-    /// Defined in `d_main.c`.  Runs the game loop until the process exits.
-    fn D_DoomMain();
 }
 
 /// Initialise the Doom engine and enter the main game loop.
