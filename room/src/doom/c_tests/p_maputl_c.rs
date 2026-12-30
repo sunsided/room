@@ -283,7 +283,8 @@ fn make_divline(x: c_int, y: c_int, dx: c_int, dy: c_int) -> divline_t {
 #[test]
 fn divline_side_horizontal_above() {
     let line = make_divline(0, 0, FRACUNIT, 0); // pointing right
-                                                // Above the line → side 1 (back)
+
+    // Above the line → side 1 (back)
     assert_eq!(
         p_maputl::P_PointOnDivlineSide(FRACUNIT, FRACUNIT, &line as *const _ as *mut _),
         1
@@ -316,7 +317,8 @@ fn divline_side_horizontal_on_line() {
 #[test]
 fn divline_side_vertical_left() {
     let line = make_divline(0, 0, 0, FRACUNIT); // pointing up
-                                                // Left of the line (x <= 0) → side 1 (back)
+
+    // Left of the line (x <= 0) → side 1 (back)
     assert_eq!(
         p_maputl::P_PointOnDivlineSide(-FRACUNIT, FRACUNIT, &line as *const _ as *mut _),
         1
@@ -388,7 +390,8 @@ fn intercept_parallel_returns_zero() {
 fn intercept_perpendicular_crossing_at_origin() {
     let v1 = make_divline(0, 0, FRACUNIT, 0); // x-axis
     let v2 = make_divline(0, 0, 0, FRACUNIT); // y-axis
-                                              // They cross at origin → frac = 0 along v2
+
+    // They cross at origin → frac = 0 along v2
     assert_eq!(
         p_maputl::P_InterceptVector(&v2 as *const _ as *mut _, &v1 as *const _ as *mut _),
         0
