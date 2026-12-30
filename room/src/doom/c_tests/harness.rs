@@ -23,7 +23,5 @@ pub static C_GLOBAL_LOCK: Mutex<()> = Mutex::new(());
 
 /// Reset the RNG cursors to a known state.
 pub fn reset_rng() {
-    unsafe {
-        crate::doom::m_random::M_ClearRandom();
-    }
+    crate::doom::m_random::M_ClearRandom();
 }

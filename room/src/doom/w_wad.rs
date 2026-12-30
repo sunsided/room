@@ -724,7 +724,7 @@ mod tests {
         let mut lumps = [make_lump(b"TESTLUMP", &mut wad)];
         let _scope = unsafe { WadTestScope::install(lumps.as_mut_ptr(), 1) };
 
-        unsafe { W_ReleaseLumpName(c"TESTLUMP".as_ptr()) };
+        W_ReleaseLumpName(c"TESTLUMP".as_ptr());
     }
 
     /// The underlying `strncasecmp` lookup is case-insensitive, so
@@ -736,7 +736,7 @@ mod tests {
         let mut lumps = [make_lump(b"TESTLUMP", &mut wad)];
         let _scope = unsafe { WadTestScope::install(lumps.as_mut_ptr(), 1) };
 
-        unsafe { W_ReleaseLumpName(c"testlump".as_ptr()) };
+        W_ReleaseLumpName(c"testlump".as_ptr());
     }
 
     /// With multiple lumps loaded, each name must resolve to its
@@ -750,7 +750,7 @@ mod tests {
         let mut lumps = [make_lump(b"ALPHA", &mut wad), make_lump(b"BETA", &mut wad)];
         let _scope = unsafe { WadTestScope::install(lumps.as_mut_ptr(), 2) };
 
-        unsafe { W_ReleaseLumpName(c"ALPHA".as_ptr()) };
-        unsafe { W_ReleaseLumpName(c"BETA".as_ptr()) };
+        W_ReleaseLumpName(c"ALPHA".as_ptr());
+        W_ReleaseLumpName(c"BETA".as_ptr());
     }
 }

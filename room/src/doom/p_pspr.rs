@@ -166,14 +166,13 @@ pub unsafe extern "C" fn P_BringUpWeapon(player: *mut PlayerT) {
 pub unsafe extern "C" fn P_CheckAmmo(player: *mut PlayerT) -> bool {
     let ammo = weaponinfo[(*player).readyweapon as usize].ammo;
 
-    let count: c_int;
-    if (*player).readyweapon == Weapon::Bfg {
-        count = DEH_DEFAULT_BFG_CELLS_PER_SHOT;
+    let count = if (*player).readyweapon == Weapon::Bfg {
+        DEH_DEFAULT_BFG_CELLS_PER_SHOT
     } else if (*player).readyweapon == Weapon::SuperShotgun {
-        count = 2;
+        2
     } else {
-        count = 1;
-    }
+        1
+    };
 
     if ammo.is_none_or(|ammo| (*player).ammo[ammo as usize] >= count) {
         return true;

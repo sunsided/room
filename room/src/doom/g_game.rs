@@ -2866,7 +2866,8 @@ pub unsafe extern "C" fn G_CheckDemoStatus() -> bool {
         *demo_p = DEMOMARKER;
         demo_p = demo_p.add(1);
         let demo = std::slice::from_raw_parts(demobuffer, demo_p.offset_from(demobuffer) as usize);
-        let name = &*(&raw const demoname);
+        let name = &raw const demoname;
+        let name = &*name;
         if let Err(e) = std::fs::write(name, demo) {
             i_error!("Couldn't write demo {}: {}", name, e);
         }
